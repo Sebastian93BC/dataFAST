@@ -1,6 +1,6 @@
 # Prueba de métricas de duración (`METRICAS-DURACION`)
 
-Verifica el plan [`2026-10-23-consistencia-metricas-duracion_plan.md`](../../plans/historyPlans/2026-10-23-consistencia-metricas-duracion_plan.md):
+Verifica el plan `2026-10-23-consistencia-metricas-duracion_plan.md` (plan, en `plans/` local):
 
 - `totalDurationSecondsSum` solo suma corridas `SUCCESS`.
 - `lastExecutionDurationSeconds` guarda la duración de la última corrida (éxito o fallo).

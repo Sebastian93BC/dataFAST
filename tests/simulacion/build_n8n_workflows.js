@@ -11,8 +11,8 @@
  * Los workflows dataFAST de esta instancia son de desarrollo: se conservan nombre, paths de
  * webhook, URLs entre workflows y errorWorkflow. Solo se ajusta:
  *   - nombre = el que tiene el workflow en n8n (n8n_targets.json);
- *   - todas las credenciales mongoDb -> N8N_MONGO_CREDENTIALS (base de desarrollo sidisDataFast);
- *   - las credenciales n8nApi (ErrorHandler, C1) -> N8N_API_CREDENTIALS (credencial creada en n8n; el workflow que la usa no se genera sin ella);
+ *   - todas las credenciales mongoDb -> N8N_MONGO_CRED_ID (base de desarrollo sidisDataFast);
+ *   - las credenciales n8nApi (ErrorHandler, C1) -> N8N_API_CRED_ID (credencial creada en n8n; el workflow que la usa no se genera sin ella);
  *   - nodos Gmail deshabilitados (hasta la API de notificaciones);
  *   - la base de las URLs de webhook -> N8N_WEBHOOK_URL (hoy coincide con la del repo);
  *   - la URL interna de ejemplo de las llamadas entre workflows (http://localhost:5678, R-URL1) -> la
@@ -72,7 +72,7 @@ function selfCheck(wf, ctx, allowedNames) {
     const cred = node.credentials && node.credentials.mongoDb;
     if (cred && cred.id !== ctx.cred.id) problems.push(`${node.name}: credencial mongoDb ajena (${cred.id})`);
     const api = node.credentials && node.credentials.n8nApi;
-    if (api && !ctx.apiCred) problems.push(`${node.name}: usa una credencial n8nApi y falta N8N_API_CREDENTIALS en .env (crea la credencial en n8n y anota su id)`);
+    if (api && !ctx.apiCred) problems.push(`${node.name}: usa una credencial n8nApi y falta N8N_API_CRED_ID en .env (crea la credencial en n8n y anota su id)`);
     if (api && ctx.apiCred && api.id !== ctx.apiCred.id) problems.push(`${node.name}: credencial n8nApi ajena (${api.id})`);
     if (/gmail/i.test(node.type) && !node.disabled) problems.push(`${node.name}: Gmail activo`);
     for (const m of JSON.stringify(node.parameters || {}).matchAll(WEBHOOK_URL_RE)) {
@@ -90,8 +90,8 @@ function main() {
   const ctx = {
     base,
     simPrefix: targets.simExecutorPrefix,
-    cred: { id: lib.requireEnv(env, "N8N_MONGO_CREDENTIALS"), name: env.N8N_MONGO_CREDENTIALS_NAME || DEFAULT_CRED_NAME },
-    apiCred: env.N8N_API_CREDENTIALS ? { id: env.N8N_API_CREDENTIALS, name: env.N8N_API_CREDENTIALS_NAME || DEFAULT_API_CRED_NAME } : null,
+    cred: { id: lib.requireEnv(env, "N8N_MONGO_CRED_ID"), name: env.N8N_MONGO_CRED_NAME || DEFAULT_CRED_NAME },
+    apiCred: env.N8N_API_CRED_ID ? { id: env.N8N_API_CRED_ID, name: env.N8N_API_CRED_NAME || DEFAULT_API_CRED_NAME } : null,
   };
   const allowedNames = new Set(targets.targets.map((t) => t.name));
 

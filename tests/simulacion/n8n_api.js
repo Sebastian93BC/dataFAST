@@ -23,7 +23,7 @@
  *   node tests/simulacion/n8n_api.js executions <nombre> [N]   (solo lectura: ultimas N ejecuciones, por defecto 3)
  *   node tests/simulacion/n8n_api.js status     (solo local)
  *
- * Lee N8N_BASE_URL y N8N_API_KEY de .env. La clave viaja a curl por stdin (curl -K -).
+ * Lee N8N_API_URL y N8N_API_KEY de .env. La clave viaja a curl por stdin (curl -K -).
  */
 const fs = require("fs");
 const os = require("os");
@@ -58,7 +58,7 @@ function resolve(name, created) {
 
 function api(method, apiPath, body) {
   const env = lib.readEnv();
-  const base = lib.requireEnv(env, "N8N_BASE_URL").replace(/\/+$/, "");
+  const base = lib.requireEnv(env, "N8N_API_URL").replace(/\/+$/, "");
   const key = lib.requireEnv(env, "N8N_API_KEY");
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sim-n8n-"));
   const bodyFile = path.join(tmpDir, "body.json");

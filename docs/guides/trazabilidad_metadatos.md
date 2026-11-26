@@ -86,8 +86,8 @@ Cada elemento del array de historial captura la etapa/estado alcanzado, el momen
 
 
 Tips para el flujo de desarrollo entre MongoDB Compass y los nodos en n8n:
-- Los marcadores `// DEVELOPMENT` / `// PRODUCTION` deben escribirse exactamente así (respetar mayúsculas y ortografía) — `sidis_tool.py compass`/`from-compass` los busca por coincidencia exacta de texto para alternar entre ambas formas.
-- Si una operación construye fechas literales, escríbelas siempre como `new Date(...)` (forma válida en el nodo de n8n). `sidis_tool.py compass` las convierte automáticamente a `ISODate(...)` en Compass.
+- Los marcadores `// DEVELOPMENT` / `// PRODUCTION` deben escribirse exactamente así (respetar mayúsculas y ortografía) (las herramientas de conversión Compass ↔ n8n de la plantilla de proyecto, antes `sidis_tool.py compass`/`from-compass`, los buscan por coincidencia exacta de texto para alternar entre ambas formas).
+- Si una operación construye fechas literales, escríbelas siempre como `new Date(...)` (forma válida en el nodo de n8n). La conversión a Compass las pasa a `ISODate(...)` (antes `sidis_tool.py compass`; ver las directrices de adaptación, D5 de `INTEGRACION-DFA`).
 - Con `Existing` validamos si el registro ya había sido creado y se encontraba en la base de datos antes de la operación actual.
 
 ```javascript

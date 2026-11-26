@@ -2,7 +2,7 @@
 /**
  * escenarios.js — Lanza y verifica los escenarios de simulacion (plan VALIDACION-SIMULACION).
  *
- * Solo trabaja sobre la base de DESARROLLO (MONGODB_URI + MONGODB_DATABASE de .env) y sobre los
+ * Solo trabaja sobre la base de DESARROLLO (DATAFAST_MONGO_URI + DATAFAST_MONGO_DB de .env) y sobre los
  * workflows dataFAST de la instancia n8n de desarrollo (N8N_WEBHOOK_URL). Toca solo datos de prueba:
  *   Datafastprocess / Datafastoperationlogs / Datafastprocessmetrics con processName zz_sim_*, y las
  *   colecciones zz_sim_data_*.
@@ -56,7 +56,7 @@ const simProcess = (name) => {
 const q = (script) => lib.mongoJson(env, script);
 /** Lectura (GET) de la API de n8n, para inspeccionar ejecuciones. La clave viaja por stdin (curl -K -). */
 function n8nGet(apiPath) {
-  const base = (env.N8N_BASE_URL || "").replace(/\/$/, "");
+  const base = (env.N8N_API_URL || "").replace(/\/$/, "");
   const r = require("child_process").spawnSync("curl", ["-sS", "-m", "60", "-K", "-", base + apiPath], { input: `header = "X-N8N-API-KEY: ${env.N8N_API_KEY}"\n`, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   try { return JSON.parse(r.stdout); } catch (e) { return null; }
 }

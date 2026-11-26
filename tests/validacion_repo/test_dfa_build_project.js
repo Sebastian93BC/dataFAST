@@ -2,8 +2,8 @@
 /**
  * test_dfa_build_project.js — prueba local de build_project.js (plan INTEGRACION-DFA, D12 e I5).
  *
- * Trabaja sobre copias de pruebas/proyecto_dfa en un directorio temporal. No toca n8n ni MongoDB.
- * Uso: node pruebas/validacion_repo/test_dfa_build_project.js
+ * Trabaja sobre copias de tests/proyecto_dfa en un directorio temporal. No toca n8n ni MongoDB.
+ * Uso: node tests/validacion_repo/test_dfa_build_project.js
  */
 const fs = require("fs");
 const os = require("os");
@@ -33,7 +33,7 @@ const proc = (p, ...rest) => path.join(p, "src", "DMS", ...rest);
 console.log("A. El proyecto de prueba versionado está al día");
 {
   const r = run(FIXTURE, "--check");
-  check("--check sobre pruebas/proyecto_dfa", r.code === 0, r.out);
+  check("--check sobre tests/proyecto_dfa", r.code === 0, r.out);
 }
 
 console.log("B. Lo que sale de la carpeta y del blueprint");

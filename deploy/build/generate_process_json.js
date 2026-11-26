@@ -11,8 +11,6 @@
  *
  * Junto a la planilla de entrada (salida del prompt docs/guides/prompt_generar_tabla_process_template.md;
  * ejemplo: docs/guides/Process_template_ejemplo.xlsx) viven:
- *   credentials.json       referencias a credenciales de n8n (id y name), no versionado
- *                          (ejemplo: docs/guides/credentials.example.json)
  *   Datafastprocess.json      salida: EJSON de Datafastprocess para revisar y dar de alta a mano
  *   workflows/*.json       salida: un ejecutor n8n por proceso, para importar a mano
  *                          (Workflows > Import from file). Ver build_executor.js.
@@ -23,8 +21,11 @@
  *   node deploy/build/generate_process_json.js ruta/a/planilla.xlsx
  *   node deploy/build/generate_process_json.js --input ruta/a/planilla.csv
  *     [--process NOMBRE] [--set NOMBRE.campo=valor] [--no-executors]
- *     [--out ruta.json] [--workflows-dir carpeta]
- *     (por defecto, las salidas y credentials.json son de la carpeta de la planilla)
+ *     [--out ruta.json] [--workflows-dir carpeta] [--base-url URL]
+ *     (por defecto, las salidas van a la carpeta de la planilla)
+ *
+ * webhookUrl: si la planilla no la trae, se calcula como <base>/webhook/<ruta del processType> con --base-url
+ * o, si no, la variable N8N_BASE_URL (docs/guides/configuracion_entorno.md). Sin ninguna, queda vacía y se avisa.
  *
  * --input, --out y --workflows-dir permiten leer y escribir fuera de este repo (I5 de INTEGRACION-DFA).
  * Para los proyectos de template-data-flow-automation, con un blueprint por proceso, se usa
@@ -55,11 +56,12 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  const opts = { input: null, out: null, workflowsDir: null, process: null, sets: [], executors: true };
+  const opts = { input: null, out: null, workflowsDir: null, baseUrl: process.env.N8N_BASE_URL || null, process: null, sets: [], executors: true };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--no-executors") opts.executors = false;
     else if (arg === "--out") opts.out = path.resolve(argv[++i] || fail("--out requiere una ruta."));
+    else if (arg === "--base-url") opts.baseUrl = argv[++i] || fail("--base-url requiere una URL.");
     else if (arg === "--input") opts.input = path.resolve(argv[++i] || fail("--input requiere una ruta."));
     else if (arg === "--workflows-dir") opts.workflowsDir = path.resolve(argv[++i] || fail("--workflows-dir requiere una carpeta."));
     else if (arg === "--process") opts.process = argv[++i] || fail("--process requiere un nombre.");
@@ -72,32 +74,21 @@ function parseArgs(argv) {
   if (!opts.input) {
     fail("Uso: node deploy/build/generate_process_json.js ruta/a/planilla.xlsx [opciones]");
   }
-  // Las salidas y credentials.json viven junto a la planilla, salvo que se indiquen otras rutas
+  // Las salidas van junto a la planilla, salvo que se indiquen otras rutas
   opts.projectDir = path.dirname(opts.input);
   opts.out = opts.out || path.join(opts.projectDir, "Datafastprocess.json");
   opts.executorDir = opts.workflowsDir || path.join(opts.projectDir, "workflows");
   return opts;
 }
 
-/** Lee el credentials.json junto a la planilla: referencias a credenciales de n8n, sin secretos. */
-function loadCredentials(projectDir) {
-  const file = path.join(projectDir, "credentials.json");
-  const rel = path.relative(repoRoot, file);
-  if (!fs.existsSync(file)) {
-    fail(`Falta ${rel}. Copia docs/guides/credentials.example.json y pon el id y name de tus credenciales en n8n.`);
-  }
-  let credentials;
-  try {
-    credentials = JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch (error) {
-    fail(`${rel} no es JSON valido: ${error.message}`);
-  }
-  if (!credentials.mongoDb) fail(`${rel}: falta "mongoDb" (credencial MongoDB que usan los ejecutores).`);
-  for (const [type, ref] of Object.entries(credentials)) {
-    if (!ref || !ref.id || !ref.name) fail(`${rel}: "${type}" debe tener "id" y "name".`);
-  }
-  return credentials;
-}
+// Los ejecutores llevan la credencial de ejemplo de los workflows generales: el despliegue
+// (deploy/deploy.py) la cambia por la del ambiente, resuelta por nombre (docs/guides/configuracion_entorno.md).
+const PLACEHOLDER_CREDENTIALS = { mongoDb: { id: "1", name: "MongoDB_example" } };
+// Ruta del lanzador de cada processType (la misma tabla que deploy/deploy.py, LAUNCHER_PATHS)
+const LAUNCHER_PATHS = {
+  DailyExecution: "datafast-entry", SequentialDates: "datafast-entry", Batch: "batch-controller",
+  Little: "datafast-little", CollectionManagement: "datafast-collection-management",
+};
 
 // ---------- Lectura del .xlsx sin dependencias (zip + XML con expresiones regulares) ----------
 
@@ -410,7 +401,6 @@ function toEjson(value, spec) {
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   // Se lee antes de escribir nada: sin credenciales no se genera ningun archivo
-  const credentials = opts.executors ? loadCredentials(opts.projectDir) : null;
   if (!fs.existsSync(opts.input)) fail(`No existe la planilla: ${opts.input}`);
   if (!fs.existsSync(schemaPath)) fail(`No existe el schema: ${schemaPath}`);
 
@@ -526,7 +516,17 @@ function main() {
     entry.doc[field] = spec.bsonType === "int" ? Number(raw) : raw;
   }
 
-  for (const entry of selected) validateProcess(entry.doc, schema, errors, warnings);
+  for (const entry of selected) {
+    if (!entry.doc.webhookUrl) {
+      if (opts.baseUrl) {
+        const route = LAUNCHER_PATHS[entry.doc.processType] || LAUNCHER_PATHS.DailyExecution;
+        entry.doc.webhookUrl = `${String(opts.baseUrl).replace(/\/+$/, "")}/webhook/${route}`;
+      } else {
+        warnings.push(`${entry.doc.processName}: sin webhookUrl (pasa --base-url o define N8N_BASE_URL); el orquestador de módulos la exige.`);
+      }
+    }
+    validateProcess(entry.doc, schema, errors, warnings);
+  }
 
   if (errors.length > 0) {
     console.error(`❌ ${errors.length} error(es). No se escribe ningun archivo:`);
@@ -560,7 +560,7 @@ function main() {
   if (opts.executors) {
     fs.mkdirSync(opts.executorDir, { recursive: true });
     for (const entry of selected) {
-      const workflow = buildExecutorWorkflow(entry.doc, credentials);
+      const workflow = buildExecutorWorkflow(entry.doc, PLACEHOLDER_CREDENTIALS);
       const file = path.join(opts.executorDir, `${workflow.name}.json`);
       fs.writeFileSync(file, JSON.stringify(workflow, null, 2) + "\n");
       console.log(`   ↳ ejecutor: ${path.relative(repoRoot, file)}`);

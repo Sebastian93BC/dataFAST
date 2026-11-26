@@ -74,7 +74,7 @@
     {
       "name": "zz_sim_trx_daily_format",
       "source": {
-        "project": "Banco de Venezuela",
+        "project": "trx",
         "processName": "daily_format"
       },
       "scenarios": [
@@ -84,7 +84,7 @@
     {
       "name": "zz_sim_trx_enrichment",
       "source": {
-        "project": "Banco de Venezuela",
+        "project": "trx",
         "processName": "data_enrichment"
       },
       "defaultBehavior": "agg",
@@ -99,7 +99,7 @@
     {
       "name": "zz_sim_trx_enrichment_carga",
       "source": {
-        "project": "Banco de Venezuela",
+        "project": "trx",
         "processName": "data_enrichment"
       },
       "parallelScale": "real",
@@ -111,7 +111,7 @@
     {
       "name": "zz_sim_trx_grouping",
       "source": {
-        "project": "Banco de Venezuela",
+        "project": "trx",
         "processName": "final_collection_grouping"
       },
       "defaultBehavior": "agg",
@@ -126,7 +126,7 @@
     {
       "name": "zz_sim_mkt_email_result",
       "source": {
-        "project": "seniat",
+        "project": "mkt",
         "processName": "02_updateEmailResult"
       },
       "behaviors": {
@@ -141,7 +141,7 @@
     {
       "name": "zz_sim_mkt_profile360",
       "source": {
-        "project": "seniat",
+        "project": "mkt",
         "processName": "01_enrichment_profile360"
       },
       "behaviors": {
@@ -154,7 +154,7 @@
     {
       "name": "zz_sim_mkt_webhook_batch",
       "source": {
-        "project": "seniat",
+        "project": "mkt",
         "processName": "01_processwebhook"
       },
       "template": "batch",
@@ -170,7 +170,7 @@
     {
       "name": "zz_sim_mkt_gestion",
       "source": {
-        "project": "seniat",
+        "project": "mkt",
         "processName": "03_gestion"
       },
       "template": "collection_management",
@@ -204,7 +204,7 @@
     {
       "name": "zz_sim_trx_m_daily_format",
       "source": {
-        "project": "Banco de Venezuela",
+        "project": "trx",
         "processName": "daily_format"
       },
       "module": {
@@ -219,7 +219,7 @@
     {
       "name": "zz_sim_trx_m_enrichment",
       "source": {
-        "project": "Banco de Venezuela",
+        "project": "trx",
         "processName": "data_enrichment"
       },
       "module": {
@@ -234,7 +234,7 @@
     {
       "name": "zz_sim_trx_m_grouping",
       "source": {
-        "project": "Banco de Venezuela",
+        "project": "trx",
         "processName": "final_collection_grouping"
       },
       "module": {
@@ -249,7 +249,7 @@
     {
       "name": "zz_sim_trxf_daily_format",
       "source": {
-        "project": "Banco de Venezuela",
+        "project": "trx",
         "processName": "daily_format"
       },
       "module": {
@@ -264,7 +264,7 @@
     {
       "name": "zz_sim_trxf_enrichment",
       "source": {
-        "project": "Banco de Venezuela",
+        "project": "trx",
         "processName": "data_enrichment"
       },
       "module": {
@@ -282,7 +282,7 @@
     {
       "name": "zz_sim_trxf_grouping",
       "source": {
-        "project": "Banco de Venezuela",
+        "project": "trx",
         "processName": "final_collection_grouping"
       },
       "module": {
@@ -297,7 +297,7 @@
     {
       "name": "zz_sim_mkt_m_webhook_batch",
       "source": {
-        "project": "seniat",
+        "project": "mkt",
         "processName": "01_processwebhook"
       },
       "module": {
@@ -317,7 +317,7 @@
     {
       "name": "zz_sim_mkt_m_email_result",
       "source": {
-        "project": "seniat",
+        "project": "mkt",
         "processName": "02_updateEmailResult"
       },
       "module": {
@@ -331,7 +331,7 @@
     {
       "name": "zz_sim_mkt_m_gestion",
       "source": {
-        "project": "seniat",
+        "project": "mkt",
         "processName": "03_gestion"
       },
       "module": {

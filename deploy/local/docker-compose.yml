@@ -2,9 +2,8 @@
 # Versión fijada a la de development de SUICHE7B (1.89.0): deploy.py ajusta las copias a esa versión.
 #
 # Un n8n local por proyecto: nombre, puerto y volumen salen del proyecto, así dos proyectos no se pisan.
-# Desde la raíz del proyecto:
-#   DATAFAST_LOCAL_PROJECT=<proyecto> DATAFAST_LOCAL_PORT=5678 \
-#     docker compose -f .modules/dataFAST/deploy/local/docker-compose.yml up -d
+# Desde la raíz del proyecto (DATAFAST_LOCAL_PROJECT y DATAFAST_LOCAL_PORT en su .env):
+#   docker compose --env-file .env -f .modules/dataFAST/deploy/local/docker-compose.yml up -d
 # Luego en http://localhost:<puerto>: crear el usuario, la credencial MongoDB a la base dummy y una API key
 # (ver deploy/local/README.md). Dentro del contenedor n8n se llama a sí mismo en http://localhost:5678, que es el
 # N8N_BASE_URL de la rama local sea cual sea el puerto del host.

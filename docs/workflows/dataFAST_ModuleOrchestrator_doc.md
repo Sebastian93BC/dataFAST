@@ -16,6 +16,7 @@
 
 | Versión | Fecha | Autor | Descripción | Tasks |
 | :--- | :--- | :--- | :--- | :--- |
+| `beta 0.0.13 (D22)` | 2026-11-26 | Claude Code | Renombrado `sidis` → `dataFAST` (D22 en `docs/knowledge/design-decisions.md`): nombres de workflows, colecciones `Datafast*` y rutas `datafast-*`. Sin cambios de lógica. | `INTEGRACION-DFA` |
 | `beta 0.0.13` | 2026-11-21 | Claude Code | G3 (limpieza): se eliminan `Trigger_Manual_Test`, `Code_TestWebhookFixture` y `NoOp_ModuleSuccessEnd` (25 a 22 nodos). Se prueba con `curl` (§2.1). Pendiente de subir a n8n. | `ROBUSTEZ-PENDIENTES` |
 | `beta 0.0.13` | 2026-11-21 | Claude Code | F0: `Code_InitParams` acepta también `operationSpecificDate` (`operationDate` tiene prioridad). Pendiente de subir a n8n. | `ROBUSTEZ-PENDIENTES` |
 | `beta 0.0.12` | 2026-11-21 | Claude Code | R-NET1 (B1): `HTTP_CallProcessExecutor` con `onError: continueRegularOutput`. Un corte de red al despachar un proceso ya no aborta el orquestador del módulo. No se reintenta: una llamada NEW duplicada crearía otra corrida del proceso. La etapa se decide por las métricas: si el proceso arrancó (respuesta perdida) aparece su métrica; si no, R-MOD1 falla la etapa a los 5 minutos y la ejecución termina en error (`Error_ModuleFailed`). | `ROBUSTEZ-PENDIENTES` |

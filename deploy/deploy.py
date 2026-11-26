@@ -13,22 +13,15 @@ Orden (sección 4.5 del plan):
   2. Datafastprocess: upsert por processName de cada src/<módulo>/<proceso>/dataFAST/Datafastprocess.json,
      con la webhookUrl del ambiente; createAt solo al insertar. Nunca borra un documento.
   3. Workflows generales desde este repo (el submódulo): el ErrorHandler primero.
-  4. Workflows de cada proceso y el panel de control del proyecto (dataFAST/control.json, si existe).
+  4. Workflows de cada proceso, el panel de control del proyecto (dataFAST/control.json, si existe) y los
+     workflows del proyecto entero (dataFAST/workflows/*.json, p. ej. copias de templates_marketing/).
   5. Activación de los que tienen webhook o disparador por tiempo.
   6. Registro: dataFAST/.deploy/<rama>/deploy-result.json (D9), que `dfa deploy` lleva a plans/.
 
-Parámetros (D2). Secretos SOLO como variables de entorno (los pasa `dfa`); si aparecen en el .env, se aborta:
-    N8N_API_KEY            API key del n8n del ambiente
-    DATAFAST_MONGO_URI     cadena de conexión de la base del ambiente (solo para los pasos 1 y 2)
-No secretos: variable de entorno o, si no está, el .env del proyecto con prefijo por rama
-(LOCAL__, DEVELOPMENT__, QUALITY__, PRODUCTION__; una variable con prefijo reemplaza a la sin prefijo):
-    N8N_API_URL            URL de la API de ese n8n (con su prefijo de ruta si lo tiene), p. ej. http://localhost:5678
-    N8N_BASE_URL           URL interna para las llamadas entre workflows (esquema y host:puerto, sin ruta)
-    N8N_MONGO_CRED_NAME    nombre de la credencial MongoDB en ese n8n
-    N8N_API_CRED_NAME      nombre de la credencial n8nApi (la usan el ErrorHandler y el controlador de fechas)
-    N8N_GMAIL_CRED_NAME    nombre de la credencial gmailOAuth2 (opcional; el despliegue deja los nodos de correo desactivados)
-    N8N_<TIPO>_CRED_ID     ID de esa credencial: solo si la API de esa versión de n8n no permite listarlas (D11)
-    DATAFAST_MONGO_DB      base a usar si no es la de la URI (alias: MONGODB_DATABASE)
+Variables: nombres normalizados en docs/guides/configuracion_entorno.md (plantilla copiable: .env.example
+del módulo). Orden de precedencia: variable de entorno > <RAMA>__VAR del .env > VAR del .env.
+Los secretos (N8N_API_KEY, DATAFAST_MONGO_URI) pueden venir del entorno (lo que hace `dfa`) o del .env del
+proyecto SOLO si ese .env está ignorado por git; si está versionado y los contiene, se aborta.
 
 Las copias parcheadas se escriben en dataFAST/.deploy/<rama>/, que debe estar ignorada por git.
 Ningún valor secreto se imprime ni se escribe en disco.
@@ -52,6 +45,9 @@ import patch  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]  # raíz de dataFAST (el submódulo)
 SECRET_VARS = ("N8N_API_KEY", "DATAFAST_MONGO_URI", "MONGODB_URI")
+# Nombres viejos que se aceptan con un aviso (esquema anterior de la simulación y de SUICHE7B)
+ALIASES = {"DATAFAST_MONGO_URI": "MONGODB_URI", "DATAFAST_MONGO_DB": "MONGODB_DATABASE",
+           "N8N_MONGO_CRED_ID": "N8N_MONGODB_CRED_ID", "N8N_MONGO_CRED_NAME": "N8N_MONGODB_CRED_NAME"}
 CRED_TYPES = {"mongoDb": "MONGO", "n8nApi": "API", "gmailOAuth2": "GMAIL"}
 
 # Generales: (archivo en este repo, nombre con el que se despliega). El ErrorHandler va primero.
@@ -104,14 +100,22 @@ def branch_prefix(branch):
     return re.sub(r"[^A-Z0-9]", "_", branch.upper()) + "__"
 
 
+def env_file_is_ignored(path):
+    """True si el .env no se versiona: está ignorado por git, o el proyecto no es un repositorio git."""
+    if git(path.parent, "rev-parse", "--is-inside-work-tree") != "true":
+        return True
+    return subprocess.run(["git", "-C", str(path.parent), "check-ignore", "-q", str(path)]).returncode == 0
+
+
 def load_env(path, branch):
-    """Valores no secretos del .env para la rama. Mismo esquema que SUICHE7B: si el .env tiene valores
-    por rama, la rama actual debe definir todos los que define cualquier otra (nunca se mezclan ambientes)."""
+    """Valores del .env para la rama. Mismo esquema que SUICHE7B: si el .env tiene valores por rama, la
+    rama actual debe definir todos los que define cualquier otra (nunca se mezclan ambientes).
+    Los secretos solo se aceptan si el .env está ignorado por git."""
     raw = read_env_pairs(path)
     leaked = sorted({k.split("__", 1)[-1] for k in raw} & set(SECRET_VARS))
-    if leaked:
-        raise DeployError(f"el .env del proyecto contiene secretos ({', '.join(leaked)}). Van en el llavero y "
-                          f"los pasa dfa como variables de entorno: quítalos del .env.")
+    if leaked and not env_file_is_ignored(path):
+        raise DeployError(f"{path.name} contiene secretos ({', '.join(leaked)}) y NO está ignorado por git: "
+                          f"añádelo al .gitignore o pasa esos valores como variables de entorno.")
     prefixed = {}
     for k, v in raw.items():
         m = re.match(r"^([A-Z0-9_]+?)__([A-Za-z][A-Za-z0-9_]*)$", k)
@@ -139,30 +143,41 @@ def git(cwd, *args):
 
 
 class Config:
-    def __init__(self, project, branch, dry_run):
+    def __init__(self, project, branch, dry_run, env_file=None):
         self.project = project
         self.branch = branch or git(project, "rev-parse", "--abbrev-ref", "HEAD")
         if not self.branch or self.branch == "HEAD":
             raise DeployError("no se pudo saber la rama del proyecto: pásala con --branch.")
         self.local = self.branch == "local"
         self.dry_run = dry_run
-        file_env = load_env(project / ".env", self.branch)
-        self.get = lambda k, default="": os.environ.get(k) or file_env.get(k, default)
+        self.env_file = Path(env_file).resolve() if env_file else project / ".env"
+        file_env = load_env(self.env_file, self.branch)
+        self.alias_warnings = []
+
+        def get(k, default=""):
+            v = os.environ.get(k) or file_env.get(k)
+            old = ALIASES.get(k)
+            if not v and old and (os.environ.get(old) or file_env.get(old)):
+                v = os.environ.get(old) or file_env.get(old)
+                self.alias_warnings.append(f"{old} es un nombre antiguo: renómbralo a {k}")
+            return v or default
+        self.get = get
         self.api_url = self.get("N8N_API_URL").rstrip("/")
         self.base_url = self.get("N8N_BASE_URL").rstrip("/")
-        self.api_key = os.environ.get("N8N_API_KEY", "")
-        self.mongo_uri = os.environ.get("DATAFAST_MONGO_URI") or os.environ.get("MONGODB_URI", "")
-        self.mongo_db = self.get("DATAFAST_MONGO_DB") or self.get("MONGODB_DATABASE")
+        self.api_key = self.get("N8N_API_KEY")
+        self.mongo_uri = self.get("DATAFAST_MONGO_URI")
+        self.mongo_db = self.get("DATAFAST_MONGO_DB")
         self.out_dir = project / "dataFAST" / ".deploy" / self.branch
 
     def require(self, *names):
         missing = [n for n in names if not getattr(self, n)]
-        labels = {"api_url": "N8N_API_URL", "base_url": "N8N_BASE_URL", "api_key": "N8N_API_KEY (variable de entorno)",
-                  "mongo_uri": "DATAFAST_MONGO_URI (variable de entorno)"}
+        labels = {"api_url": "N8N_API_URL", "base_url": "N8N_BASE_URL", "api_key": "N8N_API_KEY",
+                  "mongo_uri": "DATAFAST_MONGO_URI"}
         if missing:
-            raise DeployError("faltan: " + ", ".join(labels[n] for n in missing))
-        if "base_url" in names and not re.match(r"^https?://[^/\s]+$", self.base_url):
-            raise DeployError(f"N8N_BASE_URL debe ser solo esquema y host:puerto, sin ruta: {self.base_url}")
+            raise DeployError("faltan: " + ", ".join(labels[n] for n in missing)
+                              + " (ver docs/guides/configuracion_entorno.md)")
+        if "base_url" in names and not re.match(r"^https?://[^\s]+[^/\s]$", self.base_url):
+            raise DeployError(f"N8N_BASE_URL debe ser una URL http(s) sin barra final: {self.base_url}")
 
 
 # ---------------------------------------------------------------- n8n
@@ -265,6 +280,12 @@ def collect_workflows(cfg, only):
             wf = load_json(control)
             wf["name"] = wf.get("name") or f"{cfg.project.name}_control"
             items.append(("dataFAST/control.json", wf["name"], wf))
+        # Workflows del proyecto entero (p. ej. copias de workflows/templates_marketing/): se despliegan
+        # con el mismo parcheo que el resto (credenciales, errorWorkflow, URL interna)
+        for f in sorted((cfg.project / "dataFAST" / "workflows").glob("*.json")):
+            wf = load_json(f)
+            wf["name"] = wf.get("name") or f.stem
+            items.append((str(f.relative_to(cfg.project)), wf["name"], wf))
     names = [n for _, n, _ in items]
     dup = sorted({n for n in names if names.count(n) > 1})
     if dup:
@@ -353,7 +374,8 @@ def deploy_workflows(cfg, only, result, warnings):
     def patched(wf):
         return patch.patch_for_environment(
             wf, base_url=cfg.base_url, credentials=credentials,
-            error_workflow_id=error_id or "<ID del ErrorHandler>", ids_by_name=ids_by_name, local=cfg.local)
+            error_workflow_id=error_id or "<ID del ErrorHandler>", ids_by_name=ids_by_name, local=cfg.local,
+            alert_email=cfg.get("DATAFAST_ALERT_EMAIL"))
 
     def send(name, copy_, existing_id):
         method, path = ("PUT", f"/workflows/{existing_id}") if existing_id else ("POST", "/workflows")
@@ -414,6 +436,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Despliega dataFAST en el ambiente de la rama del proyecto.")
     ap.add_argument("--project", default=".", help="raíz del proyecto (por defecto, la carpeta actual)")
     ap.add_argument("--branch", help="rama/ambiente (por defecto, la rama actual del proyecto)")
+    ap.add_argument("--env-file", help="archivo de variables (por defecto, <proyecto>/.env)")
     ap.add_argument("--dry-run", action="store_true", help="muestra lo que haría; no llama a n8n ni a MongoDB")
     ap.add_argument("--only", choices=["general", "process", "mongo"])
     ap.add_argument("--skip-mongo", action="store_true", help="no toca MongoDB (pasos 1 y 2)")
@@ -423,7 +446,7 @@ def main(argv=None):
 
     started = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     try:
-        cfg = Config(Path(args.project).resolve(), args.branch, args.dry_run)
+        cfg = Config(Path(args.project).resolve(), args.branch, args.dry_run, args.env_file)
         cfg.require("base_url") if args.dry_run else cfg.require("api_url", "base_url", "api_key")
         ensure_ignored(cfg)
         cfg.out_dir.mkdir(parents=True, exist_ok=True)
@@ -452,6 +475,7 @@ def main(argv=None):
             deploy_mongo(cfg, result)
         if args.only != "mongo":
             deploy_workflows(cfg, args.only, result, warnings)
+        warnings += sorted(set(cfg.alias_warnings))
         result["finishedAt"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     except DeployError as e:
         print(f"\nERROR: {e}", file=sys.stderr)

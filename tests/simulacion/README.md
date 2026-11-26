@@ -2,13 +2,13 @@
 
 > **Pendiente (2026-11-26):** el banco pasa a correr contra el n8n local en Docker (`deploy/local/`) y una sola base MongoDB para las tres ramas, en lugar de la instancia de desarrollo `app.sidis.ai`. Los IDs de `n8n_targets.json` son de la instancia vieja: al montar el n8n local hay que recrear los workflows (con `deploy/deploy.py`) y refrescar esos IDs.
 
-Herramientas del plan [`2026-11-13-validacion-y-simulacion_plan.md`](../../plans/historyPlans/2026-11-13-validacion-y-simulacion_plan.md). Prueban de punta a punta la cadena dataFAST con procesos simulados que copian la forma de los procesos reales.
+Herramientas del plan `2026-11-13-validacion-y-simulacion_plan.md` (plan, en `plans/` local). Prueban de punta a punta la cadena dataFAST con procesos simulados que copian la forma de los procesos reales.
 
 Todo ocurre en la instancia n8n de **desarrollo** (sus workflows `dataFAST*` son de desarrollo) y en la base de desarrollo `sidisDataFast`. El repo es la fuente de verdad: los workflows de la instancia se actualizan con la versión del repo.
 
 ## Reglas
 
-- **Base de datos:** solo la de desarrollo (`MONGODB_URI` + `MONGODB_DATABASE` de `.env`), y solo datos de prueba:
+- **Base de datos:** solo la de desarrollo (`DATAFAST_MONGO_URI` + `DATAFAST_MONGO_DB` de `.env`), y solo datos de prueba:
   - documentos con `processName` `zz_sim_*`;
   - las colecciones `zz_sim_data_*`.
 - **n8n:**
@@ -21,11 +21,11 @@ Todo ocurre en la instancia n8n de **desarrollo** (sus workflows `dataFAST*` son
 
 | Variable | Uso |
 | :--- | :--- |
-| `MONGODB_URI`, `MONGODB_DATABASE` | Base de desarrollo (`escenarios.js`, `db.sh`) |
-| `N8N_BASE_URL`, `N8N_API_KEY` | API de n8n (`n8n_api.js`). La clave viaja a `curl` por stdin. |
+| `DATAFAST_MONGO_URI`, `DATAFAST_MONGO_DB` | Base de desarrollo (`escenarios.js`, `db.sh`) |
+| `N8N_API_URL`, `N8N_API_KEY` | API de n8n (`n8n_api.js`). La clave viaja a `curl` por stdin. |
 | `N8N_WEBHOOK_URL` | Base de los webhooks |
-| `N8N_MONGO_CREDENTIALS` | ID de la credencial Mongo de desarrollo en n8n (y, opcional, `N8N_MONGO_CREDENTIALS_NAME`) |
-| `N8N_API_CREDENTIALS` | ID de la credencial `n8nApi` creada en n8n para que el ErrorHandler lea las ejecuciones caídas (C1) y, opcional, `N8N_API_CREDENTIALS_NAME`. Sin ella el ErrorHandler no se genera |
+| `N8N_MONGO_CRED_ID` | ID de la credencial Mongo de desarrollo en n8n (y, opcional, `N8N_MONGO_CRED_NAME`) |
+| `N8N_API_CRED_ID` | ID de la credencial `n8nApi` creada en n8n para que el ErrorHandler lea las ejecuciones caídas (C1) y, opcional, `N8N_API_CRED_NAME`. Sin ella el ErrorHandler no se genera |
 
 ## Archivos
 
@@ -82,18 +82,20 @@ Para volver a un workflow como estaba antes, su respaldo está en `backup/<nombr
 
 ## Procesos simulados
 
+Las topologías de origen están en `fixtures/` (`_ejemplo`, `trx`, `mkt`): copias neutras de procesos reales, sin nombres de cliente ni URLs.
+
 | Simulado | Basado en | Escenarios |
 | :--- | :--- | :--- |
 | `zz_sim_ventas_diarias` | `_ejemplo` · `Demo_Ingesta_Ventas_Diarias` (+ 1 operación inactiva) | S01, S04, S07, S09 |
-| `zz_sim_trx_daily_format` | Banco de Venezuela · `daily_format` | S01b |
-| `zz_sim_trx_enrichment` | Banco de Venezuela · `data_enrichment` (`agg`) | S10 |
-| `zz_sim_trx_enrichment_carga` | Banco de Venezuela · `data_enrichment`, escala real | S13 (opcional, `--carga`) |
-| `zz_sim_trx_grouping` | Banco de Venezuela · `final_collection_grouping` (`agg`) | S01c |
-| `zz_sim_mkt_email_result` | seniat · `02_updateEmailResult` (`sinruta` en `01_updated_graylist_people`) | S02, S03, S10 |
-| `zz_sim_mkt_profile360` | seniat · `01_enrichment_profile360` (`crash` en `07_banking_people`) | S05 |
-| `zz_sim_mkt_webhook_batch` | seniat · `01_processwebhook`, con la plantilla batch | S11 |
+| `zz_sim_trx_daily_format` | `trx` · `daily_format` | S01b |
+| `zz_sim_trx_enrichment` | `trx` · `data_enrichment` (`agg`) | S10 |
+| `zz_sim_trx_enrichment_carga` | `trx` · `data_enrichment`, escala real | S13 (opcional, `--carga`) |
+| `zz_sim_trx_grouping` | `trx` · `final_collection_grouping` (`agg`) | S01c |
+| `zz_sim_mkt_email_result` | `mkt` · `02_updateEmailResult` (`sinruta` en `01_updated_graylist_people`) | S02, S03, S10 |
+| `zz_sim_mkt_profile360` | `mkt` · `01_enrichment_profile360` (`crash` en `07_banking_people`) | S05 |
+| `zz_sim_mkt_webhook_batch` | `mkt` · `01_processwebhook`, con la plantilla batch | S11 |
 | `zz_sim_rbatch2_fail` | copia de `zz_sim_mkt_webhook_batch` sobre `zz_sim_data_rbatch2` (9 documentos, lotes de 3; un validador hace fallar el lote del documento `failMe`). Lo crea el propio escenario | S29 |
-| `zz_sim_mkt_gestion` | seniat · `03_gestion`, con la plantilla collection_management | S12 |
+| `zz_sim_mkt_gestion` | `mkt` · `03_gestion`, con la plantilla collection_management | S12 |
 | `zz_sim_sin_ejecutor` | sintético, sin ejecutor (404 en el splitter) | S06 |
 | `zz_sim_little` | sintético, plantilla `little` por su webhook `datafast-little` | S18 |
 
@@ -102,7 +104,7 @@ Para volver a un workflow como estaba antes, su respaldo está en `backup/<nombr
 | Módulo | Etapa 1 | Etapa 2 | Etapa 3 | Escenarios |
 | :--- | :--- | :--- | :--- | :--- |
 | `zz_sim_TRX` (BdV · `TRX`) | `zz_sim_trx_m_daily_format` | `zz_sim_trx_m_enrichment` | `zz_sim_trx_m_grouping` | S14, S17 |
-| `zz_sim_MKT` (seniat · `MKT`) | `zz_sim_mkt_m_webhook_batch` (batch) | `zz_sim_mkt_m_email_result` | `zz_sim_mkt_m_gestion` (collection_management) | S15 |
+| `zz_sim_MKT` (`mkt` · `MKT`) | `zz_sim_mkt_m_webhook_batch` (batch) | `zz_sim_mkt_m_email_result` | `zz_sim_mkt_m_gestion` (collection_management) | S15 |
 | `zz_sim_TRX_falla` | `zz_sim_trxf_daily_format` | `zz_sim_trxf_enrichment` (`sinruta` en `op20_s21`) | `zz_sim_trxf_grouping` (no debe lanzarse) | S16, S17 |
 
 Cada proceso de módulo lleva un `webhookUrl` según su tipo (`defaults.webhookPaths` de `sim_config.json`). `escenarios.js seed-cm` carga los datos de `tests/collection_management/` que necesita la etapa 3 de `zz_sim_MKT`.

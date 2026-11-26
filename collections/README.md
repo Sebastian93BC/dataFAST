@@ -8,34 +8,34 @@ Este directorio centraliza los archivos de definición de base de datos, esquema
 
 La carpeta está organizada bajo la siguiente estructura:
 
-*   **[Diccionario de datos.xlsx](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/Diccionario%20de%20datos.xlsx)**: Hoja de cálculo maestra con la definición detallada de todos los campos, descripciones, tipos de datos y constraints.
-*   **[models/](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/models/)**: Contiene los scripts individuales de registro (`mongosh`) para la colección `Model`:
-    *   [Datafastprocess.model.js](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/models/Datafastprocess.model.js) (`name`: `Datafastprocess`, `collectionName`: `Datafastprocess`, `path`: `/sidisprocesses`)
-    *   [Datafastoperationlog.model.js](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/models/Datafastoperationlog.model.js) (`name`: `Datafastoperationlog`, `collectionName`: `Datafastoperationlogs`, `path`: `/sidisoperationlogs`)
-    *   [Datafastprocessmetric.model.js](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/models/Datafastprocessmetric.model.js) (`name`: `Datafastprocessmetric`, `collectionName`: `Datafastprocessmetrics`, `path`: `/sidisprocessmetrics`)
-*   **[schemas/](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/schemas/)**: Contiene los esquemas oficiales de validación JSON (JSON Schema) aplicados a nivel de colección para garantizar la integridad de los datos.
-    *   [Datafastprocess.schema.json](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/schemas/Datafastprocess.schema.json)
-    *   [Datafastoperationlogs.schema.json](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/schemas/Datafastoperationlogs.schema.json)
-    *   [Datafastprocessmetrics.schema.json](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/schemas/Datafastprocessmetrics.schema.json)
-*   **[samples/](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/samples/)**: Contiene archivos JSON de muestra reales para servir de ejemplo de la estructura de datos que se almacena.
-    *   [Datafastprocess.sample.json](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/samples/Datafastprocess.sample.json)
-    *   [Datafastoperationlogs.sample.json](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/samples/Datafastoperationlogs.sample.json)
-    *   [Datafastprocessmetrics.sample.json](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/samples/Datafastprocessmetrics.sample.json)
-*   **[snapshots/latest/](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/snapshots/)**: Última fotografía del estado **real** de la base (validador, índices, muestras y conteos por colección), escrita por `db.sh inspect`. Se versiona a propósito: así un `git diff` tras un `inspect` muestra exactamente qué cambió en la base. No es fuente de verdad.
-*   **[indexes.manifest.json](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/indexes.manifest.json)**: Estado **deseado** de los índices por colección, en forma declarativa. Entrada de `generate_validators.js`.
-*   **[field-descriptions.json](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/field-descriptions.json)**: Semántica de cada campo, mantenida a mano. Los `$jsonSchema` solo llevan tipos; sin este archivo el diccionario sería una lista de `bsonType`.
-*   **[DICCIONARIO_DE_DATOS.md](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/DICCIONARIO_DE_DATOS.md)**: Diccionario de datos generado y versionable. Complementa al `.xlsx`, que sigue siendo el artefacto editado a mano.
-*   **[scripts/](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/scripts/)**: Carpeta para scripts de automatización e inicialización.
-    *   [db.sh](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/scripts/db.sh): **Punto de entrada único** del toolkit. Ver la sección Toolkit más abajo.
-    *   [setup_collections.js](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/scripts/setup_collections.js): **Generado** por `generate_setup.js` desde `schemas/` + `indexes.manifest.json` + `seed_data.js`. Inicialización desde cero. **Destructivo** (`drop()`): solo greenfield.
-    *   [inspect_collections.js](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/scripts/inspect_collections.js): (`mongosh`) Emite el estado real de la base como EJSON por stdout.
-    *   [sync_snapshot.js](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/scripts/sync_snapshot.js): (`node`) Vuelca ese EJSON en `snapshots/latest/` y reporta el drift contra `schemas/`.
-    *   [generate_validators.js](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/scripts/generate_validators.js): (`node`) Genera `apply_validators.js` desde `schemas/` + `indexes.manifest.json`.
-    *   [apply_validators.js](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/scripts/apply_validators.js): **Generado.** (`mongosh`) Aplica validadores con `collMod` y asegura índices, sin borrar nada.
+*   **[Diccionario de datos.xlsx](Diccionario%20de%20datos.xlsx)**: Hoja de cálculo maestra con la definición detallada de todos los campos, descripciones, tipos de datos y constraints.
+*   **[models/](models)**: Contiene los scripts individuales de registro (`mongosh`) para la colección `Model`:
+    *   [Datafastprocess.model.js](models/Datafastprocess.model.js) (`name`: `Datafastprocess`, `collectionName`: `Datafastprocess`, `path`: `/sidisprocesses`)
+    *   [Datafastoperationlog.model.js](models/Datafastoperationlog.model.js) (`name`: `Datafastoperationlog`, `collectionName`: `Datafastoperationlogs`, `path`: `/sidisoperationlogs`)
+    *   [Datafastprocessmetric.model.js](models/Datafastprocessmetric.model.js) (`name`: `Datafastprocessmetric`, `collectionName`: `Datafastprocessmetrics`, `path`: `/sidisprocessmetrics`)
+*   **[schemas/](schemas)**: Contiene los esquemas oficiales de validación JSON (JSON Schema) aplicados a nivel de colección para garantizar la integridad de los datos.
+    *   [Datafastprocess.schema.json](schemas/Datafastprocess.schema.json)
+    *   [Datafastoperationlogs.schema.json](schemas/Datafastoperationlogs.schema.json)
+    *   [Datafastprocessmetrics.schema.json](schemas/Datafastprocessmetrics.schema.json)
+*   **[samples/](samples)**: Contiene archivos JSON de muestra reales para servir de ejemplo de la estructura de datos que se almacena.
+    *   [Datafastprocess.sample.json](samples/Datafastprocess.sample.json)
+    *   [Datafastoperationlogs.sample.json](samples/Datafastoperationlogs.sample.json)
+    *   [Datafastprocessmetrics.sample.json](samples/Datafastprocessmetrics.sample.json)
+*   **[snapshots/latest/](snapshots)**: Última fotografía del estado **real** de la base (validador, índices, muestras y conteos por colección), escrita por `db.sh inspect`. Se versiona a propósito: así un `git diff` tras un `inspect` muestra exactamente qué cambió en la base. No es fuente de verdad.
+*   **[indexes.manifest.json](indexes.manifest.json)**: Estado **deseado** de los índices por colección, en forma declarativa. Entrada de `generate_validators.js`.
+*   **[field-descriptions.json](field-descriptions.json)**: Semántica de cada campo, mantenida a mano. Los `$jsonSchema` solo llevan tipos; sin este archivo el diccionario sería una lista de `bsonType`.
+*   **[DICCIONARIO_DE_DATOS.md](DICCIONARIO_DE_DATOS.md)**: Diccionario de datos generado y versionable. Complementa al `.xlsx`, que sigue siendo el artefacto editado a mano.
+*   **[scripts/](scripts)**: Carpeta para scripts de automatización e inicialización.
+    *   [db.sh](scripts/db.sh): **Punto de entrada único** del toolkit. Ver la sección Toolkit más abajo.
+    *   [setup_collections.js](scripts/setup_collections.js): **Generado** por `generate_setup.js` desde `schemas/` + `indexes.manifest.json` + `seed_data.js`. Inicialización desde cero. **Destructivo** (`drop()`): solo greenfield.
+    *   [inspect_collections.js](scripts/inspect_collections.js): (`mongosh`) Emite el estado real de la base como EJSON por stdout.
+    *   [sync_snapshot.js](scripts/sync_snapshot.js): (`node`) Vuelca ese EJSON en `snapshots/latest/` y reporta el drift contra `schemas/`.
+    *   [generate_validators.js](scripts/generate_validators.js): (`node`) Genera `apply_validators.js` desde `schemas/` + `indexes.manifest.json`.
+    *   [apply_validators.js](scripts/apply_validators.js): **Generado.** (`mongosh`) Aplica validadores con `collMod` y asegura índices, sin borrar nada.
     *   `validator_schema.js`: deriva del schema el validador que se aplica (solo `_id` y la clave única como requeridos). Lo usan `generate_validators.js` y `generate_setup.js`.
-    *   [generate_data_dictionary.js](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/scripts/generate_data_dictionary.js): (`node`) Genera `DICCIONARIO_DE_DATOS.md`.
-    *   [generate_model.js](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/scripts/generate_model.js): Script generador que crea automáticamente el script `.model.js` para registrar la colección en `Model` a partir de su JSON Schema.
-    *   [generate_process_json.js](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/deploy/build/generate_process_json.js): (`node`) Lee `proyectos/<proyecto>/Process_template.xlsx` (una pestaña por proceso), escribe en esa misma carpeta el EJSON de `Datafastprocess` (`Datafastprocess.json`) para revisar, y en `workflows/` el JSON del ejecutor de cada proceso (importar a n8n a mano; `--no-executors` lo omite, y entonces no hace falta `credentials.json`). Las referencias a credenciales de n8n se toman de `proyectos/<proyecto>/credentials.json`. Valida contra `schemas/Datafastprocess.schema.json` y no se conecta a la base. Uso: `node deploy/build/generate_process_json.js <proyecto> [--out ruta.json] [--process NOMBRE] [--set NOMBRE.campo=valor] [--no-executors]`, o con la ruta de un `.xlsx` (usa la carpeta de ese archivo). Ver [proyectos/README.md](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/proyectos/README.md). Campos que la planilla no tiene (p. ej. `collectionName` y `batchSize` de un proceso batch) se fijan con `--set`.
+    *   [generate_data_dictionary.js](scripts/generate_data_dictionary.js): (`node`) Genera `DICCIONARIO_DE_DATOS.md`.
+    *   [generate_model.js](scripts/generate_model.js): Script generador que crea automáticamente el script `.model.js` para registrar la colección en `Model` a partir de su JSON Schema.
+    *   Los generadores de blueprints y workflows viven en [`deploy/build/`](../deploy/build/) (`build_project.js` por carpeta de proceso; `generate_process_json.js` desde una planilla). Usan los schemas de esta carpeta para validar. Configuración del ambiente: [`docs/guides/configuracion_entorno.md`](../docs/guides/configuracion_entorno.md).
 
 ---
 
@@ -90,7 +90,7 @@ cp .env.example .env
 | `db.sh apply-validators` | Aplica los validadores `$jsonSchema` con `collMod` y asegura los índices. | No |
 | `db.sh register-models` | Re-registra los modelos en la colección `Model` para que la UI de SIDIS refleje los campos actuales. | No |
 | `db.sh setup --yes` | Regenera y ejecuta `setup_collections.js` (drop + crear + índices + semillas). Sin `--yes` se niega; con `--dry-run` solo genera. | **Sí** |
-| `db.sh dict` | Regenera [DICCIONARIO_DE_DATOS.md](file:///Users/sebastian93/Desktop/sidis/Proyectos_por_cliente/dataFAST/collections/DICCIONARIO_DE_DATOS.md). | No |
+| `db.sh dict` | Regenera [DICCIONARIO_DE_DATOS.md](DICCIONARIO_DE_DATOS.md). | No |
 
 ```bash
 ./collections/scripts/db.sh inspect --limit 3

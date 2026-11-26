@@ -3,10 +3,10 @@
 test_dfa_deploy.py — prueba local del despliegue de dataFAST (plan INTEGRACION-DFA, fase 1).
 
 Levanta un n8n FALSO en memoria (http.server en 127.0.0.1, API v1 mínima: listar/crear/actualizar/activar
-workflows y listar credenciales) y corre deploy/deploy.py contra una copia de pruebas/proyecto_dfa en un
+workflows y listar credenciales) y corre deploy/deploy.py contra una copia de tests/proyecto_dfa en un
 directorio temporal. No toca n8n real ni MongoDB (--skip-mongo; la siembra se prueba aparte con mongosh).
 
-Uso: python3 -I pruebas/validacion_repo/test_dfa_deploy.py
+Uso: python3 -I tests/validacion_repo/test_dfa_deploy.py
 """
 
 import hashlib
@@ -147,6 +147,7 @@ DEVELOPMENT__N8N_API_URL={url}
 DEVELOPMENT__N8N_BASE_URL=http://n8n-dev.svc.cluster.local:5678
 DEVELOPMENT__N8N_MONGO_CRED_NAME=Mongo dummy
 DEVELOPMENT__N8N_API_CRED_NAME=n8n API local
+DATAFAST_ALERT_EMAIL=equipo@ejemplo.test
 """
 
 before = repo_hashes()
@@ -177,6 +178,8 @@ with tempfile.TemporaryDirectory() as tmp:
     api_ids = {c["id"] for w in fake.workflows.values() for n in w["nodes"] for t, c in n.get("credentials", {}).items() if t == "n8nApi"}
     check("credencial n8nApi resuelta por nombre", api_ids == {"API-ID-7"}, api_ids)
     eh_sched = [n for n in eh["nodes"] if n["type"].endswith(("scheduleTrigger", "gmail"))]
+    gmail = [n for n in eh["nodes"] if n["type"] == "n8n-nodes-base.gmail"]
+    check("destinatario de avisos desde DATAFAST_ALERT_EMAIL", gmail and all(n["parameters"]["sendTo"] == "equipo@ejemplo.test" for n in gmail))
     check("cron y correo desactivados también en development (decisión 2026-11-26)",
           eh_sched and all(n.get("disabled") for n in eh_sched))
     check("activa los que tienen webhook o disparador", len(fake.active) >= 8, len(fake.active))
@@ -226,24 +229,66 @@ with tempfile.TemporaryDirectory() as tmp:
     check("y avisa de que la API no lista credenciales", "no lista credenciales" in out)
     fake.stop()
 
-print("E. Protecciones")
+print("E. Secretos en el .env: solo si está ignorado por git")
+def git_init(proj, ignore_env):
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
+    (proj / ".gitignore").write_text("dataFAST/.deploy/\n" + (".env\n" if ignore_env else ""))
+
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url) + f"DEVELOPMENT__N8N_API_KEY={API_KEY}\n")
+    git_init(proj, ignore_env=False)
+    code, out = run(proj, "--branch", "development", api_key="")
+    check(".env versionado con secretos: aborta", code == 1 and "NO está ignorado por git" in out and API_KEY not in out, out[-300:])
+    check("y no despliega nada", len(fake.workflows) == 0)
+    (proj / ".gitignore").write_text("dataFAST/.deploy/\n.env\n")
+    code, out = run(proj, "--branch", "development", api_key="")
+    check(".env ignorado con la API key: despliega con ella", code == 0 and len(fake.workflows) == 9, out[-400:])
+    check("y no la imprime", API_KEY not in out)
+    fake.stop()
+
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url) + "DEVELOPMENT__N8N_API_KEY=clave-vieja-del-env\n")
     code, out = run(proj, "--branch", "development")
-    check("un secreto en el .env aborta", code == 1 and "secretos" in out and API_KEY not in out, out[-300:])
-    (proj / ".env").write_text(ENV.format(url=fake.url))
+    check("la variable de entorno gana al .env", code == 0 and len(fake.workflows) == 9, out[-300:])
+    (proj / ".env").write_text(ENV.format(url=fake.url).replace("N8N_MONGO_CRED_NAME", "N8N_MONGODB_CRED_NAME"))
+    code, out = run(proj, "--branch", "development")
+    check("nombre antiguo aceptado con aviso de renombrar", code == 0 and "N8N_MONGODB_CRED_NAME es un nombre antiguo" in out, out[-300:])
+    fake.stop()
+
+print("E2. Protecciones")
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url))
     code, out = run(proj, "--branch", "quality")
     check("rama sin valores en el .env aborta", code == 1 and "QUALITY__" in out)
     code, out = run(proj, "--branch", "development", api_key="")
     check("sin N8N_API_KEY aborta", code == 1 and "N8N_API_KEY" in out)
     wf = proj / "src" / "DMS" / "01_base_demo" / "dataFAST" / "workflows" / "DMS_01_base_demo.json"
-    wf.write_text(wf.read_text().replace('"Code_PrepareRunning"', '"Code_PrepareRunning_editado"', 1))
+    original = wf.read_text()
+    wf.write_text(original.replace('"Code_PrepareRunning"', '"Code_PrepareRunning_editado"', 1))
     code, out = run(proj, "--branch", "development")
     check("un generado editado a mano aborta (--check)", code == 1 and "no está al día" in out, out[-400:])
     check("y no despliega nada", len(fake.workflows) == 0)
     code, out = run(proj, "--branch", "development", "--only", "process", "--skip-check")
     check("--only process sin ErrorHandler en n8n aborta", code == 1 and "ErrorHandler no está" in out, out[-300:])
+    wf.write_text(original)
+    fake.stop()
+
+print("E3. Workflows del proyecto entero (dataFAST/workflows/): una plantilla de marketing")
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url))
+    (proj / "dataFAST" / "workflows").mkdir(parents=True)
+    shutil.copy(ROOT / "workflows" / "templates_marketing" / "MKT_01_processwebhook.json", proj / "dataFAST" / "workflows")
+    code, out = run(proj, "--branch", "development")
+    mkt = fake.by_name("MKT_01_processwebhook")[1]
+    eh_id = fake.by_name("dataFAST_ErrorHandler")[0]
+    check("se despliega", code == 0 and mkt is not None, out[-400:])
+    blob = json.dumps(mkt or {})
+    check("sin marcadores CONFIGURAR_* ni URL de ejemplo", "CONFIGURAR_" not in blob and "localhost:5678" not in blob)
+    check("con el ErrorHandler real", (mkt or {}).get("settings", {}).get("errorWorkflow") == eh_id)
     fake.stop()
 
 print("F. Dry-run: no llama a nada")

@@ -53,7 +53,7 @@ const unroutedMongoId = generateN8nId();
 
 const instanceId = "7b9f51c8c39f06d251205ec27e32f910984f59469ae5a191564680e513534c03";
 
-// Referencia a la credencial MongoDB de n8n, leida del credentials.json junto a la planilla
+// Referencia a la credencial MongoDB de n8n: la de ejemplo; el despliegue la cambia por la del ambiente
 const mongoCredentials = { mongoDb: credentials.mongoDb };
 
 // 3. Inicialización de los Nodos Estáticos Universales del Ciclo de Vida

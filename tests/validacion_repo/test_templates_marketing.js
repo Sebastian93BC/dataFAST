@@ -8,7 +8,7 @@
  *     MKT_01_05 copia batchIndex a Message, cadena del worker, lanzador, rutas y espera de workers (R-BATCH2);
  *  D. MKT_02: infraestructura identica a la del generador de ejecutores y 4 agregaciones en el switch;
  *  E. 03_gestion: sin workflow propio, usa el workflow de gestion de colecciones compartido de la instancia;
- *  F. sin datos de cliente; configureWorkflow aplica credencial, ErrorHandler y URL base.
+ *  F. sin datos de cliente: marcadores que el despliegue (deploy/patch.py) sustituye; el parcheo real lo prueba test_dfa_deploy.py (E3).
  *
  * Uso: node tests/validacion_repo/test_templates_marketing.js
  */
@@ -98,18 +98,11 @@ check("03_gestion no tiene workflow propio en templates_marketing", !!s3 && !s3.
 check("03_gestion apunta al workflow compartido (template_datafast_collection_management, ruta datafast-collection-management)", s3 && s3.shared === "template_datafast_collection_management" && s3.blueprintWebhookPath === "datafast-collection-management");
 check("update solo rehace los dos workflows propios", res.length === 2 && res.every((r) => r.spec.file));
 
-console.log("F. Sin datos de cliente y configuracion por proyecto");
+console.log("F. Sin datos de cliente (marcadores para el despliegue)");
 const all = [mkt1, mkt2];
 const text = all.map((w) => JSON.stringify(w)).join("\n");
 check("sin referencias a un cliente ni a la instancia de desarrollo", !/seniat|svc\.cluster|oFEujKOCdDKysnxb|AbgAI4dfkto9XyCU|MongoDB_example/i.test(text));
 check("credencial y ErrorHandler como marcadores", all.every((w) => w.nodes.every((n) => !n.credentials || JSON.stringify(n.credentials.mongoDb) === JSON.stringify(B.MARK.cred)) && w.settings.errorWorkflow === B.MARK.errorWorkflow));
-const cfg = B.configureWorkflow(mkt1, { credentials: { mongoDb: { id: "C1", name: "Cliente X" } }, settings: { n8nBaseUrl: "http://n8n.cliente:5678/", errorWorkflowId: "EH9" } });
-check("configure: credencial del proyecto en todos los nodos Mongo", cfg.nodes.filter((n) => n.credentials).every((n) => n.credentials.mongoDb.id === "C1" && n.credentials.mongoDb.name === "Cliente X"));
-check("configure: URL base del proyecto + ruta propia", node(cfg, "HTTP_DispatchBatchWorkerAsync").parameters.url === "http://n8n.cliente:5678/webhook/MKT_01_processwebhook-worker", node(cfg, "HTTP_DispatchBatchWorkerAsync").parameters.url);
-check("configure: ErrorHandler del proyecto", cfg.settings.errorWorkflow === "EH9");
-const cfg2 = B.configureWorkflow(mkt1, { credentials: { mongoDb: { id: "C1", name: "Cliente X" } } });
-check("configure sin settings.json: URL interna de ejemplo y sin errorWorkflow", node(cfg2, "HTTP_DispatchBatchWorkerAsync").parameters.url.startsWith(B.BASE_EXPR) && !("errorWorkflow" in cfg2.settings));
-check("configure no toca la plantilla original", node(mkt1, "HTTP_DispatchBatchWorkerAsync").parameters.url.startsWith(B.BASE_EXPR));
 
 console.log(`\n${total - fails}/${total} comprobaciones correctas`);
 process.exit(fails ? 1 : 0);

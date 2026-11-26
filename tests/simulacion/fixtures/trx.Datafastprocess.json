@@ -1,0 +1,665 @@
+[
+  {
+    "processName": "daily_format",
+    "processType": "DailyExecution",
+    "moduleName": "TRX",
+    "moduleStage": {
+      "$numberInt": "1"
+    },
+    "version": {
+      "$numberInt": "1"
+    },
+    "createBy": "dataFAST_Sync_System",
+    "updateBy": "dataFAST_Sync_System",
+    "operations": [
+      {
+        "operationName": "format_qgdttrm",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "format_hadt022",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "format_tctd050",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "format_qgdtcct",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "format_bgdtcse",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "format_bgdtc00",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "format_mpdt044",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "format_tcdtgen",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "format_hdjp4351",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "format_pedt001",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "10"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "format_cargos",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "format_margen_d_contrato",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "10"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "format_observ",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "10"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "format_pedt008_contrato",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op3_s8",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [
+          "format_qgdttrm"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op3_s6",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [
+          "format_bgdtcse",
+          "format_bgdtc00"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "opa1_sb",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [
+          "format_tcdtgen"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op3_s7",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [
+          "format_tcdtgen"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "contrato_list_pedt001",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "2"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op7_rentab99_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [
+          "format_pedt001"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op7_ibsbme_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [
+          "format_pedt001"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op7_infcont9_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "10"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op10_ibsvbi_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op17_contmov1_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "10"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op16_tecleos_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op7_fren0001_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op28_op29_hadt022_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op10_fideicomiso_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      }
+    ],
+    "collectionName": "raw_qgdttrm",
+    "processDescription": "Topología de ejemplo (3 procesos de transacciones) para la simulación: daily_format."
+  },
+  {
+    "processName": "data_enrichment",
+    "processType": "DailyExecution",
+    "moduleName": "TRX",
+    "moduleStage": {
+      "$numberInt": "2"
+    },
+    "version": {
+      "$numberInt": "1"
+    },
+    "createBy": "dataFAST_Sync_System",
+    "updateBy": "dataFAST_Sync_System",
+    "operations": [
+      {
+        "operationName": "op19_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "100"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op20_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "2"
+        },
+        "dependencies": [
+          "op19_s21"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "100"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op35_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "3"
+        },
+        "dependencies": [
+          "op20_s21"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "100"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op37_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "4"
+        },
+        "dependencies": [
+          "op35_s21"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "100"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op40_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "5"
+        },
+        "dependencies": [
+          "op37_s21"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "100"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "observ_s21",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "6"
+        },
+        "dependencies": [
+          "op40_s21"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "100"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      }
+    ],
+    "collectionName": "transaccionesD_S21",
+    "processDescription": "Topología de ejemplo (3 procesos de transacciones) para la simulación: data_enrichment."
+  },
+  {
+    "processName": "final_collection_grouping",
+    "processType": "DailyExecution",
+    "moduleName": "TRX",
+    "moduleStage": {
+      "$numberInt": "3"
+    },
+    "version": {
+      "$numberInt": "1"
+    },
+    "createBy": "dataFAST_Sync_System",
+    "updateBy": "dataFAST_Sync_System",
+    "operations": [
+      {
+        "operationName": "sidis_transacciones_d",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "100"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "sidis_transacciones_d_hist",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "100"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "sin_cuenta_contable_asignada",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "10"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "sidis_transacciones_operativas",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "2"
+        },
+        "dependencies": [
+          "sidis_transacciones_d"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "10"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "sidis_transacciones_comisiones",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "2"
+        },
+        "dependencies": [
+          "sidis_transacciones_d"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "10"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      }
+    ],
+    "collectionName": "transaccionesD_S21",
+    "processDescription": "Topología de ejemplo (3 procesos de transacciones) para la simulación: final_collection_grouping."
+  }
+]

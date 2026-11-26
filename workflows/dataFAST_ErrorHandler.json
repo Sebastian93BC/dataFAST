@@ -72,7 +72,7 @@
     },
     {
       "parameters": {
-        "sendTo": "jbustos@sidis.ai",
+        "sendTo": "alertas@example.com",
         "subject": "=⚠️ Error en workflow: {{ $json.failedWorkflowName }}",
         "emailType": "text",
         "message": "=🚨 ALERTA DE FALLO CRÍTICO EN EL SISTEMA N8N\n\nSe ha detectado una interrupción en la ejecución de un flujo de trabajo de la plataforma dataFAST. A continuación se detalla la información técnica para el diagnóstico y soporte inmediato:\n\nWorkflow Fallido: {{ $json.failedWorkflowName }}\nID de Ejecución: {{ $json.failedId }}\nÚltimo Nodo Ejecutado: {{ $json.lastNodeExecuted }}\nTipo de fallo: {{ $json.roleLabel || 'N/A' }}\nID de Proceso (Custom ID): {{ $json.processCustomId ? $json.processCustomId : 'N/A (No aplica / Fallo no transaccional)' }}\nProceso: {{ $json.processName || 'N/A' }}\nMódulo: {{ $json.moduleName || 'N/A' }} (moduleExecutionId {{ $json.moduleExecutionId || 'N/A' }})\nOperación: {{ $json.operationName || 'N/A' }}{{ $json.parallelizationValue !== null && $json.parallelizationValue !== undefined ? ' #' + $json.parallelizationValue : '' }}\nFecha de la operación: {{ $json.operationDate || 'N/A' }} · Disparado por: {{ $json.triggeredBy || 'N/A' }}\nContexto leído con la API de n8n: {{ $json.apiContext === true ? 'sí' : ($json.apiContext === false ? 'no (modo degradado: ' + ($json.apiNote || 'sin dato') + ')' : 'no aplica') }}\nURL de Configuración: {{ $json.workflowUrl }}\nURL de la Ejecución: {{ $json.executionUrl }}\nFecha y Hora (UTC): {{ $json.timestamp }}\n\n--------------------------------------------------\n\nDETALLES DEL ERROR\n\nError: {{ $json.errorMessage }}\n\nCAUSA TÉCNICA (STACKTRACE)\n\n{{ $json.errorStack }}",
@@ -89,8 +89,8 @@
       "webhookId": "f8681b67-67b9-4913-861d-647a5a248a3d",
       "credentials": {
         "gmailOAuth2": {
-          "id": "7q4WhcV30vGwkb7d",
-          "name": "Gmail account Sebastian Test"
+          "id": "1",
+          "name": "Gmail_example"
         }
       }
     },

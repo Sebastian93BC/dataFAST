@@ -14,8 +14,8 @@
  *   tests/simulacion/sim/Datafastprocess.sim.json   EJSON de los blueprints (isTestData: true)
  *   tests/simulacion/sim/executors/<proceso>.json ejecutores (nombre dataFAST_operations_<proceso>)
  *
- * No se conecta a MongoDB ni a n8n. Lee N8N_MONGO_CREDENTIALS (ID de la credencial Mongo de
- * desarrollo en n8n) y, opcional, N8N_MONGO_CREDENTIALS_NAME de .env.
+ * No se conecta a MongoDB ni a n8n. Lee N8N_MONGO_CRED_ID (ID de la credencial Mongo de
+ * desarrollo en n8n) y, opcional, N8N_MONGO_CRED_NAME de .env.
  *
  * Uso: node tests/simulacion/build_sim_processes.js
  */
@@ -221,7 +221,7 @@ function main() {
   const defaults = config.defaults;
   const env = lib.readEnv();
   const credentials = {
-    mongoDb: { id: lib.requireEnv(env, "N8N_MONGO_CREDENTIALS"), name: env.N8N_MONGO_CREDENTIALS_NAME || DEFAULT_CRED_NAME },
+    mongoDb: { id: lib.requireEnv(env, "N8N_MONGO_CRED_ID"), name: env.N8N_MONGO_CRED_NAME || DEFAULT_CRED_NAME },
   };
   const schema = lib.readJson(path.join(lib.paths.schemas, "Datafastprocess.schema.json")).$jsonSchema;
   const rootSpec = { bsonType: "object", properties: schema.properties };

@@ -54,6 +54,22 @@ def patch_base_url(wf, base_url):
     return changes
 
 
+ALERT_EMAIL_EXAMPLE = "alertas@example.com"
+
+
+def patch_alert_email(wf, email):
+    """Destinatario de los avisos por correo (DATAFAST_ALERT_EMAIL) en lugar del de ejemplo."""
+    changes = []
+    if not email:
+        return changes
+    for node in wf.get("nodes", []):
+        params = node.get("parameters", {})
+        if node.get("type", "").endswith(".gmail") and params.get("sendTo") == ALERT_EMAIL_EXAMPLE:
+            params["sendTo"] = email
+            changes.append(f"sendTo {node.get('name')}")
+    return changes
+
+
 def credential_types(wf):
     """Tipos de credencial que usa el workflow (mongoDb, n8nApi, gmailOAuth2...)."""
     return sorted({ctype for node in wf.get("nodes", []) for ctype in node.get("credentials", {})})
@@ -152,11 +168,12 @@ def for_api(wf):
     return body
 
 
-def patch_for_environment(wf, *, base_url, credentials, error_workflow_id, ids_by_name, local):
+def patch_for_environment(wf, *, base_url, credentials, error_workflow_id, ids_by_name, local, alert_email=""):
     """Aplica todo el parcheo a una copia. Devuelve (copia, cambios, avisos)."""
     out = copy.deepcopy(wf)
     changes, warnings = [], []
     changes += patch_base_url(out, base_url)
+    changes += patch_alert_email(out, alert_email)
     changes += patch_credentials(out, credentials)
     if error_workflow_id:
         changes += patch_error_workflow(out, error_workflow_id)

@@ -1,6 +1,6 @@
 # Plantillas del módulo de marketing (`MKT`)
 
-`Version 1.0.0` | `Development` | `MongoDB` | `n8n` | Plan [`TEMPLATES-MARKETING`](../../plans/historyPlans/2026-11-23-templates-marketing_plan.md)
+`Version 1.0.0` | `Development` | `MongoDB` | `n8n` | Plan `TEMPLATES-MARKETING` (plan, en `plans/` local)
 
 El módulo de marketing es igual en todos los proyectos: sus colecciones tienen esquemas normalizados y el proceso ya está definido. Sus procesos 1 y 2 tienen aquí su workflow listo para importar; el 3 usa el workflow de gestión de colecciones que ya tiene cada instancia; en cada proyecto solo se configuran la credencial, el ErrorHandler y, si hace falta, la URL base.
 
@@ -25,23 +25,13 @@ node deploy/build/build_marketing_templates.js update --check  # solo comprueba 
 
 **No edites a mano la parte común** de estos JSON: el siguiente `update` la reemplaza. Las operaciones de marketing sí se editan aquí (o en n8n, exportando después el workflow sobre este archivo).
 
-## Configurar un proyecto
+## Usar en un proyecto
 
-1. `proyectos/<proyecto>/credentials.json` con la credencial MongoDB de n8n (ver `proyectos/README.md`).
-2. Opcional, `proyectos/<proyecto>/settings.json` (no versionado; ejemplo en `proyectos/_ejemplo/settings.example.json`):
+1. Copia el JSON de la plantilla a `<proyecto>/dataFAST/workflows/` (los workflows del proyecto entero).
+2. Despliega con `deploy/deploy.py` (ver [`deploy/README.md`](../../deploy/README.md)): sustituye en la copia los marcadores `CONFIGURAR_*` por la credencial MongoDB del ambiente (`N8N_MONGO_CRED_NAME`), el `errorWorkflow` por el ID real del `dataFAST_ErrorHandler` y la URL interna de ejemplo por `N8N_BASE_URL`. Las variables están en [`docs/guides/configuracion_entorno.md`](../../docs/guides/configuracion_entorno.md).
+3. El `webhookUrl` de cada blueprint en `Datafastprocess` es `<N8N_BASE_URL>/webhook/<ruta>` (tabla siguiente).
 
-   ```json
-   { "n8nBaseUrl": "http://n8n-del-proyecto:5678", "errorWorkflowId": "ID_DEL_ERRORHANDLER_EN_ESA_INSTANCIA" }
-   ```
-
-   Sin `n8nBaseUrl`, cada despacho queda con la URL interna de ejemplo (`http://localhost:5678`, R-URL1). Sin `errorWorkflowId`, el ErrorHandler se asigna en n8n al importar.
-3. Generar e importar:
-
-   ```bash
-   node deploy/build/build_marketing_templates.js configure <proyecto>
-   ```
-
-   Escribe `proyectos/<proyecto>/workflows/marketing/*.json` e imprime el `webhookUrl` que debe tener cada blueprint en `Datafastprocess`.
+Ya no se usan `credentials.json` ni `settings.json` (2026-11-26): toda la configuración del ambiente sale de las variables normalizadas.
 
 ## Nombres y rutas
 
@@ -85,4 +75,4 @@ Los únicos que exige `$merge` probablemente ya existen (sin ellos las operacion
 
 ## Primera prueba
 
-Probado en **seniat** el 2026-11-23 (paso E9 del plan): funciona. De esa prueba salió que el proceso 3 no lleva workflow propio.
+Probado en un proyecto de cliente el 2026-11-23 (paso E9 del plan): funciona. De esa prueba salió que el proceso 3 no lleva workflow propio.

@@ -1,6 +1,6 @@
 # Plan de pruebas — validación manual del repo (núcleo `dataFAST`)
 
-Plan `REVIEW-EVAL-VALIDATION` · base: [reporte de revisión](../../plans/reports/2026-10-12-workflow-review_report.md) y [decisiones de diseño](../../docs/knowledge/design-decisions.md).
+Plan `REVIEW-EVAL-VALIDATION` · base: reporte de revisión (plan, en `plans/` local) y [decisiones de diseño](../../docs/knowledge/design-decisions.md).
 
 **Quién hace qué:** el agente escribe las pruebas; **tú las ejecutas** y rellenas [RESULTADOS.md](RESULTADOS.md). El agente nunca ejecuta nada contra la base de datos ni contra n8n.
 

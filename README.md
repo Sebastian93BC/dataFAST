@@ -32,7 +32,7 @@ python3 .modules/dataFAST/deploy/deploy.py --project . --dry-run
 N8N_API_KEY=... DATAFAST_MONGO_URI=... python3 .modules/dataFAST/deploy/deploy.py --project .
 ```
 
-El `.env` del proyecto lleva solo valores **no secretos**, con prefijo por rama (`LOCAL__`, `DEVELOPMENT__`…); ejemplo en [`tests/proyecto_dfa/.env.example`](tests/proyecto_dfa/.env.example). El despliegue deja cron y correo desactivados en todos los ambientes: se habilitan en n8n a propósito (incluido el reconciliador `Schedule_Reconcile` del ErrorHandler).
+La configuración del ambiente sale de **variables con nombres normalizados**: copia [`.env.example`](.env.example) como `.env` (ignorado por git), rellénalo con tus URLs, nombres de credenciales de n8n y secretos, o pasa los secretos como variables de entorno. Reglas y tabla completa: [`docs/guides/configuracion_entorno.md`](docs/guides/configuracion_entorno.md). El despliegue deja cron y correo desactivados en todos los ambientes: se habilitan en n8n a propósito (incluido el reconciliador `Schedule_Reconcile` del ErrorHandler).
 
 El módulo lleva consigo toda su documentación (`docs/`: arquitectura, decisiones, guías de configuración y la doc por workflow), así que un proyecto que lo incluya como submódulo tiene la referencia completa sin salir de `.modules/dataFAST`. Este repo trae a su vez el submódulo `.modules/universal-ide-agents` (por SSH, solo para desarrollar dataFAST: de él se generan `.claude/` y `.github/`, que no se versionan aquí). Al usar dataFAST como submódulo de un proyecto, clónalo **sin** `--recursive`.
 

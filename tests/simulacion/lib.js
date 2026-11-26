@@ -39,14 +39,38 @@ function writeJson(file, value) {
 }
 
 /** Lee .env sin evaluarlo y sin imprimir valores. */
+// Nombres viejos -> normalizados (docs/guides/configuracion_entorno.md). Se aceptan con un aviso.
+// Ojo: el N8N_BASE_URL viejo de la simulación era la URL de la API; ahora es N8N_API_URL.
+const ENV_ALIASES = {
+  N8N_MONGO_CREDENTIALS: "N8N_MONGO_CRED_ID",
+  N8N_MONGO_CREDENTIALS_NAME: "N8N_MONGO_CRED_NAME",
+  N8N_API_CREDENTIALS: "N8N_API_CRED_ID",
+  N8N_API_CREDENTIALS_NAME: "N8N_API_CRED_NAME",
+  MONGODB_URI: "DATAFAST_MONGO_URI",
+  MONGODB_DATABASE: "DATAFAST_MONGO_DB",
+};
+
+/** .env de la raíz del repo (sin prefijos de rama: este repo usa un solo n8n y una sola base) + entorno. */
 function readEnv() {
   const file = path.join(repoRoot, ".env");
   const env = {};
-  if (!fs.existsSync(file)) return env;
-  for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Za-z0-9_]+)\s*=\s*(.*)$/);
-    if (!m) continue;
-    env[m[1]] = m[2].trim().replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1");
+  if (fs.existsSync(file)) {
+    for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+      const m = line.match(/^\s*(?:export\s+)?([A-Za-z0-9_]+)\s*=\s*(.*)$/);
+      if (!m) continue;
+      env[m[1]] = m[2].trim().replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1");
+    }
+  }
+  for (const [k, v] of Object.entries(process.env)) if (/^(N8N_|DATAFAST_|MONGODB_)/.test(k) && v) env[k] = v;
+  for (const [old, name] of Object.entries(ENV_ALIASES)) {
+    if (env[old] && !env[name]) {
+      env[name] = env[old];
+      console.warn(`⚠ ${old} es un nombre antiguo: renómbralo a ${name} en .env`);
+    }
+  }
+  if (!env.N8N_API_URL && env.N8N_BASE_URL) {
+    env.N8N_API_URL = env.N8N_BASE_URL;
+    console.warn("⚠ Falta N8N_API_URL: se usa N8N_BASE_URL como URL de la API (esquema viejo). Define N8N_API_URL en .env");
   }
   return env;
 }
@@ -87,12 +111,12 @@ function hashInt(text, min, max) {
   return min + (h.readUInt32BE(0) % (max - min + 1));
 }
 
-/** Ejecuta mongosh contra la base de desarrollo (MONGODB_URI + MONGODB_DATABASE). */
+/** Ejecuta mongosh contra la base de desarrollo (DATAFAST_MONGO_URI + DATAFAST_MONGO_DB). */
 function mongosh(env, script, { timeoutMs = 120000 } = {}) {
-  const uri = env.DATAFAST_MONGO_URI || env.MONGODB_URI;
-  const dbName = env.DATAFAST_MONGO_DB || env.MONGODB_DATABASE;
-  if (!uri) fail("Falta DATAFAST_MONGO_URI o MONGODB_URI en .env.");
-  if (!dbName) fail("Falta DATAFAST_MONGO_DB o MONGODB_DATABASE en .env (la base de desarrollo).");
+  const uri = env.DATAFAST_MONGO_URI;
+  const dbName = env.DATAFAST_MONGO_DB;
+  if (!uri) fail("Falta DATAFAST_MONGO_URI en .env.");
+  if (!dbName) fail("Falta DATAFAST_MONGO_DB en .env (la base de desarrollo).");
   const prelude = `db = db.getSiblingDB(${JSON.stringify(dbName)});\n`;
   // Script en un archivo temporal propio (mongosh --file); se borra al terminar.
   const tmpDir = fs.mkdtempSync(path.join(require("os").tmpdir(), "sim-mongosh-"));

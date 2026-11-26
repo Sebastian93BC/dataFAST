@@ -1,0 +1,580 @@
+[
+  {
+    "processName": "01_processwebhook",
+    "processType": "Batch",
+    "moduleName": "MKT",
+    "moduleStage": {
+      "$numberInt": "1"
+    },
+    "version": {
+      "$numberInt": "1"
+    },
+    "createBy": "dataFAST_Sync_System",
+    "updateBy": "dataFAST_Sync_System",
+    "operations": [
+      {
+        "operationName": "01_processwebhook",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      }
+    ],
+    "collectionName": "Webhook",
+    "batchSize": {
+      "$numberInt": "10000"
+    },
+    "processDescription": "Topología de ejemplo (procesos de marketing) para la simulación: 01_processwebhook."
+  },
+  {
+    "processName": "02_updateEmailResult",
+    "processType": "DailyExecution",
+    "moduleName": "MKT",
+    "moduleStage": {
+      "$numberInt": "2"
+    },
+    "version": {
+      "$numberInt": "1"
+    },
+    "createBy": "dataFAST_Sync_System",
+    "updateBy": "dataFAST_Sync_System",
+    "operations": [
+      {
+        "operationName": "01_updated_graylist_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "1"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "02_updated_graylist_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "1"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "03_updated_email_blacklist_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "2"
+        },
+        "dependencies": [
+          "01_updated_graylist_people"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "1"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "04_updated_email_blacklist_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "2"
+        },
+        "dependencies": [
+          "02_updated_graylist_company"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "1"
+        },
+        "isActive": true
+      }
+    ],
+    "collectionName": "Emailgraylist",
+    "processDescription": "Topología de ejemplo (procesos de marketing) para la simulación: 02_updateEmailResult."
+  },
+  {
+    "processName": "03_gestion",
+    "processType": "CollectionManagement",
+    "moduleName": "MKT",
+    "moduleStage": {
+      "$numberInt": "3"
+    },
+    "version": {
+      "$numberInt": "1"
+    },
+    "createBy": "dataFAST_Sync_System",
+    "updateBy": "dataFAST_Sync_System",
+    "operations": [
+      {
+        "operationName": "01_purge_message",
+        "operationType": "code",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "02_purge_webhook",
+        "operationType": "code",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "03_purge_webhookmessage",
+        "operationType": "code",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      }
+    ],
+    "collectionName": "Message",
+    "processDescription": "Topología de ejemplo (procesos de marketing) para la simulación: 03_gestion."
+  },
+  {
+    "processName": "01_enrichment_profile360",
+    "processType": "DailyExecution",
+    "moduleName": "MKT_metrics",
+    "moduleStage": {
+      "$numberInt": "1"
+    },
+    "version": {
+      "$numberInt": "1"
+    },
+    "createBy": "dataFAST_Sync_System",
+    "updateBy": "dataFAST_Sync_System",
+    "operations": [
+      {
+        "operationName": "01_contacts_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "01_contacts_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "02_sendstatus_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "02_sendstatus_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "03_fiscal_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "03_fiscal_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "04_collection_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "04_collection_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "05_declarations_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "05_declarations_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "06_crosscheck_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "06_crosscheck_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "07_banking_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "07_banking_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "08_comex_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "08_comex_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "09_cashea_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "09_cashea_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "10_sectors_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "10_sectors_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "11_economicgroup_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "11_economicgroup_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "12_consolidate_profile360_people",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "2"
+        },
+        "dependencies": [
+          "01_contacts_people",
+          "02_sendstatus_people",
+          "03_fiscal_people",
+          "04_collection_people",
+          "05_declarations_people",
+          "06_crosscheck_people",
+          "07_banking_people",
+          "08_comex_people",
+          "09_cashea_people",
+          "10_sectors_people",
+          "11_economicgroup_people"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "12_consolidate_profile360_company",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "2"
+        },
+        "dependencies": [
+          "01_contacts_company",
+          "02_sendstatus_company",
+          "03_fiscal_company",
+          "04_collection_company",
+          "05_declarations_company",
+          "06_crosscheck_company",
+          "07_banking_company",
+          "08_comex_company",
+          "09_cashea_company",
+          "10_sectors_company",
+          "11_economicgroup_company"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      }
+    ],
+    "processDescription": "Topología de ejemplo (procesos de marketing) para la simulación: 01_enrichment_profile360."
+  }
+]
