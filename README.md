@@ -10,12 +10,12 @@ dataFAST se usa como **módulo de un proyecto de datos** (por ejemplo, como subm
 | :--- | :--- |
 | `workflows/` | Los workflows generales (orquestador de módulos, orquestador de procesos, splitter, ejecutor de referencia, controlador de fechas y `dataFAST_ErrorHandler`) y las plantillas por tipo de proceso (`workflows/templates/`: batch, little, collection_management, control). |
 | `collections/` | Esquemas, validadores, índices y diccionario de las colecciones `Datafastprocess` (blueprints), `Datafastoperationlogs` (máquina de estados) y `Datafastprocessmetrics` (métricas), con su toolkit `collections/scripts/db.sh`. |
-| `collections/scripts/build_project.js` | Genera, desde la carpeta de cada proceso, su `Datafastprocess.json` y su workflow ejecutor (`--check` detecta generados editados a mano). |
+| `deploy/build/build_project.js` | Genera, desde la carpeta de cada proceso, su `Datafastprocess.json` y su workflow ejecutor (`--check` detecta generados editados a mano). |
 | `deploy/` | Despliegue por la API de n8n: credenciales por variables de entorno, copias parcheadas por ambiente (nunca en git) y registro de lo desplegado. Guía: [`deploy/README.md`](deploy/README.md). |
-| `local/` | n8n local en Docker para desarrollar y probar sin tocar ambientes reales. Guía: [`local/README.md`](local/README.md). |
+| `deploy/local/` | n8n local en Docker para desarrollar y probar sin tocar ambientes reales. Guía: [`deploy/local/README.md`](deploy/local/README.md). |
 | `docs/` | Conocimiento versionado: [`docs/knowledge/architecture.md`](docs/knowledge/architecture.md), [`docs/knowledge/design-decisions.md`](docs/knowledge/design-decisions.md) (qué es intencional y qué es defecto) y el histórico [`docs/INCIDENT_REPORT.md`](docs/INCIDENT_REPORT.md). |
 | `tests/` | Pruebas sin conexión (`tests/validacion_repo/`, incluido un n8n falso en memoria), banco de simulación (`tests/simulacion/`) y un proyecto de ejemplo (`tests/proyecto_dfa/`). |
-| `guides/` | Prompt y planilla de ejemplo para definir procesos en tabla, y el estándar de trazabilidad. |
+| `docs/guides/` | Prompt y planilla de ejemplo para definir procesos en tabla, y el estándar de trazabilidad. |
 
 ## Uso rápido (como módulo de un proyecto)
 
@@ -23,7 +23,7 @@ Desde la raíz del proyecto, en la rama del ambiente (`local`, `development`, `q
 
 ```bash
 # 1. Generar los artefactos de cada proceso (revisar el diff y hacer commit)
-node .modules/dataFAST/collections/scripts/build_project.js --project .
+node .modules/dataFAST/deploy/build/build_project.js --project .
 
 # 2. Ver qué haría el despliegue
 python3 .modules/dataFAST/deploy/deploy.py --project . --dry-run
@@ -34,7 +34,7 @@ N8N_API_KEY=... DATAFAST_MONGO_URI=... python3 .modules/dataFAST/deploy/deploy.p
 
 El `.env` del proyecto lleva solo valores **no secretos**, con prefijo por rama (`LOCAL__`, `DEVELOPMENT__`…); ejemplo en [`tests/proyecto_dfa/.env.example`](tests/proyecto_dfa/.env.example). El despliegue deja cron y correo desactivados en todos los ambientes: se habilitan en n8n a propósito (incluido el reconciliador `Schedule_Reconcile` del ErrorHandler).
 
-Nota para submódulos: este repo trae a su vez el submódulo `.githubconfig/universal-ide-agents` (por SSH, solo para desarrollar dataFAST). Al usar dataFAST como submódulo de un proyecto, clónalo **sin** `--recursive`.
+El módulo lleva consigo toda su documentación (`docs/`: arquitectura, decisiones, guías de configuración y la doc por workflow), así que un proyecto que lo incluya como submódulo tiene la referencia completa sin salir de `.modules/dataFAST`. Este repo trae a su vez el submódulo `.modules/universal-ide-agents` (por SSH, solo para desarrollar dataFAST: de él se generan `.claude/` y `.github/`, que no se versionan aquí). Al usar dataFAST como submódulo de un proyecto, clónalo **sin** `--recursive`.
 
 ## Desarrollo de dataFAST
 
@@ -42,4 +42,4 @@ Nota para submódulos: este repo trae a su vez el submódulo `.githubconfig/univ
 - Base de datos: copiar `.env.example` a `.env` y usar `collections/scripts/db.sh` (`inspect`, `apply-validators`, `dict`…).
 - Pruebas sin conexión: `node tests/validacion_repo/test_*.js` y `python3 -I tests/validacion_repo/test_dfa_deploy.py`.
 - Ramas: `development` → `quality` → `production`. Las tres se prueban contra **un solo** n8n local (Docker) y **una sola** base MongoDB.
-- Convenciones completas para agentes y personas: [`CLAUDE.md`](CLAUDE.md). Documentación por workflow: `workflows/docs/`.
+- Convenciones completas para agentes y personas: [`CLAUDE.md`](CLAUDE.md). Documentación por workflow: `docs/workflows/`.

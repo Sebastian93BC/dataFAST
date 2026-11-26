@@ -1,4 +1,4 @@
-[submodule ".githubconfig/universal-ide-agents"]
-	path = .githubconfig/universal-ide-agents
+[submodule ".modules/universal-ide-agents"]
+	path = .modules/universal-ide-agents
 	url = git@github.com:Sebastian93BC/universal-ide-agents.git
 	branch = production

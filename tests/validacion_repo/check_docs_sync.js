@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// check_docs_sync.js — Compara los nodos de cada workflow con su doc en workflows/docs/.
+// check_docs_sync.js — Compara los nodos de cada workflow con su doc en docs/workflows/.
 // Uso (desde la raíz del repo):  node tests/validacion_repo/check_docs_sync.js
 // Solo LEE archivos. Siempre termina con código 0: es un informe, no un gate.
 //
@@ -30,7 +30,7 @@ function gitDate(rel) {
 
 for (const [wfFile, docFile] of PAIRS) {
   const wfPath = path.join(ROOT, "workflows", wfFile);
-  const docPath = path.join(ROOT, "workflows", "docs", docFile);
+  const docPath = path.join(ROOT, "docs", "workflows", docFile);
   console.log(`\n== ${wfFile}  <->  docs/${docFile}`);
   if (!fs.existsSync(wfPath)) { console.log("  [AVISO] workflow no existe"); continue; }
   if (!fs.existsSync(docPath)) { console.log("  [DEFECTO] doc no existe"); continue; }

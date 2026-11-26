@@ -11,7 +11,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 
 const root = path.resolve(__dirname, "..", "..");
-const BUILD = path.join(root, "collections", "scripts", "build_project.js");
+const BUILD = path.join(root, "deploy", "build", "build_project.js");
 const FIXTURE = path.join(root, "tests", "proyecto_dfa");
 let total = 0, fails = 0;
 const check = (label, cond, detail = "") => { total++; if (cond) console.log(`  ✔ ${label}`); else { fails++; console.log(`  ✘ ${label} ${detail}`); } };

@@ -817,7 +817,7 @@
     },
     {
       "parameters": {
-        "content": "## dataFAST\n`beta 0.0.4` · id `FljVOsGWSXoI2y0x`\n\n**Ejecutor de un proceso para una fecha.** Expande las operaciones\ndel proceso en `Datafastoperationlogs`, resuelve dependencias por\netapas y despacha lotes al splitter.\n\nDoc completa: `workflows/docs/dataFAST_doc.md`",
+        "content": "## dataFAST\n`beta 0.0.4` · id `FljVOsGWSXoI2y0x`\n\n**Ejecutor de un proceso para una fecha.** Expande las operaciones\ndel proceso en `Datafastoperationlogs`, resuelve dependencias por\netapas y despacha lotes al splitter.\n\nDoc completa: `docs/workflows/dataFAST_doc.md`",
         "height": 240,
         "width": 560,
         "color": 4
@@ -849,7 +849,7 @@
     },
     {
       "parameters": {
-        "content": "## Logica de llamados\n\n### Quien lo invoca\n- **dataFAST_ModuleOrchestrator** → `HTTP_CallProcessExecutor`\n  (un POST por proceso de la etapa, en paralelo)\n- **dataFAST_sequential_dates_controller** → `HTTP_DispatchTarget`\n  cuando `targetType = PROCESS`\n- Manual, con un POST a `/webhook/datafast-entry` (ver «Cómo probar» en `workflows/docs/dataFAST_doc.md`)\n\n### A quien invoca\n- **dataFAST_splitter** → `HTTP_SendToSplitter`,\n  `/webhook-splitter`, un POST por lote de operaciones listas\n- El splitter reenvia a un endpoint **por proceso**: construye\n  la URL como `/webhook/{processName}`. Ese ejecutor es quien\n  cambia `status` en `Datafastoperationlogs`\n\n### Correlacion que viaja\n`processCustomId` identifica esta corrida.\n`moduleExecutionId` la liga al modulo.\n`sequenceExecutionId` la liga al rango de fechas.\n\nLos tres se escriben en **cada** documento de\n`Datafastoperationlogs` desde `Code_PreExpandLogs`.\n\n### Responde\nACK inmediato. **No** espera a terminar: quien\nnecesite el resultado hace polling contra\n`Datafastprocessmetrics`.",
+        "content": "## Logica de llamados\n\n### Quien lo invoca\n- **dataFAST_ModuleOrchestrator** → `HTTP_CallProcessExecutor`\n  (un POST por proceso de la etapa, en paralelo)\n- **dataFAST_sequential_dates_controller** → `HTTP_DispatchTarget`\n  cuando `targetType = PROCESS`\n- Manual, con un POST a `/webhook/datafast-entry` (ver «Cómo probar» en `docs/workflows/dataFAST_doc.md`)\n\n### A quien invoca\n- **dataFAST_splitter** → `HTTP_SendToSplitter`,\n  `/webhook-splitter`, un POST por lote de operaciones listas\n- El splitter reenvia a un endpoint **por proceso**: construye\n  la URL como `/webhook/{processName}`. Ese ejecutor es quien\n  cambia `status` en `Datafastoperationlogs`\n\n### Correlacion que viaja\n`processCustomId` identifica esta corrida.\n`moduleExecutionId` la liga al modulo.\n`sequenceExecutionId` la liga al rango de fechas.\n\nLos tres se escriben en **cada** documento de\n`Datafastoperationlogs` desde `Code_PreExpandLogs`.\n\n### Responde\nACK inmediato. **No** espera a terminar: quien\nnecesite el resultado hace polling contra\n`Datafastprocessmetrics`.",
         "height": 480,
         "width": 660,
         "color": 6
@@ -865,7 +865,7 @@
     },
     {
       "parameters": {
-        "content": "## Versionado de la plantilla\n\n| Version | Que cambio |\n|---|---|\n| `beta 0.0.4` | `Code_InitParams` acepta `sequenceExecutionId` / `n8nSequenceExecutionId`; `Code_PreExpandLogs` los escribe en cada log |\n| `beta 0.0.3` | ACK inmediato: deja de bloquear hasta terminar |\n| `beta 0.0.2` | Modo RETRY (`RETRY_FULL` / `RETRY_GROUP`) e historial de reintentos |\n| `beta 0.0.1` | Version inicial |\n\nEl changelog completo, con el detalle de cada nodo tocado,\nvive en `workflows/docs/dataFAST_doc.md`.\n\n> Al editar este workflow en n8n, **exportar de vuelta al repo**.\n> El repo ya perdio ediciones una vez por una reexportacion\n> que sobrescribio cambios locales.",
+        "content": "## Versionado de la plantilla\n\n| Version | Que cambio |\n|---|---|\n| `beta 0.0.4` | `Code_InitParams` acepta `sequenceExecutionId` / `n8nSequenceExecutionId`; `Code_PreExpandLogs` los escribe en cada log |\n| `beta 0.0.3` | ACK inmediato: deja de bloquear hasta terminar |\n| `beta 0.0.2` | Modo RETRY (`RETRY_FULL` / `RETRY_GROUP`) e historial de reintentos |\n| `beta 0.0.1` | Version inicial |\n\nEl changelog completo, con el detalle de cada nodo tocado,\nvive en `docs/workflows/dataFAST_doc.md`.\n\n> Al editar este workflow en n8n, **exportar de vuelta al repo**.\n> El repo ya perdio ediciones una vez por una reexportacion\n> que sobrescribio cambios locales.",
         "height": 480,
         "width": 640,
         "color": 3

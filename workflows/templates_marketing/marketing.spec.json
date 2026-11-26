@@ -1,5 +1,5 @@
 {
-  "$comment": "Piezas propias de cada proceso del modulo de marketing sobre su plantilla padre. Lo usa collections/scripts/build_marketing_templates.js. Los nodos que no existen en el padre (operaciones de marketing) se toman del propio archivo de la plantilla de marketing.",
+  "$comment": "Piezas propias de cada proceso del modulo de marketing sobre su plantilla padre. Lo usa deploy/build/build_marketing_templates.js. Los nodos que no existen en el padre (operaciones de marketing) se toman del propio archivo de la plantilla de marketing.",
   "processes": [
     {
       "file": "MKT_01_processwebhook.json",

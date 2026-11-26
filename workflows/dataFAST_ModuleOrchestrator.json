@@ -305,7 +305,7 @@
     },
     {
       "parameters": {
-        "content": "## dataFAST_ModuleOrchestrator\n`beta 0.0.4` · id `XcjnET2Ta8tt4rRg`\n\n**Ejecuta todos los procesos de un modulo para UNA fecha,\npor etapas.** Agrupa por `moduleStage` ascendente: despacha\nla etapa N en paralelo y espera a que cierre antes de la N+1.\n\nDoc completa: `workflows/docs/dataFAST_ModuleOrchestrator_doc.md`",
+        "content": "## dataFAST_ModuleOrchestrator\n`beta 0.0.4` · id `XcjnET2Ta8tt4rRg`\n\n**Ejecuta todos los procesos de un modulo para UNA fecha,\npor etapas.** Agrupa por `moduleStage` ascendente: despacha\nla etapa N en paralelo y espera a que cierre antes de la N+1.\n\nDoc completa: `docs/workflows/dataFAST_ModuleOrchestrator_doc.md`",
         "height": 240,
         "width": 560,
         "color": 4
@@ -337,7 +337,7 @@
     },
     {
       "parameters": {
-        "content": "## Logica de llamados\n\n### Quien lo invoca\n- **dataFAST_sequential_dates_controller** → `HTTP_DispatchTarget`\n  cuando `targetType = MODULE` (una llamada por fecha)\n- Manual, con un POST a `/webhook/module-orchestrator` (ver «Cómo probar» en `workflows/docs/dataFAST_ModuleOrchestrator_doc.md`)\n\n### A quien invoca\n- **dataFAST** → `HTTP_CallProcessExecutor`,\n  `/datafast-entry`, un POST por proceso de la etapa\n\n### Orden de ejecucion\nLos procesos se agrupan por `moduleStage` ascendente en\n`Code_GroupAndFilterStages`. Dentro de una etapa van en\nparalelo; entre etapas, estrictamente secuencial.\n\n`Loop_SplitStages` no avanza hasta que **todos** los procesos\nde la etapa figuran terminales en `Datafastprocessmetrics`.\n\n### Correlacion que viaja\nGenera `moduleExecutionId` y lo propaga a cada proceso.\nReenvia sin tocar `sequenceExecutionId` /\n`n8nSequenceExecutionId` cuando vienen del controller\nde fechas; quedan en `null` si se dispara directo.\n\n### Responde\nACK inmediato tras validar que el modulo existe.",
+        "content": "## Logica de llamados\n\n### Quien lo invoca\n- **dataFAST_sequential_dates_controller** → `HTTP_DispatchTarget`\n  cuando `targetType = MODULE` (una llamada por fecha)\n- Manual, con un POST a `/webhook/module-orchestrator` (ver «Cómo probar» en `docs/workflows/dataFAST_ModuleOrchestrator_doc.md`)\n\n### A quien invoca\n- **dataFAST** → `HTTP_CallProcessExecutor`,\n  `/datafast-entry`, un POST por proceso de la etapa\n\n### Orden de ejecucion\nLos procesos se agrupan por `moduleStage` ascendente en\n`Code_GroupAndFilterStages`. Dentro de una etapa van en\nparalelo; entre etapas, estrictamente secuencial.\n\n`Loop_SplitStages` no avanza hasta que **todos** los procesos\nde la etapa figuran terminales en `Datafastprocessmetrics`.\n\n### Correlacion que viaja\nGenera `moduleExecutionId` y lo propaga a cada proceso.\nReenvia sin tocar `sequenceExecutionId` /\n`n8nSequenceExecutionId` cuando vienen del controller\nde fechas; quedan en `null` si se dispara directo.\n\n### Responde\nACK inmediato tras validar que el modulo existe.",
         "height": 480,
         "width": 660,
         "color": 6
@@ -353,7 +353,7 @@
     },
     {
       "parameters": {
-        "content": "## Versionado de la plantilla\n\n| Version | Que cambio |\n|---|---|\n| `beta 0.0.4` | Propaga `sequenceExecutionId` / `n8nSequenceExecutionId` por `Code_InitParams` → `Code_GroupAndFilterStages` → `Code_PrepareStageDispatch` → `HTTP_CallProcessExecutor` |\n| `beta 0.0.3` | ACK inmediato antes de arrancar el loop de etapas |\n| `beta 0.0.2` | Polling por etapa contra `Datafastprocessmetrics` |\n| `beta 0.0.1` | Version inicial |\n\nEl changelog completo vive en\n`workflows/docs/dataFAST_ModuleOrchestrator_doc.md`.\n\n> [!WARNING]\n> El polling de etapa usa `Wait_StageExecution` con un valor\n> **fijo** de 60 s y no tiene tope de intentos. A diferencia\n> del controller de fechas, aqui no hay watchdog de progreso:\n> si un proceso se cuelga, esta etapa espera indefinidamente.",
+        "content": "## Versionado de la plantilla\n\n| Version | Que cambio |\n|---|---|\n| `beta 0.0.4` | Propaga `sequenceExecutionId` / `n8nSequenceExecutionId` por `Code_InitParams` → `Code_GroupAndFilterStages` → `Code_PrepareStageDispatch` → `HTTP_CallProcessExecutor` |\n| `beta 0.0.3` | ACK inmediato antes de arrancar el loop de etapas |\n| `beta 0.0.2` | Polling por etapa contra `Datafastprocessmetrics` |\n| `beta 0.0.1` | Version inicial |\n\nEl changelog completo vive en\n`docs/workflows/dataFAST_ModuleOrchestrator_doc.md`.\n\n> [!WARNING]\n> El polling de etapa usa `Wait_StageExecution` con un valor\n> **fijo** de 60 s y no tiene tope de intentos. A diferencia\n> del controller de fechas, aqui no hay watchdog de progreso:\n> si un proceso se cuelga, esta etapa espera indefinidamente.",
         "height": 480,
         "width": 640,
         "color": 3

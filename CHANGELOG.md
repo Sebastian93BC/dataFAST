@@ -8,9 +8,11 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 
 ### Changed
 
+- **Reorganización de la estructura (plan `REORG-ESTRUCTURA`, 2026-11-26).** Cinco carpetas: `collections/` (modelo de datos y toolkit de BD), `workflows/` (fuente n8n), `deploy/` (todo el camino repo→ambiente: generadores en `deploy/build/`, despliegue, n8n local en `deploy/local/`), `docs/` (toda la documentación: `knowledge/`, `guides/`, `workflows/` con los `*_doc.md`, incidente) y `tests/`. La capa de IDE/agentes deja de versionarse (`.claude/`, `.github/`): se genera desde el submódulo `.modules/universal-ide-agents` (antes `.githubconfig/`), actualizado a su última versión.
+
 - **Renombrado `sidis` → `dataFAST` en todo el módulo (decisión del usuario, 2026-11-26).** Colecciones `Datafastprocess`/`Datafastoperationlogs`/`Datafastprocessmetrics` (antes `Sidis*`), catálogo `Databasecollection` (antes `Sidiscollection`), workflows `dataFAST*` (antes `Sidis_dataFAST*`), plantillas `template_datafast_*`, rutas de webhook `datafast-*`. Mapa completo en `docs/knowledge/design-decisions.md` (D22). Los proyectos desplegados antes del cambio siguen con los nombres viejos hasta su migración.
 - **Cron y correo desactivados al desplegar en todos los ambientes** (`deploy/patch.py`): se habilitan en n8n a propósito, incluido `Schedule_Reconcile` del ErrorHandler.
-- **Limpieza para publicar el repo**: fuera de git `plans/` (espacio de trabajo local; el conocimiento versionado pasa a `docs/knowledge/`), `notas.txt`, `lovable-interface/` y `proyectos/`/`archivos_temporales/` (datos de clientes; los generadores ya no leen `proyectos/`: `generate_process_json.js` recibe la planilla por argumento y `build_marketing_templates.js configure` una carpeta). `pruebas/` pasa a `tests/`; `INCIDENT_REPORT.md` a `docs/`; ejemplos de planilla y credenciales a `guides/`; el fixture de simulación a `tests/simulacion/fixtures/`.
+- **Limpieza para publicar el repo**: fuera de git `plans/` (espacio de trabajo local; el conocimiento versionado pasa a `docs/knowledge/`), `notas.txt`, `lovable-interface/` y `proyectos/`/`archivos_temporales/` (datos de clientes; los generadores ya no leen `proyectos/`: `generate_process_json.js` recibe la planilla por argumento y `build_marketing_templates.js configure` una carpeta). `pruebas/` pasa a `tests/`; `INCIDENT_REPORT.md` a `docs/`; ejemplos de planilla y credenciales a `docs/guides/`; el fixture de simulación a `tests/simulacion/fixtures/`.
 
 ### Fixed
 

@@ -190,4 +190,4 @@ Patrón aparte de la cadena `dataFAST` → splitter → ejecutor: **controller +
 - **Fallos del worker:** los sella el `dataFAST_ErrorHandler` global; si no se dispara, el controller espera indefinidamente.
 - **Filtros:** el worker recibe el filtro como JSON plano (`queryFilterJson`); las fechas se comparan en el servidor con `$expr` + `$dateFromString` porque el nodo MongoDB hace `JSON.parse` del filtro.
 
-Detalle: `workflows/docs/template_datafast_collection_management_doc.md`.
+Detalle: `docs/workflows/template_datafast_collection_management_doc.md`.

@@ -619,7 +619,7 @@
     },
     {
       "parameters": {
-        "content": "## dataFAST_sequential_dates_controller\n`beta 0.0.5` · id `8aeoyWb0PG6IqfPc`\n\n**Procesa un rango de fechas de forma estrictamente secuencial.**\nDespacha cada fecha, espera a que termine y solo entonces\npasa a la siguiente. Fail-fast al primer fallo.\n\nDoc completa:\n`workflows/docs/dataFAST_sequential_dates_controller_doc.md`",
+        "content": "## dataFAST_sequential_dates_controller\n`beta 0.0.5` · id `8aeoyWb0PG6IqfPc`\n\n**Procesa un rango de fechas de forma estrictamente secuencial.**\nDespacha cada fecha, espera a que termine y solo entonces\npasa a la siguiente. Fail-fast al primer fallo.\n\nDoc completa:\n`docs/workflows/dataFAST_sequential_dates_controller_doc.md`",
         "height": 240,
         "width": 560,
         "color": 4

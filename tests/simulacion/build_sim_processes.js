@@ -7,7 +7,7 @@
  *      (operaciones, dependencias, etapas, tipo, nombres de operacion), lo renombra (zz_sim_*)
  *      y escala su parallelBatchCount.
  *   2. Lo valida con las mismas reglas que generate_process_json.js.
- *   3. Genera su ejecutor con buildExecutorWorkflow (collections/scripts/build_executor.js) y
+ *   3. Genera su ejecutor con buildExecutorWorkflow (deploy/build/build_executor.js) y
  *      reemplaza cada NoOp_<operacion> por el comportamiento simulado (wait | sinruta | crash | agg).
  *
  * Salidas (regenerables, no versionadas):
@@ -22,8 +22,8 @@
 const path = require("path");
 const fs = require("fs");
 const lib = require("./lib");
-const { buildExecutorWorkflow } = require(path.join(lib.repoRoot, "collections", "scripts", "build_executor.js"));
-const { validateProcess, toEjson } = require(path.join(lib.repoRoot, "collections", "scripts", "generate_process_json.js"));
+const { buildExecutorWorkflow } = require(path.join(lib.repoRoot, "deploy", "build", "build_executor.js"));
+const { validateProcess, toEjson } = require(path.join(lib.repoRoot, "deploy", "build", "generate_process_json.js"));
 
 const DEFAULT_CRED_NAME = "MongoDB_dev_sidisDataFast";
 const BEHAVIORS = new Set(["wait", "sinruta", "crash", "agg"]);

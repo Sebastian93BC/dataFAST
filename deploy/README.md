@@ -10,7 +10,7 @@ Cómo despliega un proyecto de `template-data-flow-automation` sus procesos de d
 | `patch.py` | El parcheo de una copia de cada workflow para un ambiente: URL interna, credenciales, `errorWorkflow`, referencias entre workflows y ajustes de `local`. Funciones puras. |
 | `seed_datafastprocess.js` | Upsert de los blueprints en `Datafastprocess` (lo ejecuta `deploy.py` con `mongosh`). |
 
-El generador de los artefactos de cada proceso es [`collections/scripts/build_project.js`](../collections/scripts/build_project.js), y el n8n de la rama `local`, [`local/docker-compose.yml`](../local/README.md).
+El generador de los artefactos de cada proceso es [`deploy/build/build_project.js`](../deploy/build/build_project.js), y el n8n de la rama `local`, [`deploy/local/docker-compose.yml`](../deploy/local/README.md).
 
 ## La regla
 
@@ -21,7 +21,7 @@ Lo que es igual para todos los proyectos vive en dataFAST (el submódulo `.modul
 Desde la raíz del proyecto, en la rama del ambiente:
 
 ```bash
-node .modules/dataFAST/collections/scripts/build_project.js --project .          # genera; revisa el diff y haz commit
+node .modules/dataFAST/deploy/build/build_project.js --project .          # genera; revisa el diff y haz commit
 python3 .modules/dataFAST/deploy/deploy.py --project . --dry-run                  # muestra lo que haría
 python3 .modules/dataFAST/deploy/deploy.py --project .                            # despliega (lo normal: dfa deploy)
 ```

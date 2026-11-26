@@ -438,7 +438,7 @@ def main(argv=None):
         print("==================================================")
 
         if not args.skip_check:
-            r = subprocess.run(["node", str(REPO / "collections" / "scripts" / "build_project.js"),
+            r = subprocess.run(["node", str(REPO / "deploy" / "build" / "build_project.js"),
                                 "--project", str(cfg.project), "--check"], capture_output=True, text=True)
             print((r.stdout + r.stderr).strip())
             if r.returncode != 0:

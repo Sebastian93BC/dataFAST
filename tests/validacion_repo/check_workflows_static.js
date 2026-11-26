@@ -3,7 +3,7 @@
 // Uso (desde la raíz del repo):  node tests/validacion_repo/check_workflows_static.js [archivo.json ...]
 // Sin argumentos revisa los 4 workflows del núcleo + los otros workflows de workflows/*.json.
 // --solo-hallazgos oculta INFO y OK. En workflows fuera del núcleo, S01/S05 salen como AVISO.
-// S10 (trazabilidad, guides/trazabilidad_metadatos.md) siempre sale como AVISO: es un informe.
+// S10 (trazabilidad, docs/guides/trazabilidad_metadatos.md) siempre sale como AVISO: es un informe.
 // Solo LEE archivos. Siempre termina con código 0: es un informe, no un gate.
 
 const fs = require("fs");
@@ -47,7 +47,7 @@ function incomingMap(wf) {
   return map;
 }
 
-// S10: campos del estandar de trazabilidad (guides/trazabilidad_metadatos.md).
+// S10: campos del estandar de trazabilidad (docs/guides/trazabilidad_metadatos.md).
 const TRZ_UPDATE = ["updatedAt", "updatedAtDate", "updatedBy"];
 const TRZ_CREATE = ["createdAt", "createdAtDate"];
 
@@ -135,7 +135,7 @@ for (const file of files) {
         }
         const need = op === "insert" ? [...TRZ_CREATE, ...TRZ_UPDATE] : TRZ_UPDATE;
         const missing = need.filter((f) => !new RegExp(`\\b${f}\\b`).test(text));
-        if (missing.length) add(file, "S10", "AVISO", n.name, `Trazabilidad (${op} en ${p.collection || "pipeline"}): no se ven ${missing.join(", ")} (guides/trazabilidad_metadatos.md).`);
+        if (missing.length) add(file, "S10", "AVISO", n.name, `Trazabilidad (${op} en ${p.collection || "pipeline"}): no se ven ${missing.join(", ")} (docs/guides/trazabilidad_metadatos.md).`);
         else add(file, "S10", "OK", n.name, `Trazabilidad (${op}): ${need.join(", ")}`);
       }
     }

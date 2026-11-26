@@ -8,7 +8,7 @@
     "  sinruta : se quita su rama del Switch del ejecutor; termina FAILED logico (Code_UnroutedFailure).",
     "  crash   : un nodo Code lanza un error con comillas y salto de linea (ErrorHandler nivel 1).",
     "  agg     : agregacion real con $merge sobre datos sinteticos (ver syntheticData) aplicando el",
-    "            estandar de guides/trazabilidad_metadatos.md (createdAt solo al crear, blame_<op>, ...).",
+    "            estandar de docs/guides/trazabilidad_metadatos.md (createdAt solo al crear, blame_<op>, ...).",
     "executor: false -> no se genera ejecutor (procesos de plantilla o sin ejecutor a proposito).",
     "module: { name, stage } -> moduleName / moduleStage del blueprint (por defecto defaults.moduleName, etapa 1).",
     "webhookUrl: se calcula segun processType con defaults.webhookPaths sobre N8N_WEBHOOK_URL (lo usa dataFAST_ModuleOrchestrator)."

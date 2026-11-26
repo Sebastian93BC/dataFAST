@@ -52,7 +52,7 @@ Estado tras el reset:
 | `test_cm_disabled` | 100 | 50 | 50 | `managementStatus:false` |
 
 **B — Lanzar un test (n8n):**
-1. Envía un POST al webhook del controlador con `{ "processName": "test_cm_run", "triggeredBy": "test_<Txx>", ...<entrada del test> }` (la entrada de cada test está en la tabla de abajo; ejemplo en `workflows/docs/template_datafast_collection_management_doc.md` §2.1). Desde G3 la plantilla ya no trae el disparador manual `Trigger_ManualTest` ni `Code_TestPayload`.
+1. Envía un POST al webhook del controlador con `{ "processName": "test_cm_run", "triggeredBy": "test_<Txx>", ...<entrada del test> }` (la entrada de cada test está en la tabla de abajo; ejemplo en `docs/workflows/template_datafast_collection_management_doc.md` §2.1). Desde G3 la plantilla ya no trae el disparador manual `Trigger_ManualTest` ni `Code_TestPayload`.
 2. Espera a que la ejecución termine (el ACK es inmediato).
 
 ## 4. Consultas (Compass)

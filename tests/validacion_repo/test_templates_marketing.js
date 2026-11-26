@@ -15,7 +15,7 @@
 const fs = require("fs");
 const path = require("path");
 const root = path.resolve(__dirname, "..", "..");
-const B = require(path.join(root, "collections/scripts/build_marketing_templates.js"));
+const B = require(path.join(root, "deploy/build/build_marketing_templates.js"));
 let total = 0, fails = 0;
 const check = (label, cond, detail = "") => { total++; if (cond) console.log(`  ✔ ${label}`); else { fails++; console.log(`  ✘ ${label} ${detail}`); } };
 const load = (f) => JSON.parse(fs.readFileSync(path.join(B.DIR, f), "utf8"));
