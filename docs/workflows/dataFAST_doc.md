@@ -1,8 +1,8 @@
 # [dataFAST] Orquestador Principal
 
-`Version beta 0.0.14` | `Development` | `MongoDB` | `n8n`
+`Version beta 0.0.16` | `Development` | `MongoDB` | `n8n`
 
-`lastUpdated: 2026-11-21`
+`lastUpdated: 2026-11-26`
 
 ---
 
@@ -17,6 +17,7 @@
 
 | Versión | Fecha | Autor | Descripción | Tasks |
 | :--- | :--- | :--- | :--- | :--- |
+| `beta 0.0.16` | 2026-11-26 | Claude Code | Notas adhesivas sin enlaces a la instancia vieja (`app.sidis.ai` con IDs de workflow): nombran el workflow como texto. Regla: ningún valor del ambiente en los JSON. Lienzo reordenado con `deploy/build/layout_workflows.js` (columnas por distancia al disparador, ramas debajo, sin solapes; solo cambian posiciones). **Una respuesta por origen:** `Respond_Rejected` y `Respond_Error` se dividen en una copia idéntica por cada salida de error que llegaba a ellas (7 nodos), para que el lienzo no tenga abanicos de conexiones; el comportamiento no cambia. | `ENTORNOS-PRUEBAS` |
 | `beta 0.0.15 (D22)` | 2026-11-26 | Claude Code | Renombrado `sidis` → `dataFAST` (D22 en `docs/knowledge/design-decisions.md`): nombres de workflows, colecciones `Datafast*` y rutas `datafast-*`. Sin cambios de lógica. | `INTEGRACION-DFA` |
 | `beta 0.0.15` | 2026-11-25 | Claude Code | R-URL1 (plan `INTEGRACION-DFA`, D0): `HTTP_SendToSplitter` lleva la URL **interna** de ejemplo escrita literal (`http://localhost:5678`) en lugar de derivarla de `$execution.resumeUrl`, que da la URL pública y no siempre es alcanzable desde el propio n8n (caso SUICHE7B, k8s). El despliegue (`deploy/deploy.py`) la reemplaza en la copia con el `N8N_BASE_URL` del ambiente; el JSON versionado no cambia por ambiente. Mismo arreglo que la copia de SUICHE7B, que queda reconciliada. No cambia el número de nodos. Pendiente de subir a n8n. | `INTEGRACION-DFA` |
 | `beta 0.0.14` | 2026-11-22 | Claude Code | G5 (URL base de la instancia): `HTTP_SendToSplitter` calcula `<base>/webhook/webhook-splitter`. La URL base se obtiene de la propia instancia con `$execution.resumeUrl.split("/webhook-waiting/")[0]` (n8n la construye con su `WEBHOOK_URL`; verificado en `app.sidis.ai`: `https://app.sidis.ai/sidis/workflow/webhook-waiting/<id>`), así que ya no va escrita a mano. Es portabilidad, no cambia el número de nodos. |
@@ -184,8 +185,8 @@ El ACK devuelve `processCustomId` y `n8nExecutionId`. Los escenarios de `tests/s
 *   **`Code_ValidateAndPrepareReset`**: Ejecuta las reglas de validación de reintentos. **Rechaza un `RETRY_FULL` mientras la métrica de ese `processCustomId` siga en `RUNNING`** (409): los logs `RUNNING`/`QUEUED` tienen su ejecutor vivo y resetearlos a `PENDING` duplicaría su ejecución (A8). Controla que no se exceda el límite de reintentos (`retryAttempts`), determina qué registros se van a resetear (`RETRY_FULL` vs `RETRY_GROUP`), marca el flag `isSelected`, incrementa el `retryCount`, limpia marcas de tiempo de ejecución previas, y almacena el estado de error en `errorHistory` y la ejecución en `executionHistory`.
 *   **`MongoDB_ApplyReset`**: Realiza un update atómico en `Datafastoperationlogs` aplicando el reseteo de los campos modificados.
 *   **`Respond_Retry`**: Responde HTTP 200 al cliente indicando que la solicitud de reintento ha sido aceptada (`status: accepted`).
-*   **`Respond_Error`** (beta 0.0.8, R-API1): Respuesta 500 `{status: "error", reason}` para la salida de error de `MongoDB_FetchForRetry` y `MongoDB_ApplyReset` (fallo de base de datos en un reintento). El motivo es genérico a propósito: no se filtra el mensaje interno.
-*   **`Respond_Rejected`** (beta 0.0.6, R-API1; ampliado en beta 0.0.7 con blueprint inexistente en NEW y `mode` RETRY sin `processCustomId`, que responde 400 desde `Code_RouteEntryMode`): Responde el rechazo de `Code_ParseRetryRequest` y `Code_ValidateAndPrepareReset` (salida de error de ambos nodos, `continueErrorOutput`). Body `{status: "rejected", reason}`. Código: 404 si no existen operaciones para el `processCustomId`, 409 si se agotaron los reintentos, 400 en el resto (payload inválido, operaciones inexistentes, nada que reejecutar).
+*   **`Respond_Error_FetchForRetry`**, **`Respond_Error_FetchMetricForRetry`**, **`Respond_Error_ApplyReset`** (una por origen desde el 2026-11-26; antes un solo `Respond_Error`): (beta 0.0.8, R-API1): Respuesta 500 `{status: "error", reason}` para la salida de error de `MongoDB_FetchForRetry` y `MongoDB_ApplyReset` (fallo de base de datos en un reintento). El motivo es genérico a propósito: no se filtra el mensaje interno. Las tres copias son idénticas (lo comprueba `test_a1_a4_robustez.js`): están separadas para que cada salida de error tenga su respuesta al lado en el lienzo.
+*   **`Respond_Rejected_RouteEntryMode`**, **`Respond_Rejected_PreExpandLogs`**, **`Respond_Rejected_ParseRetryRequest`**, **`Respond_Rejected_ValidateAndPrepareReset`** (una por origen desde el 2026-11-26; antes un solo `Respond_Rejected`): (beta 0.0.6, R-API1; ampliado en beta 0.0.7 con blueprint inexistente en NEW y `mode` RETRY sin `processCustomId`, que responde 400 desde `Code_RouteEntryMode`): Responde el rechazo de `Code_ParseRetryRequest` y `Code_ValidateAndPrepareReset` (salida de error de ambos nodos, `continueErrorOutput`). Body `{status: "rejected", reason}`. Código: 404 si no existen operaciones para el `processCustomId`, 409 si se agotaron los reintentos, 400 en el resto (payload inválido, operaciones inexistentes, nada que reejecutar). Las cuatro copias son idénticas.
 *   **`Set_Mode_New`** / **`Set_Mode_Retry`**: Configuran variables contextuales estandarizadas para el flujo según el tipo de ejecución (NEW vs RETRY).
 *   **`Code_ResolveContext`**: Punto de convergencia que unifica el payload contextual y prepara un contrato de ejecución común.
 *   **`IF_Is_New_Execution`**: Evalúa si se trata de una nueva ejecución (`NEW`) o un reintento (`RETRY_FULL` / `RETRY_GROUP`) para enrutar el registro de métricas.

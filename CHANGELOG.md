@@ -8,6 +8,11 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 
 ### Added
 
+- **`deploy/build/layout_workflows.js` y `tests/offline/check_workflows_layout.js`:** lienzo ordenado con la geometría del lienzo de n8n: camino principal recto, cada rama en su carril, notas a la medida de su texto, y búsqueda local (mejor movimiento por nodo, hasta dos carriles nuevos, sin compactar filas si eso crea un choque) para que ninguna conexión pase por encima de un nodo o de su etiqueta, con la etiqueta del ancho de su texto y los retornos de bucle como los dibuja n8n 1.89 (la comprobación falla si ocurre). Aplicado a los seis workflows de `core/`; idempotente.
+- **Una respuesta por origen** en `dataFAST` (`Respond_Rejected_*` ×4, `Respond_Error_*` ×3) y `sequential_dates_controller` (`Respond_ErrorInvalidPayload_*` ×2), y un punto de aviso por flujo en el ErrorHandler (`NoOp_Notify_*` ×3): copias idénticas del nodo compartido, para que el lienzo no tenga abanicos; mismo comportamiento (las pruebas comprueban que las copias no divergen).
+- **`tests/deploy_local.py`:** despliega `tests/proyecto_dfa` en el n8n local con el archivo de variables de la raíz, sin que quien lo lanza (persona o agente) tenga que leerlo ni nombrarlo.
+- **`workflow-ids.json`** en `dataFAST/.deploy/<rama>/`: el ID de cada workflow desplegado en ese n8n, acumulado entre despliegues parciales (`--only`, `--process`); `deploy-result.json` sigue siendo solo el último. Ahí queda el ID del ErrorHandler.
+- **`deploy/patch.py` parchea también los nodos Set** cuyo valor es la URL interna de ejemplo seguida de `/webhook` (`Config.baseUrl` del panel de control).
 - **Variables compartidas con la plantilla (2026-11-26, decisión del usuario):** `MONGODB_URI` y `MONGODB_DATABASE` (los de `template-data-flow-automation`) son los nombres normales, sin aviso; `DATAFAST_MONGO_*` solo cuando dataFAST usa otra base, y gana. La URI es secreto en todas las ramas, `local` incluida (la base de pruebas es un clúster dummy con usuario y contraseña).
 - **Secretos en proyectos de la plantilla (T30):** si el proyecto tiene `.copier-answers.yml`, `deploy.py` no lee `N8N_API_KEY` ni la URI del archivo de variables (avisa y los ignora) y los pide como variables de entorno. En los demás proyectos los acepta del archivo ignorado por git, con un aviso.
 - **`N8N_VERSION`:** con `N8N_VERSION<=1.89`, el despliegue ajusta los nodos a n8n 1.89 en cualquier rama (antes solo en `local`): este repo prueba sus tres ramas contra el n8n 1.89 en Docker.
@@ -120,6 +125,8 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 
 ### Changed
 
+- **ErrorHandler sin correo (beta 0.2.4, decisión del usuario):** el nodo `Gmail` pasa a `NoOp_Notify`, punto del aviso para otro canal de mensajería; fuera `DATAFAST_ALERT_EMAIL` y el parcheo del destinatario. El formato del aviso queda en su documentación.
+- **Sin URLs de la instancia vieja en los JSON:** notas adhesivas de `dataFAST`, `splitter`, `ModuleOrchestrator` y `sequential_dates_controller` sin enlaces a `app.sidis.ai`; `Config.baseUrl` del panel de control con la URL interna de ejemplo.
 - **Guías en inglés (nombres) y más cortas:** `environment-configuration.md` (con un bloque por rama listo para copiar al `.env` de un proyecto), `n8n-traceability.md` (reducida a la extensión n8n del estándar de la plantilla), `process-table-prompt.md`, `process-template-example.xlsx`.
 - **Submódulo `universal-ide-agents` por HTTPS** en `.gitmodules`.
 - **`plans/` vuelve a versionarse** (repo privado: es la historia del proyecto y lleva los planes que encarga la plantilla); un archivo sensible se excluye por nombre. Barrido de secretos previo sin hallazgos.

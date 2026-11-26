@@ -52,7 +52,7 @@ Si ese n8n todavía tiene workflows `Sidis_*` o `template_sidis_*`, el despliegu
 3. Los workflows de `workflows/core/` desde este repo (el submódulo), el `ErrorHandler` primero: se despliegan tal cual, solo parcheados. Las plantillas de `workflows/templates/` no se despliegan solas: se instancian por proceso (los ejecutores generados, paso 4).
 4. Los ejecutores de cada proceso, el panel de control del proyecto (`dataFAST/control.json`, si existe) y los workflows del proyecto entero (`dataFAST/workflows/*.json`, por ejemplo copias de `workflows/templates/marketing/`).
 5. Activación de los que tienen webhook o disparador por tiempo (un `PUT` los deja inactivos).
-6. Registro en `dataFAST/.deploy/<rama>/deploy-result.json`: commit de dataFAST (y si tenía cambios sin commit), rama, y por workflow su nombre, origen, id, acción y si quedó activo. `dfa deploy` lo lleva a `plans/`.
+6. Registro en `dataFAST/.deploy/<rama>/deploy-result.json` (el último despliegue) y `workflow-ids.json` (el ID de cada workflow en ese n8n, acumulado entre despliegues parciales: ahí está, por ejemplo, el del `ErrorHandler`). En `deploy-result.json`: commit de dataFAST (y si tenía cambios sin commit), rama, y por workflow su nombre, origen, id, acción y si quedó activo. `dfa deploy` lo lleva a `plans/`.
 
 Cada workflow se busca por **nombre exacto** en ese n8n: `PUT` si existe, `POST` si no. Nunca se borra un workflow. Si hay dos con el mismo nombre, se aborta.
 
@@ -62,7 +62,7 @@ Todo sale de variables con nombres normalizados: la tabla completa, la precedenc
 
 - **Secretos** (`N8N_API_KEY`, `DATAFAST_MONGO_URI`): variable de entorno (lo que hace `dfa`) o el `.env` del proyecto **solo si git lo ignora**; si el `.env` está versionado y los trae, el despliegue se niega. Nunca se imprimen.
 - **n8n:** `N8N_API_URL` (la API pública), `N8N_BASE_URL` (la URL interna para las llamadas entre workflows; puede llevar ruta, sin barra final).
-- **Credenciales dentro de n8n**, por nombre: `N8N_MONGO_CRED_NAME`, `N8N_API_CRED_NAME` (opcional `N8N_GMAIL_CRED_NAME`); `N8N_*_CRED_ID` solo si la API no lista credenciales.
+- **Credenciales dentro de n8n**, por nombre: `N8N_MONGO_CRED_NAME`, `N8N_API_CRED_NAME`; `N8N_*_CRED_ID` solo si la API no lista credenciales (n8n 1.89 no las lista: ahí van el nombre y el ID).
 - **Base:** `DATAFAST_MONGO_DB`.
 - Precedencia: variable de entorno > `<RAMA>__VAR` > `VAR`. Sin prefijos, el valor vale para todas las ramas. Con `--env-file` se usa otro archivo en lugar de `<proyecto>/.env`.
 
@@ -74,7 +74,7 @@ Todo sale de variables con nombres normalizados: la tabla completa, la precedenc
 | Credenciales | por nombre en ese n8n, o el ID del `.env`. También los marcadores `CONFIGURAR_*` de `workflows/templates/marketing/` |
 | `settings.errorWorkflow` | el ID del `ErrorHandler` en ese n8n, en los workflows que lo declaran (little no: D21) |
 | Llamadas entre workflows | los `executeWorkflow` apuntan al ID que tiene en ese n8n el workflow de su `cachedResultName` |
-| Destinatario de avisos | `alertas@example.com` del nodo `Gmail` del ErrorHandler → `DATAFAST_ALERT_EMAIL` |
+| Panel de control | `Config.baseUrl` = `http://localhost:5678/webhook` → `N8N_BASE_URL` + `/webhook` |
 | Cron y correo | **desactivados en todos los ambientes** (decisión del usuario, 2026-11-26): quien opera el ambiente los habilita en n8n a propósito. Ojo: incluye `Schedule_Reconcile` del `ErrorHandler` (el reconciliador que cada 10 min sella las ejecuciones muertas o detenidas a mano): actívalo al habilitar un ambiente real |
 | Solo en `local` | `respondToWebhook` 1.2 → 1.1 para el n8n 1.89 local |
 | Para la API | sin `id`, `active`, `meta`, `pinData`, `versionId`… ni `settings.callerPolicy` |

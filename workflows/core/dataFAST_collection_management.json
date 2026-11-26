@@ -4,13 +4,13 @@
     {
       "parameters": {
         "content": "Endpoint de entrada del controller\n`POST <URL pública de n8n>/webhook/datafast-collection-management`\n(la URL base depende de cada instancia: no se deja aquí ninguna URL interna).",
-        "height": 256,
-        "width": 512
+        "height": 192,
+        "width": 240
       },
       "type": "n8n-nodes-base.stickyNote",
       "position": [
-        768,
-        2000
+        0,
+        -360
       ],
       "typeVersion": 1,
       "id": "d36012fe-2447-43aa-9d43-78cfe9a6eeaa",
@@ -19,7 +19,7 @@
     {
       "parameters": {
         "content": "# SECCIÓN 1: CONTROLLER (Gestión de colecciones)\n\n1. Valida el payload y responde ACK inmediato con `processCustomId` y `n8nExecutionId`.\n2. Lee la política de retención en `Databasecollection` (`retentionPolicy: {unit, value}`, unit: hours|days|weeks|months, default days) y/o toma `manualOperations[]` del payload (el filtro manual tiene precedencia).\n3. Expande una operación por colección y, si `parallelCount` > 1, una sub-operación por `parallelizationValue` (0..N-1) filtrando por `parallelizationField`.\n4. Inserta los logs `PENDING` y lanza los workers **escalonados** con un bucle (`Loop_LaunchOperations`): `launchBatchSize` operaciones por ciclo (default 1) y `launchDelaySeconds` segundos entre ciclos (default 2), ambos opcionales en el payload. No hay dependencias entre operaciones.\n5. **Seguimiento** (como dataFAST): sondea cada 15 s los logs `delete_*`. Cierra `COMPLETED` si todos terminan bien o `FAILED` si alguno falla (sin timeout). Los despachos HTTP fallidos se sellan `FAILED`. Cierra el log del controller y `Datafastprocessmetrics`.",
-        "height": 330,
+        "height": 280,
         "width": 1040
       },
       "id": "b4c22307-4b20-4ec4-b71a-c9c80da0ee92",
@@ -27,8 +27,8 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1456,
-        1632
+        840,
+        -360
       ]
     },
     {
@@ -43,8 +43,8 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        1120,
-        2096
+        0,
+        0
       ],
       "webhookId": "datafast-collection-management"
     },
@@ -57,8 +57,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1680,
-        2096
+        300,
+        0
       ]
     },
     {
@@ -77,8 +77,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        1904,
-        2096
+        600,
+        0
       ]
     },
     {
@@ -94,8 +94,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.2,
       "position": [
-        2128,
-        2016
+        900,
+        0
       ]
     },
     {
@@ -111,8 +111,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.2,
       "position": [
-        2128,
-        2240
+        900,
+        220
       ]
     },
     {
@@ -124,8 +124,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2336,
-        2016
+        1200,
+        0
       ]
     },
     {
@@ -142,8 +142,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2560,
-        2016
+        1500,
+        0
       ],
       "credentials": {
         "mongoDb": {
@@ -163,8 +163,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2880,
-        2016
+        2100,
+        0
       ],
       "alwaysOutputData": true,
       "credentials": {
@@ -185,8 +185,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2976,
-        2016
+        2400,
+        0
       ],
       "alwaysOutputData": true,
       "credentials": {
@@ -205,8 +205,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3200,
-        2016
+        2700,
+        0
       ]
     },
     {
@@ -224,8 +224,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        3424,
-        2016
+        3000,
+        0
       ]
     },
     {
@@ -242,8 +242,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        3648,
-        1936
+        3300,
+        0
       ],
       "credentials": {
         "mongoDb": {
@@ -268,8 +268,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        4336,
-        2064
+        4200,
+        440
       ],
       "onError": "continueRegularOutput",
       "retryOnFail": true,
@@ -285,8 +285,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5744,
-        2208
+        6000,
+        220
       ]
     },
     {
@@ -300,8 +300,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        5968,
-        2208
+        6300,
+        220
       ],
       "alwaysOutputData": true,
       "credentials": {
@@ -314,8 +314,8 @@
     {
       "parameters": {
         "content": "# SECCIÓN 2: WORKER (una operación o sub-operación)\n\n1. ACK inmediato con `$execution.id` (\"Pase de Testigo\").\n2. Marca el log `PENDING` -> `RUNNING` (clave: processCustomId + operationName + parallelizationValue) guardando `n8nExecutionId` para el ErrorHandler.\n3. **Único nodo MongoDB con operación `Delete`** con colección y filtro dinámicos (fecha o fecha + paralelización).\n4. Cierra el log `COMPLETED` con `deletedCount` y agrega la entrada a `deletionHistory` en `Databasecollection` (append atómico).\n\nConfigurar este workflow como Error Workflow = dataFAST_ErrorHandler.",
-        "height": 636,
-        "width": 1888,
+        "height": 405,
+        "width": 2340,
         "color": 4
       },
       "id": "3f33909e-359c-47a0-af7b-4e15ac66173a",
@@ -323,8 +323,8 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1504,
-        2496
+        -70,
+        1250
       ]
     },
     {
@@ -339,8 +339,8 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        1664,
-        2896
+        0,
+        1475
       ],
       "webhookId": "datafast-collection-management-worker"
     },
@@ -357,8 +357,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.2,
       "position": [
-        1888,
-        2896
+        300,
+        1475
       ]
     },
     {
@@ -370,8 +370,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2096,
-        2896
+        600,
+        1475
       ]
     },
     {
@@ -385,8 +385,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2320,
-        2896
+        900,
+        1475
       ],
       "alwaysOutputData": true,
       "credentials": {
@@ -407,8 +407,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2544,
-        2896
+        1200,
+        1475
       ],
       "alwaysOutputData": true,
       "credentials": {
@@ -428,8 +428,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2768,
-        2896
+        1500,
+        1475
       ]
     },
     {
@@ -443,8 +443,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2976,
-        2896
+        1800,
+        1475
       ],
       "alwaysOutputData": true,
       "credentials": {
@@ -465,8 +465,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        3200,
-        2896
+        2100,
+        1475
       ],
       "alwaysOutputData": true,
       "credentials": {
@@ -479,7 +479,7 @@
     {
       "parameters": {
         "content": "# PRUEBAS\n\nSe prueba con un POST al webhook del controlador (el disparador manual y `Code_TestPayload` se quitaron en G3). Payloads de T01 a T08 y ejemplo: `tests/collection_management/PLAN_DE_PRUEBAS.md` y `docs/workflows/dataFAST_collection_management_doc.md` §2.1.",
-        "height": 356,
+        "height": 166,
         "width": 520
       },
       "id": "07594907-e008-4e78-85b8-5b114a40a2a3",
@@ -487,8 +487,8 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        768,
-        1616
+        280,
+        -360
       ]
     },
     {
@@ -502,8 +502,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2784,
-        2016
+        1800,
+        0
       ],
       "alwaysOutputData": true,
       "credentials": {
@@ -522,8 +522,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4336,
-        1824
+        4200,
+        0
       ],
       "executeOnce": true
     },
@@ -538,8 +538,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        4560,
-        1824
+        4500,
+        0
       ],
       "alwaysOutputData": true,
       "credentials": {
@@ -558,8 +558,8 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        4784,
-        1824
+        4800,
+        0
       ],
       "webhookId": "cm-polling-wait-0001"
     },
@@ -574,8 +574,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        4992,
-        1824
+        5100,
+        0
       ],
       "alwaysOutputData": true,
       "credentials": {
@@ -594,8 +594,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5216,
-        1824
+        5400,
+        0
       ]
     },
     {
@@ -615,8 +615,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        5424,
-        1824
+        5700,
+        0
       ]
     },
     {
@@ -628,8 +628,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3632,
-        2224
+        3300,
+        880
       ]
     },
     {
@@ -643,8 +643,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        6176,
-        2208
+        6600,
+        220
       ],
       "alwaysOutputData": true,
       "credentials": {
@@ -663,8 +663,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3904,
-        1936
+        3600,
+        0
       ],
       "executeOnce": true
     },
@@ -678,8 +678,8 @@
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
-        4112,
-        1936
+        3900,
+        0
       ]
     },
     {
@@ -691,8 +691,8 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        4560,
-        2064
+        4500,
+        440
       ],
       "webhookId": "cm-launch-wait-0001"
     }

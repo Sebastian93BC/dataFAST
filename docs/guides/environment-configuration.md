@@ -37,7 +37,6 @@ LOCAL__N8N_WEBHOOK_URL=http://localhost:5678/webhook/
 LOCAL__N8N_MONGO_CRED_NAME=MongoDB dataFAST
 LOCAL__N8N_API_CRED_NAME=n8n API dataFAST
 LOCAL__N8N_VERSION=1.89.0
-LOCAL__DATAFAST_ALERT_EMAIL=
 DATAFAST_LOCAL_PROJECT=mi-proyecto
 DATAFAST_LOCAL_PORT=5678
 
@@ -48,7 +47,6 @@ DEVELOPMENT__N8N_WEBHOOK_URL=
 DEVELOPMENT__N8N_MONGO_CRED_NAME=
 DEVELOPMENT__N8N_API_CRED_NAME=
 DEVELOPMENT__N8N_VERSION=
-DEVELOPMENT__DATAFAST_ALERT_EMAIL=
 
 # quality
 QUALITY__N8N_API_URL=
@@ -57,7 +55,6 @@ QUALITY__N8N_WEBHOOK_URL=
 QUALITY__N8N_MONGO_CRED_NAME=
 QUALITY__N8N_API_CRED_NAME=
 QUALITY__N8N_VERSION=
-QUALITY__DATAFAST_ALERT_EMAIL=
 
 # production
 PRODUCTION__N8N_API_URL=
@@ -66,7 +63,6 @@ PRODUCTION__N8N_WEBHOOK_URL=
 PRODUCTION__N8N_MONGO_CRED_NAME=
 PRODUCTION__N8N_API_CRED_NAME=
 PRODUCTION__N8N_VERSION=
-PRODUCTION__DATAFAST_ALERT_EMAIL=
 ```
 
 Si el proyecto no trae la base (caso B), añade también `<RAMA>__MONGODB_DATABASE` en cada rama. Para un proyecto con un solo n8n, quita los prefijos y deja un solo grupo, como en `.env.example`.
@@ -79,7 +75,7 @@ Si el proyecto no trae la base (caso B), añade también `<RAMA>__MONGODB_DATABA
   - En un proyecto de la plantilla, solo como variables de entorno (`dfa` los toma del llavero): el despliegue nunca los lee del `.env`.
   - En los demás, como variable de entorno (recomendado) o en el `.env` **solo si git lo ignora**, con un aviso; si el `.env` está versionado y los contiene, el despliegue se niega.
   - La variable de entorno gana. Nunca se imprimen ni se escriben en las copias desplegadas.
-- **Referencias a credenciales de n8n** (`N8N_*_CRED_NAME`): no son secretos. El despliegue busca el ID por nombre en ese n8n; `N8N_*_CRED_ID` solo hace falta si la API de esa versión de n8n no permite listar credenciales.
+- **Referencias a credenciales de n8n** (`N8N_*_CRED_NAME`): no son secretos. El despliegue busca el ID por nombre en ese n8n; `N8N_*_CRED_ID` solo hace falta si la API de esa versión de n8n no permite listar credenciales. **n8n 1.89 no las lista** (comprobado el 2026-11-26 en su `openapi.yml`: `/credentials` solo admite `POST`; `GET` da 405): con esa versión van el nombre **y** el ID. El ID aparece en la URL al abrir la credencial en n8n (`/home/credentials/<ID>`).
 - **Nada del ambiente va en git**: ni URLs, ni IDs de credencial, ni IDs de workflow. El despliegue los pone en copias (`dataFAST/.deploy/<rama>/`, ignorada por git).
 
 ## Variables
@@ -98,8 +94,6 @@ Si el proyecto no trae la base (caso B), añade también `<RAMA>__MONGODB_DATABA
 | `N8N_MONGO_CRED_ID` | no | a veces | Su ID, solo si la API no lista credenciales. | — | `deploy.py`, `tests/simulation` |
 | `N8N_API_CRED_NAME` | no | sí | Nombre de la credencial «n8n API» en ese n8n (la usan el ErrorHandler y el controlador de fechas para consultar ejecuciones). | `n8n API dataFAST` | `deploy.py`, `tests/simulation` |
 | `N8N_API_CRED_ID` | no | a veces | Su ID, solo si la API no lista credenciales. | — | `deploy.py`, `tests/simulation` |
-| `N8N_GMAIL_CRED_NAME` / `_ID` | no | no | Credencial de correo del ErrorHandler. El despliegue deja los nodos de correo desactivados. | — | `deploy.py` |
-| `DATAFAST_ALERT_EMAIL` | no | no | Destinatario de los avisos por correo del ErrorHandler (sustituye `alertas@example.com`). | `equipo@empresa.com` | `deploy.py` |
 | `DATAFAST_LOCAL_PROJECT` | no | para Docker | Nombre del n8n local (contenedor y volumen `datafast-<nombre>`). | `datafast` | `deploy/local/docker-compose.yml` |
 | `DATAFAST_LOCAL_PORT` | no | no | Puerto del host del n8n local (5678 por defecto). | `5678` | `deploy/local/docker-compose.yml` |
 

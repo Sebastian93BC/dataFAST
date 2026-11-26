@@ -226,7 +226,7 @@
             {
               "id": "c0a7e100-0000-4000-8000-000000000014",
               "name": "baseUrl",
-              "value": "https://app.sidis.ai/sidis/workflow/webhook",
+              "value": "http://localhost:5678/webhook",
               "type": "string"
             },
             {

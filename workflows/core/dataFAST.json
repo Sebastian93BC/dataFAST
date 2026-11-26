@@ -10,8 +10,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -2720,
-        -440
+        900,
+        0
       ],
       "notes": "Validar Parámetros y Definir Contexto del Proceso"
     },
@@ -24,8 +24,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        -2480,
-        -440
+        1200,
+        0
       ],
       "id": "5c6653e4-0bd0-4f6c-a9bf-393fdae299dc",
       "name": "MongoDB_ReadDatafastprocess",
@@ -46,8 +46,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -2240,
-        -440
+        1500,
+        0
       ],
       "notes": "Validar Parámetros y Definir Contexto del Proceso",
       "onError": "continueErrorOutput"
@@ -64,8 +64,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        -2000,
-        -440
+        1800,
+        0
       ],
       "id": "b3189b8f-876d-4936-be15-09dd14ebd347",
       "name": "MongoDB_InsertPending",
@@ -83,8 +83,8 @@
       "type": "n8n-nodes-base.limit",
       "typeVersion": 1,
       "position": [
-        -1760,
-        -440
+        2100,
+        0
       ],
       "id": "ce25553b-37e8-4af2-85b6-bbe787e803f1",
       "name": "Limit_Bypass"
@@ -100,8 +100,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.2,
       "position": [
-        -1520,
-        -440
+        2400,
+        0
       ],
       "id": "965d1961-cf5b-46dc-8285-56d83672e358",
       "name": "Respond_New",
@@ -116,8 +116,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        -300,
-        -280
+        4200,
+        0
       ],
       "id": "b8a44d79-9961-4791-96dc-aca301837216",
       "name": "MongoDB_FetchOpLogs",
@@ -136,8 +136,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -60,
-        -280
+        4500,
+        0
       ],
       "id": "fcbbe1f8-5319-479b-bbc3-cb0920dc0fdb",
       "name": "Code_EvaluateDependencies"
@@ -249,8 +249,8 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        180,
-        -280
+        4800,
+        0
       ],
       "id": "b634718a-05d2-4b78-b190-2d39e3f7674f",
       "name": "Switch_ActionRouter"
@@ -269,8 +269,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        420,
-        -480
+        5100,
+        220
       ],
       "id": "19a06bc1-bb58-4097-a9c8-00e780012f9c",
       "name": "HTTP_SendToSplitter",
@@ -284,8 +284,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        580,
-        -360
+        5400,
+        220
       ],
       "id": "a1f0c9e2-5b7d-4c3a-9e1f-4e7ec7ed0004",
       "name": "Code_CheckDispatchFailures"
@@ -297,8 +297,8 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        660,
-        -380
+        5700,
+        0
       ],
       "id": "89747815-0a89-4bb5-8ed1-bbc433d0df13",
       "name": "Wait_PollingDelay",
@@ -306,14 +306,14 @@
     },
     {
       "parameters": {
-        "content": "## workflow \n[dataFAST_splitter](https://app.sidis.ai/sidis/workflow/workflow/x9tG1iDuSnmx5kM6)",
-        "height": 120,
+        "content": "## workflow \n`dataFAST_splitter`",
+        "height": 91,
         "width": 440
       },
       "type": "n8n-nodes-base.stickyNote",
       "position": [
-        420,
-        -660
+        3113,
+        -688
       ],
       "typeVersion": 1,
       "id": "9daea76a-318a-4a68-af59-7d8f77874c7e",
@@ -328,8 +328,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        -560,
-        -440
+        3900,
+        0
       ],
       "id": "f6a7d332-7d69-4fe7-a9eb-920ae031fa45",
       "name": "MongoDB_InitMetrics",
@@ -350,8 +350,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        420,
-        -100
+        5100,
+        440
       ],
       "id": "41207bca-0278-4f29-a42a-b8fb35f1d8e3",
       "name": "MongoDB_UpdateMetricsSuccess",
@@ -371,8 +371,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        420,
-        80
+        5100,
+        660
       ],
       "id": "523cb446-cb0a-4d52-9993-3f7c53cd7570",
       "name": "MongoDB_UpdateMetricsFailed_Logical",
@@ -393,8 +393,8 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        -3440,
-        -280
+        0,
+        0
       ],
       "id": "2947a56e-d58e-4a05-bd7f-87d1f6b6a795",
       "name": "Webhook_dataFAST_Entry",
@@ -408,8 +408,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -3200,
-        -400
+        300,
+        0
       ],
       "id": "5b0b00e0-e5fa-49a5-a355-902edc5ad6a5",
       "name": "Code_RouteEntryMode",
@@ -443,8 +443,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        -2960,
-        -400
+        600,
+        0
       ],
       "id": "0673e694-7592-4c7d-9d77-95ebe3a02df6",
       "name": "If_EntryModeRouter"
@@ -456,8 +456,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -2720,
-        -120
+        900,
+        440
       ],
       "id": "951a7e1c-247b-4f16-a85f-46decd68a4ab",
       "name": "Code_ParseRetryRequest",
@@ -472,8 +472,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        -2480,
-        -120
+        1200,
+        440
       ],
       "id": "f9262038-5121-4acf-a5ca-2f9cdfbce2a1",
       "name": "MongoDB_FetchForRetry",
@@ -495,8 +495,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        -2360,
-        80
+        1500,
+        440
       ],
       "id": "a1f0c9e2-5b7d-4c3a-9e1f-4e7ec7ed0003",
       "name": "MongoDB_FetchMetricForRetry",
@@ -516,8 +516,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -2240,
-        -120
+        1800,
+        440
       ],
       "id": "b69120d7-637b-4d84-b377-798917eb1b47",
       "name": "Code_ValidateAndPrepareReset",
@@ -536,8 +536,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        -2000,
-        -120
+        2100,
+        440
       ],
       "id": "722d96c8-39bc-45ec-878c-9a0bd2182dc3",
       "name": "MongoDB_ApplyReset",
@@ -560,8 +560,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.2,
       "position": [
-        -1520,
-        -120
+        2700,
+        440
       ],
       "id": "f660edaf-6c8e-4608-b894-8d63f5a3cac7",
       "name": "Respond_Retry",
@@ -644,8 +644,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        -1280,
-        -440
+        2700,
+        0
       ],
       "id": "3aa4c19f-e338-4a3c-b11d-6b916b0dea00",
       "name": "Set_Mode_New"
@@ -727,8 +727,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        -1280,
-        -120
+        3000,
+        440
       ],
       "id": "e2d88121-3906-42b3-afdc-d905d61ae07f",
       "name": "Set_Mode_Retry"
@@ -740,8 +740,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -1040,
-        -280
+        3300,
+        0
       ],
       "id": "784204da-7021-47b3-8ba9-e3adaabe0ac7",
       "name": "Code_ResolveContext",
@@ -774,8 +774,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        -800,
-        -280
+        3600,
+        0
       ],
       "id": "edee754c-0379-4284-940c-5f9fe474b517",
       "name": "IF_Is_New_Execution"
@@ -789,8 +789,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        -560,
-        -120
+        3900,
+        220
       ],
       "id": "77f40ed8-567d-4ccb-ab46-de254088dd00",
       "name": "MongoDB_RetryMetrics",
@@ -809,8 +809,8 @@
       "type": "n8n-nodes-base.limit",
       "typeVersion": 1,
       "position": [
-        -1760,
-        -120
+        2400,
+        440
       ],
       "id": "a3889be5-2be6-42b1-afab-2abbb0691d8b",
       "name": "Limit_Bypass1"
@@ -818,15 +818,15 @@
     {
       "parameters": {
         "content": "## dataFAST\n`beta 0.0.4` · id `FljVOsGWSXoI2y0x`\n\n**Ejecutor de un proceso para una fecha.** Expande las operaciones\ndel proceso en `Datafastoperationlogs`, resuelve dependencias por\netapas y despacha lotes al splitter.\n\nDoc completa: `docs/workflows/dataFAST_doc.md`",
-        "height": 240,
+        "height": 187,
         "width": 560,
         "color": 4
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -4400,
-        -1160
+        0,
+        -688
       ],
       "id": "d0c5b7e1-03d1-4a9c-8b3d-000000001807",
       "name": "Doc_Identidad"
@@ -834,15 +834,15 @@
     {
       "parameters": {
         "content": "## Contrato del webhook de activacion\n\n### `POST /webhook/datafast-entry`\n\nEntrada **unica** para ejecuciones nuevas y reintentos.\n`Code_RouteEntryMode` decide con esta regla:\n\n`isRetry = (mode === \"RETRY_FULL\" || mode === \"RETRY_GROUP\") && !!processCustomId`. Si `mode` es RETRY y falta `processCustomId`, responde 400 (no se crea ejecucion NEW).\n\n### Modo NEW — todos los campos son opcionales\n\n| Campo | Default |\n|---|---|\n| `processName` | `Demo_Ingesta_Ventas_Diarias` |\n| `operationDate` | ahora (ISO) |\n| `triggeredBy` | `manual_datafast` |\n| `moduleName` | `STANDALONE` |\n| `moduleStage` | `1` |\n| `moduleExecutionId` | `STANDALONE` |\n| `n8nModuleExecutionId` | `null` |\n| `sequenceExecutionId` | `null` |\n| `n8nSequenceExecutionId` | `null` |\n| `customParameters` | `{}` |\n\n### Modo RETRY — validado; si se rechaza responde HTTP 422 con `{status:\"rejected\", reason}` (R-API1)\n\n| Campo | Regla |\n|---|---|\n| `processCustomId` | **obligatorio** |\n| `mode` | `RETRY_FULL` o `RETRY_GROUP` |\n| `operations[]` | **obligatorio** si `RETRY_GROUP` |\n| `triggeredBy` | default `manual_retry` |",
-        "height": 480,
+        "height": 608,
         "width": 720,
         "color": 5
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -3800,
-        -1160
+        600,
+        -688
       ],
       "id": "d0c5b7e2-07a2-4a9c-8b3d-00000000300e",
       "name": "Doc_ContratoWebhook"
@@ -850,15 +850,15 @@
     {
       "parameters": {
         "content": "## Logica de llamados\n\n### Quien lo invoca\n- **dataFAST_ModuleOrchestrator** → `HTTP_CallProcessExecutor`\n  (un POST por proceso de la etapa, en paralelo)\n- **dataFAST_sequential_dates_controller** → `HTTP_DispatchTarget`\n  cuando `targetType = PROCESS`\n- Manual, con un POST a `/webhook/datafast-entry` (ver «Cómo probar» en `docs/workflows/dataFAST_doc.md`)\n\n### A quien invoca\n- **dataFAST_splitter** → `HTTP_SendToSplitter`,\n  `/webhook-splitter`, un POST por lote de operaciones listas\n- El splitter reenvia a un endpoint **por proceso**: construye\n  la URL como `/webhook/{processName}`. Ese ejecutor es quien\n  cambia `status` en `Datafastoperationlogs`\n\n### Correlacion que viaja\n`processCustomId` identifica esta corrida.\n`moduleExecutionId` la liga al modulo.\n`sequenceExecutionId` la liga al rango de fechas.\n\nLos tres se escriben en **cada** documento de\n`Datafastoperationlogs` desde `Code_PreExpandLogs`.\n\n### Responde\nACK inmediato. **No** espera a terminar: quien\nnecesite el resultado hace polling contra\n`Datafastprocessmetrics`.",
-        "height": 480,
+        "height": 595,
         "width": 660,
         "color": 6
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -3040,
-        -1160
+        1360,
+        -688
       ],
       "id": "d0c5b7e3-0b73-4a9c-8b3d-000000004815",
       "name": "Doc_LogicaLlamados"
@@ -866,15 +866,15 @@
     {
       "parameters": {
         "content": "## Versionado de la plantilla\n\n| Version | Que cambio |\n|---|---|\n| `beta 0.0.4` | `Code_InitParams` acepta `sequenceExecutionId` / `n8nSequenceExecutionId`; `Code_PreExpandLogs` los escribe en cada log |\n| `beta 0.0.3` | ACK inmediato: deja de bloquear hasta terminar |\n| `beta 0.0.2` | Modo RETRY (`RETRY_FULL` / `RETRY_GROUP`) e historial de reintentos |\n| `beta 0.0.1` | Version inicial |\n\nEl changelog completo, con el detalle de cada nodo tocado,\nvive en `docs/workflows/dataFAST_doc.md`.\n\n> Al editar este workflow en n8n, **exportar de vuelta al repo**.\n> El repo ya perdio ediciones una vez por una reexportacion\n> que sobrescribio cambios locales.",
-        "height": 480,
-        "width": 640,
+        "height": 299,
+        "width": 1013,
         "color": 3
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -2340,
-        -1160
+        2060,
+        -688
       ],
       "id": "d0c5b7e4-0f44-4a9c-8b3d-00000000601c",
       "name": "Doc_Versionado"
@@ -890,11 +890,65 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.2,
       "position": [
-        -2000,
-        300
+        600,
+        220
       ],
-      "id": "a1f0c9e2-5b7d-4c3a-9e1f-4e7ec7ed0001",
-      "name": "Respond_Rejected",
+      "id": "05dc814e-bbc1-52d3-8a4d-df69716a2390",
+      "name": "Respond_Rejected_RouteEntryMode",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"rejected\", reason: String($json.error?.message ?? $json.error ?? \"rechazado\") }) }}",
+        "options": {
+          "responseCode": "={{ /No existen operaciones|No existe blueprint/.test(String($json.error?.message ?? $json.error ?? \"\")) ? 404 : (/agotados|no se relanza/i.test(String($json.error?.message ?? $json.error ?? \"\")) ? 409 : 400) }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1800,
+        220
+      ],
+      "id": "600b092f-7b01-59f9-8795-40d875dfd0ef",
+      "name": "Respond_Rejected_PreExpandLogs",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"rejected\", reason: String($json.error?.message ?? $json.error ?? \"rechazado\") }) }}",
+        "options": {
+          "responseCode": "={{ /No existen operaciones|No existe blueprint/.test(String($json.error?.message ?? $json.error ?? \"\")) ? 404 : (/agotados|no se relanza/i.test(String($json.error?.message ?? $json.error ?? \"\")) ? 409 : 400) }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1200,
+        660
+      ],
+      "id": "81eb2569-0f7e-5de2-b850-6a9d60e30a87",
+      "name": "Respond_Rejected_ParseRetryRequest",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"rejected\", reason: String($json.error?.message ?? $json.error ?? \"rechazado\") }) }}",
+        "options": {
+          "responseCode": "={{ /No existen operaciones|No existe blueprint/.test(String($json.error?.message ?? $json.error ?? \"\")) ? 404 : (/agotados|no se relanza/i.test(String($json.error?.message ?? $json.error ?? \"\")) ? 409 : 400) }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        2100,
+        660
+      ],
+      "id": "1378e346-e6ca-564c-b4cb-ccd1e5b439f4",
+      "name": "Respond_Rejected_ValidateAndPrepareReset",
       "alwaysOutputData": true
     },
     {
@@ -908,11 +962,45 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.2,
       "position": [
-        -2000,
-        480
+        1500,
+        660
       ],
-      "id": "a1f0c9e2-5b7d-4c3a-9e1f-4e7ec7ed0002",
-      "name": "Respond_Error"
+      "id": "71811ace-6a81-538c-8c7a-052fa0651996",
+      "name": "Respond_Error_FetchForRetry"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"error\", reason: \"Error interno al acceder a la base de datos. El reintento no se aplico; vuelve a intentarlo.\" }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        2400,
+        660
+      ],
+      "id": "1f207021-b165-5a35-856f-e5001ac3add2",
+      "name": "Respond_Error_ApplyReset"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"error\", reason: \"Error interno al acceder a la base de datos. El reintento no se aplico; vuelve a intentarlo.\" }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1800,
+        660
+      ],
+      "id": "925db895-5645-5256-b497-29e98f270d64",
+      "name": "Respond_Error_FetchMetricForRetry"
     }
   ],
   "pinData": {},
@@ -928,7 +1016,7 @@
         ],
         [
           {
-            "node": "Respond_Rejected",
+            "node": "Respond_Rejected_RouteEntryMode",
             "type": "main",
             "index": 0
           }
@@ -986,7 +1074,7 @@
         ],
         [
           {
-            "node": "Respond_Rejected",
+            "node": "Respond_Rejected_PreExpandLogs",
             "type": "main",
             "index": 0
           }
@@ -1135,7 +1223,7 @@
         ],
         [
           {
-            "node": "Respond_Rejected",
+            "node": "Respond_Rejected_ParseRetryRequest",
             "type": "main",
             "index": 0
           }
@@ -1153,7 +1241,7 @@
         ],
         [
           {
-            "node": "Respond_Error",
+            "node": "Respond_Error_FetchForRetry",
             "type": "main",
             "index": 0
           }
@@ -1171,7 +1259,7 @@
         ],
         [
           {
-            "node": "Respond_Rejected",
+            "node": "Respond_Rejected_ValidateAndPrepareReset",
             "type": "main",
             "index": 0
           }
@@ -1189,7 +1277,7 @@
         ],
         [
           {
-            "node": "Respond_Error",
+            "node": "Respond_Error_ApplyReset",
             "type": "main",
             "index": 0
           }
@@ -1291,7 +1379,7 @@
         ],
         [
           {
-            "node": "Respond_Error",
+            "node": "Respond_Error_FetchMetricForRetry",
             "type": "main",
             "index": 0
           }

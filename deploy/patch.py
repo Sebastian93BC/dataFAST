@@ -15,6 +15,8 @@ ERROR_HANDLER_NAME = "dataFAST_ErrorHandler"
 # URL interna de ejemplo de los JSON versionados (R-URL1): nodos HTTP a /webhook/ y /api/v1/ ...
 INTERNAL_URL_RE = re.compile(r"^(=?)https?://[^/\s{}\"']+(?=/(?:webhook|api/v1)/)")
 # ... y la línea `const base = "..."; // N8N_BASE_URL` de los nodos Code
+# Valor de un nodo Set que es la URL interna de ejemplo seguida de /webhook (Config.baseUrl del panel de control)
+SET_URL_RE = re.compile(r"^(=?)http://localhost:5678(?=/webhook(?:/|$))")
 CODE_BASE_RE = re.compile(r"""(const base = )(["'])[^"'\n]*\2(?=; // N8N_BASE_URL)""")
 
 # Campos que la API pública v1 no acepta en POST/PUT /workflows
@@ -45,28 +47,18 @@ def patch_base_url(wf, base_url):
             if new != url:
                 params["url"] = new
                 changes.append(f"url {node.get('name')}")
+        # Nodos Set (p. ej. Config.baseUrl del panel de control): una asignación con la URL interna de ejemplo
+        for a in (params.get("assignments") or {}).get("assignments", []) if isinstance(params.get("assignments"), dict) else []:
+            v = a.get("value")
+            if isinstance(v, str) and SET_URL_RE.match(v):
+                a["value"] = SET_URL_RE.sub(lambda m: m.group(1) + base_url, v)
+                changes.append(f"{a.get('name')} {node.get('name')}")
         code = params.get("jsCode")
         if isinstance(code, str):
             new = CODE_BASE_RE.sub(lambda m: m.group(1) + m.group(2) + base_url + m.group(2), code)
             if new != code:
                 params["jsCode"] = new
                 changes.append(f"base {node.get('name')}")
-    return changes
-
-
-ALERT_EMAIL_EXAMPLE = "alertas@example.com"
-
-
-def patch_alert_email(wf, email):
-    """Destinatario de los avisos por correo (DATAFAST_ALERT_EMAIL) en lugar del de ejemplo."""
-    changes = []
-    if not email:
-        return changes
-    for node in wf.get("nodes", []):
-        params = node.get("parameters", {})
-        if node.get("type", "").endswith(".gmail") and params.get("sendTo") == ALERT_EMAIL_EXAMPLE:
-            params["sendTo"] = email
-            changes.append(f"sendTo {node.get('name')}")
     return changes
 
 
@@ -168,12 +160,11 @@ def for_api(wf):
     return body
 
 
-def patch_for_environment(wf, *, base_url, credentials, error_workflow_id, ids_by_name, local, alert_email=""):
+def patch_for_environment(wf, *, base_url, credentials, error_workflow_id, ids_by_name, local):
     """Aplica todo el parcheo a una copia. Devuelve (copia, cambios, avisos)."""
     out = copy.deepcopy(wf)
     changes, warnings = [], []
     changes += patch_base_url(out, base_url)
-    changes += patch_alert_email(out, alert_email)
     changes += patch_credentials(out, credentials)
     if error_workflow_id:
         changes += patch_error_workflow(out, error_workflow_id)

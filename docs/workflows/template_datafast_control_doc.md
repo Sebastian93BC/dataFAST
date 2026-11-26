@@ -1,6 +1,6 @@
 # [template_datafast_control] Panel de control del proyecto
 
-`Version 0.1.0 (beta)` | `Development` | `MongoDB` | `n8n`
+`Version 0.1.1 (beta)` | `Development` | `MongoDB` | `n8n`
 
 ---
 
@@ -8,6 +8,7 @@
 
 | Versión | Fecha | Autor | Descripción | Tasks |
 | :--- | :--- | :--- | :--- | :--- |
+| `0.1.1` | 2026-11-26 | Claude Code | `Config.baseUrl` pasa al ejemplo `http://localhost:5678/webhook` (antes la URL de la instancia vieja): `deploy/patch.py` lo cambia por `N8N_BASE_URL` + `/webhook` en la copia de cada ambiente, como el resto de URLs internas (R-URL1). | `ENTORNOS-PRUEBAS` |
 | `0.1.0 (D22)` | 2026-11-26 | Claude Code | Renombrado `sidis` → `dataFAST` (D22 en `docs/knowledge/design-decisions.md`): nombres de workflows, colecciones `Datafast*` y rutas `datafast-*`. Sin cambios de lógica. | `INTEGRACION-DFA` |
 | `0.1.0` | 2026-11-21 | Claude Code | Primera versión de la plantilla: carriles (disparador + definición) sobre una cadena de despacho compartida, con validación, fecha en zona horaria, solapamiento, despacho sin reintento, registro del resultado y aviso por el ErrorHandler. Solo plantilla: no hay un workflow de control creado ni subido a n8n. | `ROBUSTEZ-PENDIENTES` (F1) |
 

@@ -11,8 +11,8 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        -1420,
-        -300
+        0,
+        0
       ],
       "id": "3062fd2a-aa92-450e-a322-e6e13d89b39b",
       "name": "Webhook_ModuleOrchestrator",
@@ -25,8 +25,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -1180,
-        -120
+        300,
+        0
       ],
       "id": "c16ca9df-d719-490c-a5a9-1346e17a514e",
       "name": "Code_InitParams",
@@ -41,8 +41,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        -940,
-        -120
+        600,
+        0
       ],
       "id": "23aa4605-ff23-469a-81a4-bd0f3a7bd0da",
       "name": "MongoDB_ReadModuleProcesses",
@@ -61,8 +61,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -700,
-        -120
+        900,
+        0
       ],
       "id": "bbe2d320-0757-40f7-bc7c-0ecb3a415be5",
       "name": "Code_GroupAndFilterStages",
@@ -82,8 +82,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        -460,
-        -120
+        1200,
+        0
       ],
       "id": "e486e8ad-f422-4b81-a688-0adc34edb2c3",
       "name": "If_ModuleHasProcesses"
@@ -99,8 +99,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.2,
       "position": [
-        -220,
-        -280
+        1500,
+        0
       ],
       "id": "c9e151fd-59a0-49df-b66b-4504d35d0d3b",
       "name": "Respond_ErrorNotFound"
@@ -116,8 +116,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.2,
       "position": [
-        -220,
-        -100
+        1500,
+        220
       ],
       "id": "770c544a-c11c-4763-b407-d4aa67486f51",
       "name": "Respond_ModuleAccepted",
@@ -131,8 +131,8 @@
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
-        20,
-        -100
+        1800,
+        220
       ],
       "id": "464c8172-3601-48ec-a757-d124e045aaa8",
       "name": "Loop_SplitStages"
@@ -144,8 +144,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        260,
-        -80
+        2100,
+        440
       ],
       "id": "49c75b39-fbb3-4a19-92ff-99e3c753097d",
       "name": "Code_PrepareStageDispatch"
@@ -162,8 +162,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        500,
-        -80
+        2400,
+        440
       ],
       "id": "2d1c2cf3-0fd2-4cca-be59-4a31a55cf95d",
       "name": "HTTP_CallProcessExecutor",
@@ -177,8 +177,8 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        980,
-        -80
+        3000,
+        440
       ],
       "id": "46bbe138-33ef-4288-8dc8-78f841d05317",
       "name": "Wait_StageExecution",
@@ -193,8 +193,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        1220,
-        -80
+        3300,
+        440
       ],
       "id": "d8f60038-ae4e-4daa-b148-d49a25ccd00b",
       "name": "MongoDB_VerifyStageStatus",
@@ -213,8 +213,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1460,
-        -80
+        3600,
+        440
       ],
       "id": "36a67095-d380-4311-a118-1c1e661d873f",
       "name": "Code_EvaluateStage"
@@ -233,8 +233,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        1920,
-        -60
+        4200,
+        660
       ],
       "id": "452def5e-6439-433a-8d71-2d6a7a451900",
       "name": "If_StageFailed"
@@ -247,8 +247,8 @@
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        2200,
-        -180
+        4500,
+        660
       ],
       "id": "c5e60fb2-2438-44b8-8fc3-cb75e9d69f47",
       "name": "Error_ModuleFailed",
@@ -268,8 +268,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        1700,
-        -80
+        3900,
+        440
       ],
       "id": "07349193-6426-475d-a481-aa3b38d71271",
       "name": "If_IsStillRunning"
@@ -281,8 +281,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        740,
-        -80
+        2700,
+        440
       ],
       "id": "a7786c5f-2fa6-4cce-949e-621bf60f11f1",
       "name": "Code_ThrottlePolling",
@@ -290,14 +290,14 @@
     },
     {
       "parameters": {
-        "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n## Activación\n**targetType: [PROCESS](https://app.sidis.ai/sidis/workflow/workflow/FljVOsGWSXoI2y0x)\n\n",
-        "height": 360,
-        "width": 220
+        "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n## Activación\n**targetType: `PROCESS`\n\n",
+        "height": 301,
+        "width": 240
       },
       "type": "n8n-nodes-base.stickyNote",
       "position": [
-        440,
-        -100
+        3200,
+        -656
       ],
       "typeVersion": 1,
       "id": "64406a94-d3e6-4c00-aafc-aa3ebea86ff7",
@@ -306,15 +306,15 @@
     {
       "parameters": {
         "content": "## dataFAST_ModuleOrchestrator\n`beta 0.0.4` · id `XcjnET2Ta8tt4rRg`\n\n**Ejecuta todos los procesos de un modulo para UNA fecha,\npor etapas.** Agrupa por `moduleStage` ascendente: despacha\nla etapa N en paralelo y espera a que cierre antes de la N+1.\n\nDoc completa: `docs/workflows/dataFAST_ModuleOrchestrator_doc.md`",
-        "height": 240,
+        "height": 187,
         "width": 560,
         "color": 4
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -1460,
-        -1000
+        0,
+        -656
       ],
       "id": "d0c5b7e1-5025-4a9c-8b3d-00000001f893",
       "name": "Doc_Identidad"
@@ -322,15 +322,15 @@
     {
       "parameters": {
         "content": "## Contrato del webhook de activacion\n\n### `POST /webhook/module-orchestrator`\n\n**Sin validacion**: todos los campos tienen default, asi que un\nPOST con body vacio ejecuta el modulo `Analytics` con la fecha\nde hoy. Conviene ser explicito.\n\n| Campo | Default |\n|---|---|\n| `moduleName` | `Analytics` |\n| `mode` | `FULL` (tambien `RETRY_FAILED`, `RETRY_ALL`) |\n| `moduleExecutionId` | se **regenera** si `mode` es `FULL` / `RETRY_ALL` o si viene vacio |\n| `operationDate` | ahora (ISO) |\n| `triggeredBy` | `manual_datafast` |\n| `sequenceExecutionId` | `null` |\n| `n8nSequenceExecutionId` | `null` |\n| `customParameters` | `{}` |\n\n### Respuestas\n`200 accepted` con `moduleExecutionId` · `404 FAILED` si el modulo\nno tiene procesos en `Datafastprocess`\n\n> `mode` no se valida contra la lista. Un valor no reconocido\n> cae en la rama de `moduleExecutionId` preservado.",
-        "height": 480,
+        "height": 481,
         "width": 720,
         "color": 5
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -860,
-        -1000
+        600,
+        -656
       ],
       "id": "d0c5b7e2-53f6-4a9c-8b3d-00000002109a",
       "name": "Doc_ContratoWebhook"
@@ -338,15 +338,15 @@
     {
       "parameters": {
         "content": "## Logica de llamados\n\n### Quien lo invoca\n- **dataFAST_sequential_dates_controller** → `HTTP_DispatchTarget`\n  cuando `targetType = MODULE` (una llamada por fecha)\n- Manual, con un POST a `/webhook/module-orchestrator` (ver «Cómo probar» en `docs/workflows/dataFAST_ModuleOrchestrator_doc.md`)\n\n### A quien invoca\n- **dataFAST** → `HTTP_CallProcessExecutor`,\n  `/datafast-entry`, un POST por proceso de la etapa\n\n### Orden de ejecucion\nLos procesos se agrupan por `moduleStage` ascendente en\n`Code_GroupAndFilterStages`. Dentro de una etapa van en\nparalelo; entre etapas, estrictamente secuencial.\n\n`Loop_SplitStages` no avanza hasta que **todos** los procesos\nde la etapa figuran terminales en `Datafastprocessmetrics`.\n\n### Correlacion que viaja\nGenera `moduleExecutionId` y lo propaga a cada proceso.\nReenvia sin tocar `sequenceExecutionId` /\n`n8nSequenceExecutionId` cuando vienen del controller\nde fechas; quedan en `null` si se dispara directo.\n\n### Responde\nACK inmediato tras validar que el modulo existe.",
-        "height": 480,
+        "height": 576,
         "width": 660,
         "color": 6
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -100,
-        -1000
+        1360,
+        -656
       ],
       "id": "d0c5b7e3-57c7-4a9c-8b3d-0000000228a1",
       "name": "Doc_LogicaLlamados"
@@ -354,15 +354,15 @@
     {
       "parameters": {
         "content": "## Versionado de la plantilla\n\n| Version | Que cambio |\n|---|---|\n| `beta 0.0.4` | Propaga `sequenceExecutionId` / `n8nSequenceExecutionId` por `Code_InitParams` → `Code_GroupAndFilterStages` → `Code_PrepareStageDispatch` → `HTTP_CallProcessExecutor` |\n| `beta 0.0.3` | ACK inmediato antes de arrancar el loop de etapas |\n| `beta 0.0.2` | Polling por etapa contra `Datafastprocessmetrics` |\n| `beta 0.0.1` | Version inicial |\n\nEl changelog completo vive en\n`docs/workflows/dataFAST_ModuleOrchestrator_doc.md`.\n\n> [!WARNING]\n> El polling de etapa usa `Wait_StageExecution` con un valor\n> **fijo** de 60 s y no tiene tope de intentos. A diferencia\n> del controller de fechas, aqui no hay watchdog de progreso:\n> si un proceso se cuelga, esta etapa espera indefinidamente.",
-        "height": 480,
-        "width": 640,
+        "height": 337,
+        "width": 1100,
         "color": 3
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        600,
-        -1000
+        2060,
+        -656
       ],
       "id": "d0c5b7e4-5b98-4a9c-8b3d-0000000240a8",
       "name": "Doc_Versionado"

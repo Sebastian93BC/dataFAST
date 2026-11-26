@@ -8,8 +8,8 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        -700,
-        100
+        0,
+        0
       ]
     },
     {
@@ -21,8 +21,8 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        -500,
-        100
+        300,
+        0
       ],
       "webhookId": "ace7c749-d035-4f5a-83dc-203527352681"
     },
@@ -39,8 +39,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        -300,
-        100
+        600,
+        0
       ],
       "id": "c1a2b3d4-0001-4f6e-8a10-7e1c0f0c0001",
       "name": "HTTP_GetFailedExecution",
@@ -63,36 +63,51 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -100,
-        100
+        900,
+        0
       ],
       "id": "e2a00001-0001-4c11-9a10-0e2e00000001",
       "name": "Code_AnalyzeExecution",
       "notes": "Clasifica la ejecucion caida por su nodo de entrada, extrae su contexto (proceso, modulo, operacion) y decide el filtro de sellado. Sin la API, modo degradado: un solo filtro por el id de la ejecucion."
     },
     {
-      "parameters": {
-        "sendTo": "alertas@example.com",
-        "subject": "=⚠️ Error en workflow: {{ $json.failedWorkflowName }}",
-        "emailType": "text",
-        "message": "=🚨 ALERTA DE FALLO CRÍTICO EN EL SISTEMA N8N\n\nSe ha detectado una interrupción en la ejecución de un flujo de trabajo de la plataforma dataFAST. A continuación se detalla la información técnica para el diagnóstico y soporte inmediato:\n\nWorkflow Fallido: {{ $json.failedWorkflowName }}\nID de Ejecución: {{ $json.failedId }}\nÚltimo Nodo Ejecutado: {{ $json.lastNodeExecuted }}\nTipo de fallo: {{ $json.roleLabel || 'N/A' }}\nID de Proceso (Custom ID): {{ $json.processCustomId ? $json.processCustomId : 'N/A (No aplica / Fallo no transaccional)' }}\nProceso: {{ $json.processName || 'N/A' }}\nMódulo: {{ $json.moduleName || 'N/A' }} (moduleExecutionId {{ $json.moduleExecutionId || 'N/A' }})\nOperación: {{ $json.operationName || 'N/A' }}{{ $json.parallelizationValue !== null && $json.parallelizationValue !== undefined ? ' #' + $json.parallelizationValue : '' }}\nFecha de la operación: {{ $json.operationDate || 'N/A' }} · Disparado por: {{ $json.triggeredBy || 'N/A' }}\nContexto leído con la API de n8n: {{ $json.apiContext === true ? 'sí' : ($json.apiContext === false ? 'no (modo degradado: ' + ($json.apiNote || 'sin dato') + ')' : 'no aplica') }}\nURL de Configuración: {{ $json.workflowUrl }}\nURL de la Ejecución: {{ $json.executionUrl }}\nFecha y Hora (UTC): {{ $json.timestamp }}\n\n--------------------------------------------------\n\nDETALLES DEL ERROR\n\nError: {{ $json.errorMessage }}\n\nCAUSA TÉCNICA (STACKTRACE)\n\n{{ $json.errorStack }}",
-        "options": {}
-      },
-      "type": "n8n-nodes-base.gmail",
-      "typeVersion": 2.1,
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
       "position": [
-        160,
-        -60
+        1200,
+        220
       ],
-      "id": "a07d961d-04e6-4e35-b32c-71342291a819",
-      "name": "Gmail",
-      "webhookId": "f8681b67-67b9-4913-861d-647a5a248a3d",
-      "credentials": {
-        "gmailOAuth2": {
-          "id": "1",
-          "name": "Gmail_example"
-        }
-      }
+      "id": "7ee8c2cc-a4b8-519d-beb8-1ff6c6d21168",
+      "name": "NoOp_Notify_AnalyzeExecution",
+      "notes": "Canal de mensajería pendiente (sustituye a Gmail): aquí se conecta el aviso de este flujo; los tres NoOp_Notify_* llaman al mismo notificador. Formato común del aviso en docs/workflows/dataFAST_ErrorHandler_doc.md.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        600,
+        580
+      ],
+      "id": "81383581-33a2-57e7-a63d-527ee713f9bc",
+      "name": "NoOp_Notify_NormalizeExternalFailFast",
+      "notes": "Canal de mensajería pendiente (sustituye a Gmail): aquí se conecta el aviso de este flujo; los tres NoOp_Notify_* llaman al mismo notificador. Formato común del aviso en docs/workflows/dataFAST_ErrorHandler_doc.md.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        1160
+      ],
+      "id": "4dde2336-9c25-55bd-b346-973b05ca4861",
+      "name": "NoOp_Notify_BuildReconcile",
+      "notes": "Canal de mensajería pendiente (sustituye a Gmail): aquí se conecta el aviso de este flujo; los tres NoOp_Notify_* llaman al mismo notificador. Formato común del aviso en docs/workflows/dataFAST_ErrorHandler_doc.md.",
+      "notesInFlow": true
     },
     {
       "parameters": {
@@ -108,8 +123,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        160,
-        240
+        1200,
+        0
       ],
       "id": "e2a00001-0002-4c11-9a10-0e2e00000002",
       "name": "If_HasSealQuery",
@@ -126,8 +141,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        380,
-        200
+        1500,
+        0
       ],
       "id": "e2a00001-0003-4c11-9a10-0e2e00000003",
       "name": "MongoDB_FindSealable",
@@ -148,8 +163,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        600,
-        200
+        1800,
+        0
       ],
       "id": "e2a00001-0004-4c11-9a10-0e2e00000004",
       "name": "Code_BuildSeal"
@@ -169,8 +184,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        820,
-        200
+        2100,
+        0
       ],
       "credentials": {
         "mongoDb": {
@@ -188,8 +203,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        1040,
-        200
+        2400,
+        0
       ],
       "id": "fbe6f6a5-3114-41b6-adac-4cd94e07fa89",
       "name": "MongoDB_UpdateMetricsFailed",
@@ -253,8 +268,8 @@
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [
-        -700,
-        -220
+        0,
+        580
       ]
     },
     {
@@ -266,10 +281,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -460,
-        -220
+        300,
+        580
       ],
-      "notes": "Traduce el payload de Fail-Fast de sequential_dates_controller al contrato de campos que Gmail ya consume"
+      "notes": "Traduce el payload de Fail-Fast de sequential_dates_controller al formato común del aviso (el que recibe NoOp_Notify)"
     },
     {
       "parameters": {
@@ -285,8 +300,8 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
-        -700,
-        520
+        0,
+        940
       ],
       "id": "c1a2b3d4-0010-4f6e-8a10-000000000001",
       "name": "Schedule_Reconcile",
@@ -301,8 +316,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        -480,
-        520
+        300,
+        940
       ],
       "id": "c1a2b3d4-0010-4f6e-8a10-000000000002",
       "name": "MongoDB_FindStaleLogs",
@@ -321,8 +336,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -260,
-        520
+        600,
+        940
       ],
       "id": "c1a2b3d4-0010-4f6e-8a10-000000000005",
       "name": "Code_FindDead"
@@ -340,8 +355,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        -40,
-        520
+        900,
+        940
       ],
       "id": "c1a2b3d4-0010-4f6e-8a10-000000000006",
       "name": "HTTP_GetCandidate",
@@ -359,13 +374,13 @@
     },
     {
       "parameters": {
-        "jsCode": "// G2: confirma con GET /executions/{id} que cada candidata termino de verdad (o ya no existe) y arma el sellado.\n// No se sella nada de una ejecucion que la API dice que sigue viva, esta esperando o esta empezando.\nconst cands = $('Code_FindDead').all().map((i) => i.json);\nconst resp = $input.all().map((i) => i.json);\nconst TERMINAL = new Set([\"error\", \"crashed\", \"canceled\", \"success\"]);\n\nconst dead = [];\nresp.forEach((r, i) => {\n  const c = cands[i];\n  if (!c) return;\n  if (r && r.status && TERMINAL.has(r.status)) { dead.push({ ...c, why: r.status }); return; }\n  if (r && r.error && /404|not found|could not be found/i.test(JSON.stringify(r.error))) dead.push({ ...c, why: \"inexistente\" });\n});\nif (dead.length === 0) return [];\n\nconst ACTIVE = [\"PENDING\", \"QUEUED\", \"RUNNING\"];\nconst deadIds = dead.map((d) => d.executionId);\n// El proceso se cierra en metricas solo si su ORQUESTADOR murio; si solo murio un ejecutor, el orquestador (vivo) lo resuelve.\nconst processIds = [...new Set(dead.flatMap((d) => d.logs.filter((l) => l.isProcessExecution && l.processCustomId).map((l) => l.processCustomId)))];\nconst processNames = [...new Set(dead.flatMap((d) => d.logs.map((l) => l.processName).filter(Boolean)))];\nconst sealedOps = dead.reduce((n, d) => n + d.logs.length, 0);\nconst msg = \"Reconciliador. Ejecuciones responsables caidas sin sellar - \" + dead.map((d) => d.executionId + \" (\" + d.why + \")\").join(\", \") + \".\";\nconst STALE = { \"$lt\": [\"$updatedAt\", { \"$dateSubtract\": { \"startDate\": \"$$NOW\", \"unit\": \"minute\", \"amount\": 15 } }] };\n\nconst sealPipeline = [\n  { \"$match\": { \"$or\": [\n      { \"status\": \"RUNNING\", \"n8nExecutionId\": { \"$in\": deadIds } },\n      { \"status\": \"QUEUED\", \"n8nParentExecutionId\": { \"$in\": deadIds } },\n      { \"status\": \"PENDING\", \"n8nProcessExecutionId\": { \"$in\": deadIds } } ],\n    \"$expr\": STALE } },\n  { \"$set\": { \"status\": \"FAILED\", \"errorMessage\": { \"$literal\": msg },\n      \"errorStacktrace\": \"Sin stacktrace (detectado por el reconciliador con la API de n8n).\",\n      \"n8nNodeNameOnError\": \"Reconciler\", \"updatedAt\": \"$$NOW\",\n      \"updatedAtDate\": { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } }, \"updatedBy\": $workflow.name } },\n  { \"$merge\": { \"into\": \"Datafastoperationlogs\", \"on\": \"_id\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"discard\" } }\n];\nconst metricsPipeline = [\n  { \"$match\": { \"currentProcessCustomId\": { \"$in\": processIds }, \"currentStatus\": { \"$in\": [\"RUNNING\", \"FAILED\"] } } },\n  { \"$set\": {\n      \"currentStatus\": \"FAILED\", \"endTimestamp\": \"$$NOW\",\n      \"totalFailedCount\": { \"$add\": [{ \"$ifNull\": [\"$totalFailedCount\", 0] }, 1] },\n      \"lastExecutionDurationSeconds\": { \"$round\": [{ \"$divide\": [{ \"$subtract\": [\"$$NOW\", \"$currentStartTimestamp\"] }, 1000] }, 2] },\n      \"errorsHistory\": { \"$concatArrays\": [{ \"$ifNull\": [\"$errorsHistory\", []] },\n        [{ \"processCustomId\": \"$currentProcessCustomId\", \"operationName\": { \"$literal\": \"dataFAST_ErrorHandler (reconciliador)\" },\n           \"nodeName\": { \"$literal\": \"Reconciler\" }, \"message\": { \"$literal\": msg }, \"timestamp\": \"$$NOW\" }]] },\n      \"updatedAt\": \"$$NOW\", \"updatedAtDate\": { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } }, \"updatedBy\": $workflow.name } },\n  { \"$unset\": \"_id\" },\n  { \"$merge\": { \"into\": \"Datafastprocessmetrics\", \"on\": \"processName\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" } }\n];\n\nreturn [{ json: {\n  sealPipelineJson: JSON.stringify(sealPipeline),\n  metricsPipelineJson: JSON.stringify(metricsPipeline),\n  deadExecutions: dead.map((d) => ({ executionId: d.executionId, status: d.why, logs: d.logs.length })),\n  processesClosed: processIds,\n  // Campos para el nodo Gmail (mismo formato que el resto de avisos del ErrorHandler)\n  failedWorkflowName: \"dataFAST_ErrorHandler (reconciliador)\",\n  failedId: \"N/A\", lastNodeExecuted: \"Reconciler\",\n  roleLabel: \"Ejecuciones caidas sin sellar (\" + dead.length + \" ejecuciones, \" + sealedOps + \" logs)\",\n  processCustomId: processIds.length ? processIds.join(\", \") : null,\n  processName: processNames.join(\", \") || null, moduleName: null, moduleExecutionId: null, operationName: null,\n  parallelizationValue: null, operationDate: null, triggeredBy: null, apiContext: true,\n  workflowUrl: \"N/A\", executionUrl: \"N/A\", timestamp: new Date().toISOString(),\n  errorMessage: msg,\n  errorStack: \"Las ejecuciones listadas ya no estan en curso segun la API de n8n y sus logs seguian PENDING, QUEUED o RUNNING sin actividad hace mas de 15 minutos. Se sellaron como FAILED.\"\n} }];"
+        "jsCode": "// G2: confirma con GET /executions/{id} que cada candidata termino de verdad (o ya no existe) y arma el sellado.\n// No se sella nada de una ejecucion que la API dice que sigue viva, esta esperando o esta empezando.\nconst cands = $('Code_FindDead').all().map((i) => i.json);\nconst resp = $input.all().map((i) => i.json);\nconst TERMINAL = new Set([\"error\", \"crashed\", \"canceled\", \"success\"]);\n\nconst dead = [];\nresp.forEach((r, i) => {\n  const c = cands[i];\n  if (!c) return;\n  if (r && r.status && TERMINAL.has(r.status)) { dead.push({ ...c, why: r.status }); return; }\n  if (r && r.error && /404|not found|could not be found/i.test(JSON.stringify(r.error))) dead.push({ ...c, why: \"inexistente\" });\n});\nif (dead.length === 0) return [];\n\nconst ACTIVE = [\"PENDING\", \"QUEUED\", \"RUNNING\"];\nconst deadIds = dead.map((d) => d.executionId);\n// El proceso se cierra en metricas solo si su ORQUESTADOR murio; si solo murio un ejecutor, el orquestador (vivo) lo resuelve.\nconst processIds = [...new Set(dead.flatMap((d) => d.logs.filter((l) => l.isProcessExecution && l.processCustomId).map((l) => l.processCustomId)))];\nconst processNames = [...new Set(dead.flatMap((d) => d.logs.map((l) => l.processName).filter(Boolean)))];\nconst sealedOps = dead.reduce((n, d) => n + d.logs.length, 0);\nconst msg = \"Reconciliador. Ejecuciones responsables caidas sin sellar - \" + dead.map((d) => d.executionId + \" (\" + d.why + \")\").join(\", \") + \".\";\nconst STALE = { \"$lt\": [\"$updatedAt\", { \"$dateSubtract\": { \"startDate\": \"$$NOW\", \"unit\": \"minute\", \"amount\": 15 } }] };\n\nconst sealPipeline = [\n  { \"$match\": { \"$or\": [\n      { \"status\": \"RUNNING\", \"n8nExecutionId\": { \"$in\": deadIds } },\n      { \"status\": \"QUEUED\", \"n8nParentExecutionId\": { \"$in\": deadIds } },\n      { \"status\": \"PENDING\", \"n8nProcessExecutionId\": { \"$in\": deadIds } } ],\n    \"$expr\": STALE } },\n  { \"$set\": { \"status\": \"FAILED\", \"errorMessage\": { \"$literal\": msg },\n      \"errorStacktrace\": \"Sin stacktrace (detectado por el reconciliador con la API de n8n).\",\n      \"n8nNodeNameOnError\": \"Reconciler\", \"updatedAt\": \"$$NOW\",\n      \"updatedAtDate\": { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } }, \"updatedBy\": $workflow.name } },\n  { \"$merge\": { \"into\": \"Datafastoperationlogs\", \"on\": \"_id\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"discard\" } }\n];\nconst metricsPipeline = [\n  { \"$match\": { \"currentProcessCustomId\": { \"$in\": processIds }, \"currentStatus\": { \"$in\": [\"RUNNING\", \"FAILED\"] } } },\n  { \"$set\": {\n      \"currentStatus\": \"FAILED\", \"endTimestamp\": \"$$NOW\",\n      \"totalFailedCount\": { \"$add\": [{ \"$ifNull\": [\"$totalFailedCount\", 0] }, 1] },\n      \"lastExecutionDurationSeconds\": { \"$round\": [{ \"$divide\": [{ \"$subtract\": [\"$$NOW\", \"$currentStartTimestamp\"] }, 1000] }, 2] },\n      \"errorsHistory\": { \"$concatArrays\": [{ \"$ifNull\": [\"$errorsHistory\", []] },\n        [{ \"processCustomId\": \"$currentProcessCustomId\", \"operationName\": { \"$literal\": \"dataFAST_ErrorHandler (reconciliador)\" },\n           \"nodeName\": { \"$literal\": \"Reconciler\" }, \"message\": { \"$literal\": msg }, \"timestamp\": \"$$NOW\" }]] },\n      \"updatedAt\": \"$$NOW\", \"updatedAtDate\": { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } }, \"updatedBy\": $workflow.name } },\n  { \"$unset\": \"_id\" },\n  { \"$merge\": { \"into\": \"Datafastprocessmetrics\", \"on\": \"processName\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" } }\n];\n\nreturn [{ json: {\n  sealPipelineJson: JSON.stringify(sealPipeline),\n  metricsPipelineJson: JSON.stringify(metricsPipeline),\n  deadExecutions: dead.map((d) => ({ executionId: d.executionId, status: d.why, logs: d.logs.length })),\n  processesClosed: processIds,\n  // Campos del aviso (NoOp_Notify; mismo formato que el resto de avisos del ErrorHandler)\n  failedWorkflowName: \"dataFAST_ErrorHandler (reconciliador)\",\n  failedId: \"N/A\", lastNodeExecuted: \"Reconciler\",\n  roleLabel: \"Ejecuciones caidas sin sellar (\" + dead.length + \" ejecuciones, \" + sealedOps + \" logs)\",\n  processCustomId: processIds.length ? processIds.join(\", \") : null,\n  processName: processNames.join(\", \") || null, moduleName: null, moduleExecutionId: null, operationName: null,\n  parallelizationValue: null, operationDate: null, triggeredBy: null, apiContext: true,\n  workflowUrl: \"N/A\", executionUrl: \"N/A\", timestamp: new Date().toISOString(),\n  errorMessage: msg,\n  errorStack: \"Las ejecuciones listadas ya no estan en curso segun la API de n8n y sus logs seguian PENDING, QUEUED o RUNNING sin actividad hace mas de 15 minutos. Se sellaron como FAILED.\"\n} }];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        180,
-        520
+        1200,
+        940
       ],
       "id": "c1a2b3d4-0010-4f6e-8a10-000000000007",
       "name": "Code_BuildReconcile"
@@ -379,8 +394,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        400,
-        520
+        1500,
+        940
       ],
       "id": "c1a2b3d4-0010-4f6e-8a10-000000000008",
       "name": "MongoDB_Reconcile_Seal",
@@ -402,8 +417,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        620,
-        520
+        1800,
+        940
       ],
       "id": "c1a2b3d4-0010-4f6e-8a10-000000000009",
       "name": "MongoDB_Reconcile_Metrics",
@@ -456,7 +471,7 @@
       "main": [
         [
           {
-            "node": "Gmail",
+            "node": "NoOp_Notify_AnalyzeExecution",
             "type": "main",
             "index": 0
           },
@@ -527,7 +542,7 @@
       "main": [
         [
           {
-            "node": "Gmail",
+            "node": "NoOp_Notify_NormalizeExternalFailFast",
             "type": "main",
             "index": 0
           }
@@ -587,7 +602,7 @@
             "index": 0
           },
           {
-            "node": "Gmail",
+            "node": "NoOp_Notify_BuildReconcile",
             "type": "main",
             "index": 0
           }

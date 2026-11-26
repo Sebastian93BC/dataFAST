@@ -1,13 +1,13 @@
 # [dataFAST_ErrorHandler] Gestor de Errores Global
 
-`Version beta 0.2.1` | `Development` | `MongoDB` | `n8n`
+`Version beta 0.2.4` | `Development` | `MongoDB` | `n8n`
 
-`lastUpdated: 2026-11-21`
+`lastUpdated: 2026-11-26`
 
 ---
 
 ## 0. PENDIENTES & MEJORAS
-*   [ ] **Notificaciones por la API de notificaciones** (C2, pendiente de Tyson): sustituir el nodo `Gmail` por una llamada HTTP.
+*   [ ] **Canal de mensajería del aviso** (C2, pendiente de Tyson; el nodo `Gmail` se quitó el 2026-11-26): conectar el canal elegido (API de notificaciones, Slack, Teams…) en los tres `NoOp_Notify_*`, con el formato de la sección 4.
 *   [ ] **Canales de alerta:** webhooks de Slack o Teams.
 *   [ ] **Diferenciación de criticidad** según el rol del fallo (ahora `role`/`roleLabel` ya viajan en el aviso).
 
@@ -17,6 +17,7 @@
 
 | Versión | Fecha | Autor | Descripción | Tasks |
 | :--- | :--- | :--- | :--- | :--- |
+| `beta 0.2.4` | 2026-11-26 | Claude Code | **Sin nodo de correo (decisión del usuario):** `Gmail` se sustituye por `NoOp_Notify`, en el mismo punto y con las mismas tres entradas (`Code_AnalyzeExecution`, `Code_NormalizeExternalFailFast`, `Code_BuildReconcile`). El aviso queda preparado para otro canal de mensajería; su formato está en la sección 4. Fuera `DATAFAST_ALERT_EMAIL` y la credencial Gmail. Después, `NoOp_Notify` se divide en un punto por flujo (`NoOp_Notify_AnalyzeExecution`, `_NormalizeExternalFailFast`, `_BuildReconcile`) y el lienzo se reordena: cada flujo en su franja, sin conexiones sobre nodos. | `ENTORNOS-PRUEBAS` |
 | `beta 0.2.3` | 2026-11-26 | Claude Code | Sin datos personales en el repo: el nodo `Gmail` envía a `alertas@example.com` (el despliegue lo cambia por `DATAFAST_ALERT_EMAIL`) y su credencial es la de ejemplo `Gmail_example` (el despliegue la resuelve por `N8N_GMAIL_CRED_NAME`). Variables: `docs/guides/environment-configuration.md`. | `INTEGRACION-DFA` |
 | `beta 0.2.2` | 2026-11-25 | Claude Code | R-URL1 (plan `INTEGRACION-DFA`, D0): `HTTP_GetFailedExecution` y `HTTP_GetCandidate` llevan la URL **interna** de ejemplo escrita literal (`http://localhost:5678`) en lugar de derivarla de `$execution.resumeUrl`, que da la URL pública y no siempre es alcanzable desde el propio n8n (caso SUICHE7B, k8s). El despliegue (`deploy/deploy.py`) la reemplaza en la copia con el `N8N_BASE_URL` del ambiente; el JSON versionado no cambia por ambiente. Los enlaces de las alertas (`n8nDomain` de `Code_AnalyzeExecution` y `Code_NormalizeExternalFailFast`) siguen con `resumeUrl`, porque los abren personas desde fuera. Mismo arreglo que la copia de SUICHE7B, que queda reconciliada. No cambia el número de nodos. Pendiente de subir a n8n. | `INTEGRACION-DFA` |
 | `beta 0.2.1` | 2026-11-22 | Claude Code | G5 (URL base de la instancia): `HTTP_GetFailedExecution`, `HTTP_GetCandidate` y los enlaces de las alertas (`n8nDomain` en `Code_AnalyzeExecution` y `Code_NormalizeExternalFailFast`) se derivan de la instancia. La URL base se obtiene de la propia instancia con `$execution.resumeUrl.split("/webhook-waiting/")[0]` (n8n la construye con su `WEBHOOK_URL`; verificado en `app.sidis.ai`: `https://app.sidis.ai/sidis/workflow/webhook-waiting/<id>`), así que ya no va escrita a mano. Es portabilidad, no cambia el número de nodos. |
@@ -72,7 +73,7 @@ Límites: no corta ejecuciones colgadas pero vivas (para eso, `executionTimeout`
          │
          ├──────────────────────────────┐ (en paralelo)
          ▼                              ▼
-[ If_HasSealQuery ]                [ Gmail ] ◄── Aviso con el contexto (sale aunque Mongo caiga)
+[ If_HasSealQuery ]                [ NoOp_Notify_AnalyzeExecution ] ◄── Aviso (canal pendiente; sale aunque Mongo caiga)
     │ sí
     ▼
 [ MongoDB_FindSealable ] ◄── Logs del filtro que siguen sin terminar
@@ -83,7 +84,7 @@ Límites: no corta ejecuciones colgadas pero vivas (para eso, `executionTimeout`
     │
 [ MongoDB_UpdateMetricsFailed ] ◄── Una sola vez: marca la métrica del proceso
 
-[ Trigger_ExternalFailFast ] ──► [ Code_NormalizeExternalFailFast ] ──► [ Gmail ]
+[ Trigger_ExternalFailFast ] ──► [ Code_NormalizeExternalFailFast ] ──► [ NoOp_Notify_NormalizeExternalFailFast ]
    (entrada alterna: los controladores de fechas avisan un fallo de negocio sin que n8n lo haya capturado)
 ```
 
@@ -95,7 +96,10 @@ Límites: no corta ejecuciones colgadas pero vivas (para eso, `executionTimeout`
 *   **`Wait_Buffer`**: espera 2 s (`typeVersion 1.1`, segundos por defecto, D01) para que n8n termine de guardar los datos de la ejecución caída antes de leerla.
 *   **`HTTP_GetFailedExecution`**: `GET <base de la instancia>/api/v1/executions/{id}?includeData=true` con la credencial `n8nApi`. Es una lectura, así que reintenta (3 intentos, 3 s) con timeout de 15 s; si sigue fallando continúa (`continueRegularOutput`).
 *   **`Code_AnalyzeExecution`**: el cerebro. (1) Arma los datos del error. (2) Si la API respondió, recorre `runData` en orden de ejecución y toma el primer valor de `processCustomId`, `processName`, `moduleName`, `moduleExecutionId`, `operationName`, `parallelizationValue`, fecha y `triggeredBy`; clasifica por el **nodo de entrada** presente en la ejecución (los nombres de esos nodos son contrato de cada workflow). (3) Decide el filtro de sellado (`sealQuery`) según el rol, siempre sobre logs sin terminar. Ver la tabla de roles abajo.
-*   **`Gmail`**: aviso de texto plano con el workflow fallido, id y URL de la ejecución, último nodo, tipo de fallo, proceso, módulo, operación, fecha, error y stack. Sale en paralelo al sellado. (El destinatario y la credencial son de desarrollo; C2 lo sustituye por la API de notificaciones.)
+*   **`NoOp_Notify_AnalyzeExecution`**, **`NoOp_Notify_NormalizeExternalFailFast`**, **`NoOp_Notify_BuildReconcile`**: un punto de aviso por flujo (error trigger, aviso del controlador de fechas, reconciliador), sin canal todavía (el `Gmail` se quitó el 2026-11-26; uno por flujo para que el lienzo no tenga conexiones largas entre franjas). Al elegir el canal, los tres llaman al mismo notificador (p. ej. un sub-workflow). Reciben el **formato común del aviso**, que debe reproducir ese canal:
+    *   asunto: `Error en workflow: <failedWorkflowName>`;
+    *   campos: `failedWorkflowName`, `failedId` (ejecución), `lastNodeExecuted`, `roleLabel` (tipo de fallo), `processCustomId`, `processName`, `moduleName` y `moduleExecutionId`, `operationName` (con `#<parallelizationValue>` si es una partición), `operationDate`, `triggeredBy`, `apiContext`/`apiNote` (si el contexto se leyó con la API de n8n o en modo degradado), `workflowUrl`, `executionUrl`, `timestamp` (UTC), `errorMessage` y `errorStack`;
+    *   sale en paralelo al sellado: no depende de Mongo.
 *   **`If_HasSealQuery`**: ¿hay algo que sellar? Los orquestadores de módulos y controladores de fechas solo avisan.
 *   **`MongoDB_FindSealable`**: `find` con el filtro del rol; `executeOnce` y `alwaysOutputData`.
 *   **`Code_BuildSeal`**: una actualización `FAILED` por log encontrado, con mensaje `<tipo de fallo>: <error>`, stack, último nodo y la trazabilidad (`updatedAt`, `updatedAtDate`, `updatedBy`). Sin logs, no devuelve nada y el flujo se detiene.
@@ -158,7 +162,6 @@ Catálogo completo en [`docs/knowledge/design-decisions.md`](../../docs/knowledg
 *   Las transiciones `PENDING/QUEUED/RUNNING → FAILED` son el trabajo del Sanador (D05).
 *   `MongoDB_Unified_Update` actualiza por `_id` sin guarda propia (D11), pero los `_id` salen de un `find` que ya filtró por estado. Queda la ventana de milisegundos entre el `find` y el `update`.
 *   `n8nDomain` incluye `/workflow`; la URL `.../workflow/workflow/<id>` es correcta (D10).
-*   El destinatario del correo y la credencial Gmail son de desarrollo.
 *   Las caídas de los orquestadores de módulos y del controlador de fechas solo avisan: no hay nada propio que sellar.
 
 **Resueltos:** R-EH3 y R-EH4 (2026-11-16). Prueba: `tests/offline/test_errorhandler_metricas.js`. Pruebas de la versión 0.1.0: `tests/offline/test_c1_errorhandler_api.js` y los escenarios S05, S20, S16, S22 y S25.

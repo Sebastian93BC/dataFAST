@@ -53,7 +53,7 @@ console.log("B. Code_BuildReconcile");
   check("la metrica solo se toca en RUNNING/FAILED y se une por processName", JSON.parse(two[0].json.metricsPipelineJson)[0].$match.currentStatus.$in.join() === "RUNNING,FAILED" && JSON.parse(two[0].json.metricsPipelineJson).slice(-1)[0].$merge.on === "processName");
   check("success con log aun activo tambien es una anomalia que se sella", b([{ status: "success" }, { status: "running" }])[0].json.deadExecutions[0].status === "success");
   const m = two[0].json;
-  check("aviso para Gmail con los campos del formato comun y sin ': ' en el mensaje", m.failedWorkflowName && m.roleLabel && m.errorMessage.includes("E10 (error), O2 (inexistente)") && !m.errorMessage.includes(": "));
+  check("aviso con los campos del formato comun y sin ': ' en el mensaje", m.failedWorkflowName && m.roleLabel && m.errorMessage.includes("E10 (error), O2 (inexistente)") && !m.errorMessage.includes(": "));
 }
 
 console.log("C. Cableado y ajustes");
@@ -61,8 +61,8 @@ console.log("C. Cableado y ajustes");
   const c = eh.connections, names = eh.nodes.map((n) => n.name);
   const chain = ["Schedule_Reconcile", "MongoDB_FindStaleLogs", "Code_FindDead", "HTTP_GetCandidate", "Code_BuildReconcile", "MongoDB_Reconcile_Seal", "MongoDB_Reconcile_Metrics"];
   check("cadena del reconciliador completa", chain.every((n, i) => i === chain.length - 1 || c[n].main[0].some((t) => t.node === chain[i + 1])));
-  check("aviso en paralelo: Code_BuildReconcile -> Gmail", c.Code_BuildReconcile.main[0].some((t) => t.node === "Gmail"));
-  check("las entradas anteriores siguen igual", c.Error_Trigger_Global.main[0][0].node === "Wait_Buffer" && c.Trigger_ExternalFailFast.main[0][0].node === "Code_NormalizeExternalFailFast" && c.Code_AnalyzeExecution.main[0].map((x) => x.node).sort().join() === "Gmail,If_HasSealQuery");
+  check("aviso en paralelo: Code_BuildReconcile -> NoOp_Notify_BuildReconcile", c.Code_BuildReconcile.main[0].some((t) => t.node === "NoOp_Notify_BuildReconcile"));
+  check("las entradas anteriores siguen igual", c.Error_Trigger_Global.main[0][0].node === "Wait_Buffer" && c.Trigger_ExternalFailFast.main[0][0].node === "Code_NormalizeExternalFailFast" && c.Code_AnalyzeExecution.main[0].map((x) => x.node).sort().join() === "If_HasSealQuery,NoOp_Notify_AnalyzeExecution");
   check("la cadena de sellado existente no cambia (Unified_Update -> metricas)", c.MongoDB_Unified_Update.main[0][0].node === "MongoDB_UpdateMetricsFailed");
   check("HTTP_GetCandidate lee sin datos, con credencial n8nApi, y continua ante error (para ver el 404)", node("HTTP_GetCandidate").onError === "continueRegularOutput" && !/includeData/.test(node("HTTP_GetCandidate").parameters.url) && !!node("HTTP_GetCandidate").credentials.n8nApi);
   check("los aggregate con $merge declaran alwaysOutputData", node("MongoDB_Reconcile_Seal").alwaysOutputData === true && node("MongoDB_Reconcile_Metrics").alwaysOutputData === true);

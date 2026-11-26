@@ -11,8 +11,8 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        -6440,
-        -1180
+        0,
+        0
       ],
       "id": "a3025eaf-5fbf-4131-8937-fd9be7fef0f1",
       "name": "Webhook_SequentialDatesController",
@@ -25,8 +25,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -5960,
-        -1020
+        300,
+        0
       ],
       "id": "871199c9-a8de-4e40-9292-57dbb5305002",
       "name": "Code_InitParams",
@@ -46,8 +46,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        -5720,
-        -1020
+        600,
+        0
       ],
       "id": "c1995bd7-8fed-47a1-bc79-394d17fb62a2",
       "name": "If_ValidPayload"
@@ -66,8 +66,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        -5520,
-        -880
+        900,
+        0
       ],
       "id": "d2a00001-0001-4d11-9a10-0d2d00000001",
       "name": "If_IsProcessTarget",
@@ -84,8 +84,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        -5300,
-        -880
+        1200,
+        440
       ],
       "id": "d2a00001-0002-4d11-9a10-0d2d00000002",
       "name": "MongoDB_ReadProcessBlueprint",
@@ -105,8 +105,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -5080,
-        -880
+        1500,
+        440
       ],
       "id": "d2a00001-0003-4d11-9a10-0d2d00000003",
       "name": "Code_ResolveProcessTarget"
@@ -125,8 +125,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        -4860,
-        -880
+        1800,
+        440
       ],
       "id": "d2a00001-0004-4d11-9a10-0d2d00000004",
       "name": "If_BlueprintOk"
@@ -142,11 +142,28 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.2,
       "position": [
-        -5500,
-        -880
+        900,
+        220
       ],
-      "id": "8f5e5f9e-66a0-4ca1-824c-7b8a2379b604",
-      "name": "Respond_ErrorInvalidPayload"
+      "id": "93a1c7e1-c527-5fb6-8680-d27192a2a8f0",
+      "name": "Respond_ErrorInvalidPayload_ValidPayload"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({\n  status: \"ERROR\",\n  message: $json.validationError,\n  timestamp: $now.toISO()\n}) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode || 400 }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        2100,
+        440
+      ],
+      "id": "4224a49d-df1f-5e4c-b2cf-fd00a71046cb",
+      "name": "Respond_ErrorInvalidPayload_BlueprintOk"
     },
     {
       "parameters": {
@@ -159,8 +176,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.2,
       "position": [
-        -5520,
-        -1140
+        2100,
+        0
       ],
       "id": "162ead5c-007d-443c-9a86-0689e383c7c7",
       "name": "Respond_SequenceAccepted",
@@ -174,8 +191,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -5280,
-        -1140
+        2400,
+        0
       ],
       "id": "d911bf08-8af2-4737-a23c-2fe406df22f3",
       "name": "Code_ExpandDateList",
@@ -188,8 +205,8 @@
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
-        -5040,
-        -1140
+        2700,
+        0
       ],
       "id": "39102c76-ea99-4fdb-b17d-a72485afad0a",
       "name": "Loop_SplitDates"
@@ -201,8 +218,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -4780,
-        -1040
+        3000,
+        220
       ],
       "id": "a992fbe1-d266-4a26-a569-df62de5fa845",
       "name": "Code_PrepareDispatch",
@@ -222,8 +239,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        -4360,
-        -1040
+        3600,
+        220
       ],
       "id": "40ee2cdc-85f4-4b86-ab36-75b56df11457",
       "name": "If_DispatchFailed"
@@ -235,12 +252,12 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -4040,
-        -1360
+        3900,
+        220
       ],
       "id": "f00c004a-f495-450a-9bab-b6e6592d3461",
       "name": "Code_BuildDispatchFailurePayload",
-      "notes": "Fallo de infraestructura pre-dispatch: no hay processCustomId/moduleExecutionId aún. Se alerta por Gmail vía ExecuteWorkflow_TriggerAlert; no se escribe estado en Mongo porque no existe ningún documento que actualizar."
+      "notes": "Fallo de infraestructura pre-dispatch: no hay processCustomId/moduleExecutionId aún. Se avisa vía ExecuteWorkflow_TriggerAlert (ErrorHandler); no se escribe estado en Mongo porque no existe ningún documento que actualizar."
     },
     {
       "parameters": {
@@ -249,8 +266,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -4160,
-        -940
+        3900,
+        440
       ],
       "id": "6974eb1c-1660-46a4-a85c-6f526cfa38fb",
       "name": "Code_ExtractCorrelationId",
@@ -263,8 +280,8 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        -3220,
-        -920
+        4200,
+        440
       ],
       "id": "c4f488b9-c050-427c-a593-bfb5c724595a",
       "name": "Wait_ProcessPolling",
@@ -280,8 +297,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        -2780,
-        -920
+        4800,
+        440
       ],
       "id": "d6338615-a649-4aaf-adbc-6cd69b4e90b7",
       "name": "MongoDB_PollProcessStatus",
@@ -301,8 +318,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -2560,
-        -920
+        5100,
+        440
       ],
       "id": "5493728d-a758-40f5-a552-fa0ccfa7648e",
       "name": "Code_EvaluatePollResult",
@@ -322,8 +339,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        -2400,
-        -920
+        5400,
+        440
       ],
       "id": "fecbec01-b719-46f7-8c23-8d1ac8dccaa9",
       "name": "If_ProcessStillRunning"
@@ -335,8 +352,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -2160,
-        -900
+        5700,
+        660
       ],
       "id": "850c23ca-262f-4dbf-ba65-16fb7d2b4b2c",
       "name": "Code_EvaluateDateResult",
@@ -356,8 +373,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        -1940,
-        -900
+        6000,
+        660
       ],
       "id": "85483c9e-4b4e-43f9-af23-8993ef7134d3",
       "name": "If_DateFailed"
@@ -369,8 +386,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -1660,
-        -1360
+        6300,
+        660
       ],
       "id": "78bc5bc5-f0d3-4e93-95fc-894d702e05a7",
       "name": "Code_BuildFailFastPayload"
@@ -529,8 +546,8 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        -1420,
-        -1360
+        6600,
+        220
       ],
       "id": "fff27f6a-2642-42c2-9d9e-291e4bfa85fd",
       "name": "ExecuteWorkflow_TriggerAlert",
@@ -544,8 +561,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -4780,
-        -1240
+        3000,
+        0
       ],
       "id": "ae5a43a3-1fa0-426a-9b10-888ea26bffad",
       "name": "Code_BuildSuccessSummary"
@@ -553,13 +570,13 @@
     {
       "parameters": {
         "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n____\n\"targetType\": \"PROCESS\",  \no\n\"targetType\": \"MODULE\", \n",
-        "height": 340,
+        "height": 285,
         "width": 220
       },
       "type": "n8n-nodes-base.stickyNote",
       "position": [
-        -6240,
-        -880
+        1200,
+        -773
       ],
       "typeVersion": 1,
       "id": "9fd789f5-acbe-44ad-977d-248b3fe73365",
@@ -567,14 +584,14 @@
     },
     {
       "parameters": {
-        "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n## Activación\n**targetType: [PROCESS](https://app.sidis.ai/sidis/workflow/workflow/FljVOsGWSXoI2y0x)\n**targetType: [MODULE](https://app.sidis.ai/sidis/workflow/workflow/XcjnET2Ta8tt4rRg)",
-        "height": 300,
-        "width": 220
+        "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n## Activación\n**targetType: `PROCESS`\n**targetType: `MODULE`",
+        "height": 250,
+        "width": 240
       },
       "type": "n8n-nodes-base.stickyNote",
       "position": [
-        -4600,
-        -1080
+        4100,
+        -773
       ],
       "typeVersion": 1,
       "id": "e793f5ef-75a1-4206-b2f4-f2707e9d8628",
@@ -583,13 +600,13 @@
     {
       "parameters": {
         "content": "## Ejemplos\n\nPor modulo:\n\n{\n  \"targetType\": \"MODULE\",\n  \"moduleName\": \"Analytics\",\n  \"startDate\": \"2026-07-01\",\n  \"endDate\": \"2026-07-02\",\n  \"mode\": \"FULL\",\n  \"triggeredBy\": \"manual_test\"\n}\n\nNo se configura timeout. El controller pregunta si el target SIGUE VIVO:\n- resultado -> Datafastprocessmetrics (Mongo)\n- vivo      -> API de n8n, GET /executions/{id}\n  (el id viene en el ACK del target)\n\nOverride opcional en customParameters:\n  maxWaitSeconds (techo absoluto)",
-        "height": 420,
+        "height": 416,
         "width": 560
       },
       "type": "n8n-nodes-base.stickyNote",
       "position": [
-        -6360,
-        -500
+        600,
+        -773
       ],
       "typeVersion": 1,
       "id": "768e61eb-4fb1-45b0-a40c-458ca6b23df6",
@@ -609,8 +626,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        -4560,
-        -1040
+        3300,
+        220
       ],
       "id": "674aa908-7448-49a8-8653-ba267cbfcbdf",
       "name": "HTTP_DispatchTarget",
@@ -620,15 +637,15 @@
     {
       "parameters": {
         "content": "## dataFAST_sequential_dates_controller\n`beta 0.0.5` · id `8aeoyWb0PG6IqfPc`\n\n**Procesa un rango de fechas de forma estrictamente secuencial.**\nDespacha cada fecha, espera a que termine y solo entonces\npasa a la siguiente. Fail-fast al primer fallo.\n\nDoc completa:\n`docs/workflows/dataFAST_sequential_dates_controller_doc.md`",
-        "height": 240,
+        "height": 206,
         "width": 560,
         "color": 4
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -6440,
-        -1960
+        0,
+        -773
       ],
       "id": "d0c5b7e1-29fb-4a9c-8b3d-00000001084d",
       "name": "Doc_Identidad"
@@ -636,15 +653,15 @@
     {
       "parameters": {
         "content": "## Contrato del webhook de activacion\n\n### `POST /webhook/sequential-dates-controller`\n\nEl unico de los tres con validacion real: acumula errores en\n`validationError` y `If_ValidPayload` corta con **400**.\n\n### Obligatorios\n\n| Campo | Regla |\n|---|---|\n| `targetType` | `MODULE` o `PROCESS` (se pasa a mayusculas) |\n| `moduleName` | obligatorio si `targetType = MODULE` |\n| `processName` | obligatorio si `targetType = PROCESS` |\n| `startDate` | `YYYY-MM-DD` estricto |\n| `endDate` | `YYYY-MM-DD` estricto, `>= startDate` |\n\n### Opcionales\n\n| Campo | Default |\n|---|---|\n| `mode` | `FULL` |\n| `triggeredBy` | `manual_datafast` |\n| `customParameters` | `{}` |\n\n`customParameters` admite un override opcional: `maxWaitSeconds` (techo\nabsoluto de espera por fecha, 48 h por defecto). `idleLimitSeconds` y\n`runningLimitSeconds` (beta 0.0.4 a 0.0.7) se ignoran: la API de n8n\nsabe si el target sigue vivo (ver §4.1 del doc).\n\n### Respuestas\n`200 accepted` con `sequenceExecutionId` · `400 ERROR` si no valida",
-        "height": 500,
+        "height": 601,
         "width": 740,
         "color": 5
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -5840,
-        -1960
+        1460,
+        -773
       ],
       "id": "d0c5b7e2-2dcc-4a9c-8b3d-000000012054",
       "name": "Doc_ContratoWebhook"
@@ -652,15 +669,15 @@
     {
       "parameters": {
         "content": "## Logica de llamados\n\n### Quien lo invoca\nEs el punto de entrada de mas alto nivel. Nadie lo llama\ndesde dentro del ecosistema: lo dispara una persona o un cron.\n\n### A quien invoca — segun `targetType`\n\n| `targetType` | Destino |\n|---|---|\n| `MODULE` | **dataFAST_ModuleOrchestrator** `/module-orchestrator` |\n| `PROCESS` | **dataFAST** `/datafast-entry` |\n\nUna fecha a la vez. La siguiente no se despacha hasta que\nla anterior llega a estado terminal.\n\n### Como sabe que termino\nDos señales con roles separados:\n\n- **Resultado** → `Datafastprocessmetrics` (unica autoridad del resultado)\n- **¿Sigue vivo?** → API de n8n (`GET /executions/{id}`), con el id\n  que devuelve el ACK del target (`n8nModuleExecutionId` o\n  `n8nExecutionId`)\n\nUna ejecucion que ya no esta en curso (`error`, `crashed`,\n`canceled`, 404, o `success` sin cerrar la metrica) falla la fecha\nal siguiente sondeo, sin esperar minutos u horas. Un modulo termina\nbien cuando su orquestador termina en `success`. Estado propio\n`TIMEOUT` (techo `maxWaitSeconds`), distinto de `FAILED`:\nsignifica que el controller dejo de esperar, no que el target\nfallara. Una ejecucion viva pero colgada solo la corta el techo.\n\n### Alertas\n`ExecuteWorkflow_TriggerAlert` → **dataFAST_ErrorHandler**\n(`onError: continueRegularOutput`: si falla el correo, el\ncontroller no se cae).",
-        "height": 500,
+        "height": 693,
         "width": 680,
         "color": 6
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -5060,
-        -1960
+        2240,
+        -773
       ],
       "id": "d0c5b7e3-319d-4a9c-8b3d-00000001385b",
       "name": "Doc_LogicaLlamados"
@@ -668,15 +685,15 @@
     {
       "parameters": {
         "content": "## Versionado de la plantilla\n\n| Version | Que cambio |\n|---|---|\n| `beta 0.0.8` | **G1:** el sondeo pregunta a la API de n8n si el target sigue vivo (`HTTP_GetDispatchedExecution`) en lugar del latido de los logs. Elimina `MongoDB_PollHeartbeat`, `MongoDB_CountModuleProcesses`, `Code_SetExpectedCount` e `If_IsModuleTarget`, los regimenes IDLE/RUNNING y el estado `STALLED` |\n| `beta 0.0.5` | Propaga `sequenceExecutionId` / `n8nSequenceExecutionId` hasta cada log |\n| `beta 0.0.4` | **Watchdog de progreso** en lugar de timeout por intentos. Elimina `maxPollingAttempts`, añade `MongoDB_PollHeartbeat`, backoff adaptativo 10s→300s, estados `STALLED` / `TIMEOUT` |\n| `beta 0.0.3` | ACK inmediato del propio controlador |\n| `beta 0.0.2` | Polling unificado MODULE/PROCESS contra `Datafastprocessmetrics` |\n| `beta 0.0.1` | Version inicial |\n\n### Nota sobre el sub-loop de polling\n`HTTP_GetDispatchedExecution`, `MongoDB_PollProcessStatus` y\n`Code_EvaluatePollResult` **no** referencian nodos externos\nal sub-loop: los indices de run se desincronizan a partir\nde la 2ª fecha. Las queries se precalculan como strings en\n`Code_ExtractCorrelationId` y viajan en el item.\n\nAl añadir nodos al loop, mantener esa regla.",
-        "height": 500,
-        "width": 660,
+        "height": 380,
+        "width": 1100,
         "color": 3
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -4340,
-        -1960
+        2960,
+        -773
       ],
       "id": "d0c5b7e4-356e-4a9c-8b3d-000000015062",
       "name": "Doc_Versionado"
@@ -694,8 +711,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        -3000,
-        -920
+        4500,
+        440
       ],
       "id": "8a4e7c10-6d1b-4f6e-9a10-7e1c0f0c0101",
       "name": "HTTP_GetDispatchedExecution",
@@ -747,7 +764,7 @@
         ],
         [
           {
-            "node": "Respond_ErrorInvalidPayload",
+            "node": "Respond_ErrorInvalidPayload_ValidPayload",
             "type": "main",
             "index": 0
           }
@@ -1008,7 +1025,7 @@
         ],
         [
           {
-            "node": "Respond_ErrorInvalidPayload",
+            "node": "Respond_ErrorInvalidPayload_BlueprintOk",
             "type": "main",
             "index": 0
           }

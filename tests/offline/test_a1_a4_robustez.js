@@ -70,12 +70,19 @@ for (const [wf, name, field] of simple) {
 
 console.log("D. A2 (R-API1): MongoDB_FetchForRetry y MongoDB_ApplyReset tienen salida de error hacia Respond_Error (500)");
 {
-  const re = node(dfast, "Respond_Error");
-  check("existe Respond_Error con responseCode 500", !!re && re.parameters.options.responseCode === 500);
+  // Una respuesta por origen (lienzo sin abanicos): Respond_Error_<origen>, todas con los mismos parametros
+  const copies = (base) => dfast.nodes.filter((n) => n.name.startsWith(base + "_"));
+  const errs = copies("Respond_Error");
+  check("Respond_Error_*: tres copias, todas con responseCode 500", errs.length === 3 && errs.every((n) => n.parameters.options.responseCode === 500));
+  for (const base of ["Respond_Error", "Respond_Rejected"]) {
+    const cs = copies(base);
+    check(`${base}_*: las copias tienen parametros identicos`, cs.length > 1 && cs.every((n) => JSON.stringify(n.parameters) === JSON.stringify(cs[0].parameters) && n.type === cs[0].type && n.typeVersion === cs[0].typeVersion));
+    check(`${base}_*: cada copia recibe una sola salida`, cs.every((n) => Object.values(dfast.connections).flatMap((v) => v.main.flat()).filter((c) => c && c.node === n.name).length === 1));
+  }
   for (const n of ["MongoDB_FetchForRetry", "MongoDB_ApplyReset"]) {
     check(`${n}: onError = continueErrorOutput`, node(dfast, n).onError === "continueErrorOutput");
     const out = dfast.connections[n].main[1] || [];
-    check(`${n}: salida de error -> Respond_Error`, out.length === 1 && out[0].node === "Respond_Error");
+    check(`${n}: salida de error -> su Respond_Error`, out.length === 1 && out[0].node === "Respond_Error_" + n.replace(/^MongoDB_/, ""));
   }
 }
 
@@ -204,7 +211,7 @@ console.log("J. A8 (N10): RETRY_FULL rechazado con 409 si el proceso sigue en RU
   const running = { currentStatus: "RUNNING", currentProcessCustomId: PC };
   const e1 = mk("RETRY_FULL", running, logs);
   check("RETRY_FULL con la metrica RUNNING de este proceso se rechaza", e1 instanceof Error && /no se relanza/i.test(e1.message), String(e1 && e1.message));
-  check("el motivo da 409 en Respond_Rejected y no contiene \": \"", /agotados|no se relanza/i.test(e1.message) && !/: /.test(e1.message));
+  check("el motivo da 409 en Respond_Rejected_* y no contiene \": \"", /agotados|no se relanza/i.test(e1.message) && !/: /.test(e1.message));
   check("RETRY_FULL con la metrica FAILED se acepta", Array.isArray(mk("RETRY_FULL", { currentStatus: "FAILED", currentProcessCustomId: PC }, logs)));
   check("RETRY_FULL con la metrica SUCCESS se acepta", Array.isArray(mk("RETRY_FULL", { currentStatus: "SUCCESS", currentProcessCustomId: PC }, logs)));
   check("RETRY_FULL sin metrica (item vacio) se acepta", Array.isArray(mk("RETRY_FULL", {}, logs)));
@@ -214,7 +221,7 @@ console.log("J. A8 (N10): RETRY_FULL rechazado con 409 si el proceso sigue en RU
   check("sin logs sigue dando 404 («No existen operaciones»), antes que el 409", e2 instanceof Error && /No existen operaciones/.test(e2.message), String(e2 && e2.message));
   const c = dfast.connections;
   check("cableado: FetchForRetry -> FetchMetricForRetry -> ValidateAndPrepareReset", c.MongoDB_FetchForRetry.main[0][0].node === "MongoDB_FetchMetricForRetry" && c.MongoDB_FetchMetricForRetry.main[0][0].node === "Code_ValidateAndPrepareReset");
-  check("FetchMetricForRetry: salida de error -> Respond_Error y alwaysOutputData", c.MongoDB_FetchMetricForRetry.main[1][0].node === "Respond_Error" && node(dfast, "MongoDB_FetchMetricForRetry").alwaysOutputData === true);
+  check("FetchMetricForRetry: salida de error -> Respond_Error y alwaysOutputData", c.MongoDB_FetchMetricForRetry.main[1][0].node === "Respond_Error_FetchMetricForRetry" && node(dfast, "MongoDB_FetchMetricForRetry").alwaysOutputData === true);
 }
 
 console.log("K. B1 (R-NET1): reintentos segun la tabla de plans/reports/2026-11-21-r-net1-reintentos_report.md");

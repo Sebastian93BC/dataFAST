@@ -37,12 +37,13 @@ console.log("A. Code_InitParams: validacion de nombres y de fechas");
 console.log("B. Lectura del blueprint antes del ACK (solo targetType PROCESS)");
 {
   const c = ctl.connections;
-  check("cableado: If_ValidPayload -> If_IsProcessTarget", c.If_ValidPayload.main[0][0].node === "If_IsProcessTarget" && c.If_ValidPayload.main[1][0].node === "Respond_ErrorInvalidPayload");
+  check("cableado: If_ValidPayload -> If_IsProcessTarget", c.If_ValidPayload.main[0][0].node === "If_IsProcessTarget" && c.If_ValidPayload.main[1][0].node === "Respond_ErrorInvalidPayload_ValidPayload");
   check("PROCESS lee el blueprint y MODULE va directo al ACK", c.If_IsProcessTarget.main[0][0].node === "MongoDB_ReadProcessBlueprint" && c.If_IsProcessTarget.main[1][0].node === "Respond_SequenceAccepted");
-  check("blueprint -> Code_ResolveProcessTarget -> If_BlueprintOk -> (ACK | 400/404)", c.MongoDB_ReadProcessBlueprint.main[0][0].node === "Code_ResolveProcessTarget" && c.Code_ResolveProcessTarget.main[0][0].node === "If_BlueprintOk" && c.If_BlueprintOk.main[0][0].node === "Respond_SequenceAccepted" && c.If_BlueprintOk.main[1][0].node === "Respond_ErrorInvalidPayload");
+  check("blueprint -> Code_ResolveProcessTarget -> If_BlueprintOk -> (ACK | 400/404)", c.MongoDB_ReadProcessBlueprint.main[0][0].node === "Code_ResolveProcessTarget" && c.Code_ResolveProcessTarget.main[0][0].node === "If_BlueprintOk" && c.If_BlueprintOk.main[0][0].node === "Respond_SequenceAccepted" && c.If_BlueprintOk.main[1][0].node === "Respond_ErrorInvalidPayload_BlueprintOk");
   const rd = node(ctl, "MongoDB_ReadProcessBlueprint");
   check("la lectura escapa el processName con JSON.stringify y sale un item aunque no exista", /JSON\.stringify\(\$json\.processName\)/.test(rd.parameters.query) && rd.alwaysOutputData === true);
-  check("Respond_ErrorInvalidPayload responde 404 o 400 segun el caso", /\$json\.statusCode \|\| 400/.test(String(node(ctl, "Respond_ErrorInvalidPayload").parameters.options.responseCode)));
+  const inv = ctl.nodes.filter((n) => n.name.startsWith("Respond_ErrorInvalidPayload_"));
+  check("Respond_ErrorInvalidPayload_*: una por origen, identicas, y responden 404 o 400 segun el caso", inv.length === 2 && inv.every((n) => JSON.stringify(n.parameters) === JSON.stringify(inv[0].parameters)) && /\$json\.statusCode \|\| 400/.test(String(inv[0].parameters.options.responseCode)));
   const init = { valid: true, targetType: "PROCESS", processName: "zz_sim_little", dateList: ["2026-03-01"], totalDates: 1 };
   const found = code("Code_ResolveProcessTarget", { processName: "zz_sim_little", processType: "Little", webhookUrl: " https://app.sidis.ai/sidis/workflow/webhook/datafast-little " }, { Code_InitParams: init })[0].json;
   check("blueprint existente: processType y webhookUrl (recortado)", found.valid === true && found.processType === "Little" && found.blueprintWebhookUrl === "https://app.sidis.ai/sidis/workflow/webhook/datafast-little", JSON.stringify(found));

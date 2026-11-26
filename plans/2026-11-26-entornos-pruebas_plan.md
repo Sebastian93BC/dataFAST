@@ -67,6 +67,10 @@ Orden: E1, E2 y E4 no dependen de nada. E7 y E8 requieren E3, E5 y E6.
 | E4 | Hecho: `N8N_VERSION<=1.89` activa los ajustes de nodos en cualquier rama (`deploy.py`, pruebas `M`). |
 | E5 | n8n levantado: `datafast-datafast-n8n-1`, `n8nio/n8n:1.89.0`, `127.0.0.1:5678`, `/healthz` 200; desde el contenedor responden `localhost` y `127.0.0.1` (`N8N_LISTEN_ADDRESS=::`). Falta lo del usuario: crear el propietario, la API key y las credenciales «MongoDB» (al dummy) y «n8n API» (Base URL `http://localhost:5678`, sin `/api/v1`). |
 | E6 | Lo hace el usuario: en el `.env` del repo, `N8N_API_URL`, `N8N_BASE_URL`, `N8N_WEBHOOK_URL` en `http://localhost:5678`, `N8N_VERSION=1.89.0`, los nombres de las credenciales y los secretos (`N8N_API_KEY`, `MONGODB_URI`). |
-| E1, E2, E7, E8, E9 | Pendientes. E7 después de E5 y E6. |
+| E5, E6 | Hechos por el usuario: propietario, API key, credenciales `Mongo_DataFAST_n8n` (clúster dummy) y `n8n_api_claude_dev`, y el `.env` (nombres **e IDs**: la API 1.89 no lista credenciales). |
+| E7 | **Despliegue real hecho por el usuario el 2026-11-26** desde `development`, paso a paso: `--only mongo` en la base `DataFAST` del dummy (creó `Datafastoperationlogs` y `Datafastprocessmetrics` con validador e índices, `collMod` en `Datafastprocess`, 2 blueprints insertados; la segunda pasada los actualizó: idempotente), `--only general` (6 generales; ErrorHandler `seiny6aKgm3infbc`, inactivo como corresponde) y `--only process` (2 ejecutores). Todos los `errorWorkflow` y el aviso del controlador de fechas apuntan al ErrorHandler real. Falta: volver a desplegar los generales tras quitar Gmail y las URLs viejas, y probar una corrida. |
+| E1, E2, E8, E9 | Pendientes. |
+
+**Respondido (2026-11-26): la API pública de n8n 1.89 no lista credenciales** (`openapi.yml` del n8n local: `/credentials` solo `POST`, `/credentials/{id}` solo `DELETE`; `GET /api/v1/credentials` → 405). Con 1.89, `deploy.py` usa `N8N_MONGO_CRED_ID` y `N8N_API_CRED_ID` (además de los nombres). Cierra la duda de D11 para esta versión.
 
 Aprendido de la instancia dummy de SUICHE7B: Docker Desktop y Cloudflare WARP no conviven en esta máquina (hay que desconectar WARP); la credencial «n8n API» va sin `/api/v1`; con `N8N_LISTEN_ADDRESS=::` las llamadas internas por `localhost` funcionan.

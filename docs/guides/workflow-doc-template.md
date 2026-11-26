@@ -14,7 +14,7 @@ La ficha documenta lo que el blueprint y el JSON no dicen: el porqué, las regla
 
 ## Enlaces por ambiente
 
-No se escriben a mano. Cada despliegue deja en `dataFAST/.deploy/<rama>/deploy-result.json` el `n8nApiUrl` del ambiente y, por workflow, su `id`. El enlace es `<n8nApiUrl>/workflow/<id>`. Ese archivo no se versiona: `dfa deploy` lo lleva a `plans/`. Si la ficha necesita los enlaces, cópialos de ahí al publicarla, nunca al JSON.
+No se escriben a mano. El despliegue mantiene en `dataFAST/.deploy/<rama>/workflow-ids.json` el `n8nApiUrl` del ambiente y, por workflow, su `id`, acumulados entre despliegues. El enlace es `<n8nApiUrl>/workflow/<id>`. Ese archivo no se versiona: `dfa deploy` lo lleva a `plans/`. Si la ficha necesita los enlaces, cópialos de ahí al publicarla, nunca al JSON.
 
 ---
 

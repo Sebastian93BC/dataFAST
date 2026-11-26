@@ -147,7 +147,6 @@ DEVELOPMENT__N8N_API_URL={url}
 DEVELOPMENT__N8N_BASE_URL=http://n8n-dev.svc.cluster.local:5678
 DEVELOPMENT__N8N_MONGO_CRED_NAME=Mongo dummy
 DEVELOPMENT__N8N_API_CRED_NAME=n8n API local
-DATAFAST_ALERT_EMAIL=equipo@ejemplo.test
 """
 
 before = repo_hashes()
@@ -178,10 +177,10 @@ with tempfile.TemporaryDirectory() as tmp:
     api_ids = {c["id"] for w in fake.workflows.values() for n in w["nodes"] for t, c in n.get("credentials", {}).items() if t == "n8nApi"}
     check("credencial n8nApi resuelta por nombre", api_ids == {"API-ID-7"}, api_ids)
     eh_sched = [n for n in eh["nodes"] if n["type"].endswith(("scheduleTrigger", "gmail"))]
-    gmail = [n for n in eh["nodes"] if n["type"] == "n8n-nodes-base.gmail"]
-    check("destinatario de avisos desde DATAFAST_ALERT_EMAIL", gmail and all(n["parameters"]["sendTo"] == "equipo@ejemplo.test" for n in gmail))
-    check("cron y correo desactivados también en development (decisión 2026-11-26)",
+    check("cron desactivado también en development (decisión 2026-11-26)",
           eh_sched and all(n.get("disabled") for n in eh_sched))
+    check("sin nodos de correo en los generales (el aviso espera canal en NoOp_Notify)",
+          not any(n["type"].endswith("gmail") for w in fake.workflows.values() for n in w["nodes"]))
     check("activa los que tienen webhook o disparador", len(fake.active) >= 7, len(fake.active))
     result = json.loads((proj / "dataFAST" / ".deploy" / "development" / "deploy-result.json").read_text())
     check("registro con commit de dataFAST, rama y workflows",
@@ -209,7 +208,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("termina sin error", code == 0, out[-1500:])
     eh = fake.by_name("dataFAST_ErrorHandler")[1]
     sched = [n for w in fake.workflows.values() for n in w["nodes"] if n["type"].endswith(("scheduleTrigger", "gmail"))]
-    check("schedule y gmail desactivados", sched and all(n.get("disabled") for n in sched))
+    check("schedule desactivado", sched and all(n.get("disabled") for n in sched))
     rtw = [n["typeVersion"] for w in fake.workflows.values() for n in w["nodes"] if n["type"] == "n8n-nodes-base.respondToWebhook"]
     check("respondToWebhook bajado a 1.1", rtw and set(rtw) == {1.1}, set(rtw))
     check("URL interna local", "http://localhost:5678/webhook/webhook-splitter" in json.dumps(fake.workflows))
@@ -410,6 +409,35 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(proj2, "--branch", "development")
     rtw = {n["typeVersion"] for w in fake.workflows.values() for n in w["nodes"] if n["type"] == "n8n-nodes-base.respondToWebhook"}
     check("versión posterior: los deja en 1.2", code == 0 and rtw == {1.2}, (rtw, out[-300:]))
+    fake.stop()
+
+print("N. Panel de control: Config.baseUrl de ejemplo -> URL del ambiente")
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url))
+    (proj / "dataFAST").mkdir(exist_ok=True)
+    shutil.copy(ROOT / "workflows" / "templates" / "template_datafast_control.json", proj / "dataFAST" / "control.json")
+    code, out = run(proj, "--branch", "development")
+    ctl = next((w for w in fake.workflows.values() if any(n["name"] == "Config" for n in w["nodes"])), None)
+    base = next((a["value"] for n in (ctl or {}).get("nodes", []) if n["name"] == "Config"
+                 for a in n["parameters"]["assignments"]["assignments"] if a["name"] == "baseUrl"), None)
+    check("baseUrl = N8N_BASE_URL/webhook", code == 0 and base == "http://n8n-dev.svc.cluster.local:5678/webhook", (base, out[-300:]))
+    fake.stop()
+
+print("O. workflow-ids.json: IDs acumulados entre despliegues parciales")
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url))
+    run(proj, "--branch", "development", "--only", "general")
+    code, out = run(proj, "--branch", "development", "--only", "process")
+    idx = json.loads((proj / "dataFAST" / ".deploy" / "development" / "workflow-ids.json").read_text())["workflows"]
+    eh_id = fake.by_name("dataFAST_ErrorHandler")[0]
+    check("tras --only process conserva el ID del ErrorHandler", code == 0 and idx.get("dataFAST_ErrorHandler", {}).get("id") == eh_id, sorted(idx))
+    check("y tiene los 8", len(idx) == 8, sorted(idx))
+    r = subprocess.run([sys.executable, "-I", str(DEPLOY), "--project", str(proj), "--branch", "development", "--dry-run", "--skip-mongo"],
+                       capture_output=True, text=True, env={k: v for k, v in os.environ.items() if not k.startswith(("N8N_", "DATAFAST_", "MONGODB_"))})
+    idx2 = json.loads((proj / "dataFAST" / ".deploy" / "development" / "workflow-ids.json").read_text())["workflows"]
+    check("un dry-run no lo toca", idx2 == idx)
     fake.stop()
 
 check("los JSON versionados no cambian (repo y proyecto de prueba)", repo_hashes() == before)

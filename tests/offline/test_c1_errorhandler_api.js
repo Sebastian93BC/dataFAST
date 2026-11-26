@@ -25,13 +25,13 @@ const ACTIVE = "PENDING,QUEUED,RUNNING";
 console.log("A. Estructura: una sola funcion lee la API, clasifica y decide; sin deduccion por niveles");
 {
   const names = eh.nodes.map((n) => n.name);
-  check("19 nodos: 12 del manejador de errores (antes 23) + 7 del reconciliador G2", eh.nodes.length === 19, String(eh.nodes.length));
+  check("21 nodos: 12 del manejador de errores (antes 23) + 7 del reconciliador G2 + 2 puntos de aviso por flujo (2026-11-26)", eh.nodes.length === 21, String(eh.nodes.length));
   const gone = ["Code_SanitizePayload", "Code_EnrichPayload", "MongoDB_CheckExecutor", "MongoDB_CheckSplitter", "MongoDB_CheckOrchestrator", "IF_Is_Executor", "IF_Is_Splitter", "IF_Is_Orchestrator", "Code_Early_Fail_Context", "Switch_EarlyFailure_Workflow", "ItemLists_Split_IDs", "Set_Executor_Error_Data", "Set_Early_Operations", "End_Unknown_Early_Failure"];
   check("sin la cadena de niveles, regex ni nodos Set", gone.every((g) => !names.includes(g)), gone.filter((g) => names.includes(g)).join(", "));
   const c = eh.connections;
-  check("flujo: Trigger -> Wait -> HTTP -> Analyze -> (Gmail, If_HasSealQuery) -> Find -> BuildSeal -> Update -> Metricas", c.Error_Trigger_Global.main[0][0].node === "Wait_Buffer" && c.Wait_Buffer.main[0][0].node === "HTTP_GetFailedExecution" && c.HTTP_GetFailedExecution.main[0][0].node === "Code_AnalyzeExecution" && c.Code_AnalyzeExecution.main[0].map((x) => x.node).sort().join() === "Gmail,If_HasSealQuery" && c.If_HasSealQuery.main[0][0].node === "MongoDB_FindSealable" && c.MongoDB_FindSealable.main[0][0].node === "Code_BuildSeal" && c.Code_BuildSeal.main[0][0].node === "MongoDB_Unified_Update" && c.MongoDB_Unified_Update.main[0][0].node === "MongoDB_UpdateMetricsFailed");
-  check("el aviso sale en paralelo al sellado (no depende de Mongo)", c.Code_AnalyzeExecution.main[0].some((x) => x.node === "Gmail"));
-  check("entrada alterna del controlador de fechas intacta (Trigger_ExternalFailFast -> Normalize -> Gmail)", c.Trigger_ExternalFailFast.main[0][0].node === "Code_NormalizeExternalFailFast" && c.Code_NormalizeExternalFailFast.main[0][0].node === "Gmail");
+  check("flujo: Trigger -> Wait -> HTTP -> Analyze -> (NoOp_Notify_AnalyzeExecution, If_HasSealQuery) -> Find -> BuildSeal -> Update -> Metricas", c.Error_Trigger_Global.main[0][0].node === "Wait_Buffer" && c.Wait_Buffer.main[0][0].node === "HTTP_GetFailedExecution" && c.HTTP_GetFailedExecution.main[0][0].node === "Code_AnalyzeExecution" && c.Code_AnalyzeExecution.main[0].map((x) => x.node).sort().join() === "If_HasSealQuery,NoOp_Notify_AnalyzeExecution" && c.If_HasSealQuery.main[0][0].node === "MongoDB_FindSealable" && c.MongoDB_FindSealable.main[0][0].node === "Code_BuildSeal" && c.Code_BuildSeal.main[0][0].node === "MongoDB_Unified_Update" && c.MongoDB_Unified_Update.main[0][0].node === "MongoDB_UpdateMetricsFailed");
+  check("el aviso sale en paralelo al sellado (no depende de Mongo)", c.Code_AnalyzeExecution.main[0].some((x) => x.node === "NoOp_Notify_AnalyzeExecution"));
+  check("entrada alterna del controlador de fechas intacta (Trigger_ExternalFailFast -> Normalize -> NoOp_Notify_NormalizeExternalFailFast)", c.Trigger_ExternalFailFast.main[0][0].node === "Code_NormalizeExternalFailFast" && c.Code_NormalizeExternalFailFast.main[0][0].node === "NoOp_Notify_NormalizeExternalFailFast");
   const h = node("HTTP_GetFailedExecution");
   check("HTTP_GetFailedExecution: GET con includeData, credencial n8nApi, 3 intentos, continueRegularOutput", h.parameters.method === "GET" && /executions\/\{\{ \$\('Error_Trigger_Global'\)\.first\(\)\.json\.execution\.id \}\}\?includeData=true$/.test(h.parameters.url) && h.parameters.nodeCredentialType === "n8nApi" && h.retryOnFail === true && h.maxTries === 3 && h.onError === "continueRegularOutput" && h.parameters.options.timeout <= 20000, h.parameters.url);
   check("la clave de la API no esta en el JSON", !/N8N_API_KEY|X-N8N-API-KEY|eyJ/.test(JSON.stringify(eh)));
@@ -112,8 +112,8 @@ console.log("D. Sellado, metricas y aviso");
   check("metricas: una sola vez por fallo y solo si hubo sellado", m.executeOnce === true && /Code_BuildSeal/.test(m.parameters.query));
   check("metricas: solo sobre corridas RUNNING o FAILED (no reabre un SUCCESS)", /"currentStatus": \{ "\$in": \["RUNNING", "FAILED"\] \}/.test(m.parameters.query));
   check("metricas: lee el contexto de Code_AnalyzeExecution", /Code_AnalyzeExecution/.test(m.parameters.query) && !/Code_EnrichPayload|Code_SanitizePayload/.test(m.parameters.query));
-  const g = node("Gmail").parameters.message;
-  check("el aviso incluye tipo de fallo, proceso, modulo, operacion, fecha y contexto de la API", ["Tipo de fallo:", "Proceso:", "Módulo:", "Operación:", "Fecha de la operación:", "Contexto leído con la API de n8n"].every((s) => g.includes(s)));
+  const nts = eh.nodes.filter((n) => n.name.startsWith("NoOp_Notify_"));
+  check("sin nodo de correo: un punto de aviso NoOp_Notify_* por flujo (3), sin credencial, hasta elegir canal", nts.length === 3 && nts.every((n) => n.type === "n8n-nodes-base.noOp" && !n.credentials) && !eh.nodes.some((n) => /gmail/i.test(n.type)));
   const nf = new Function("$input", "$execution", node("Code_NormalizeExternalFailFast").parameters.jsCode)({ first: () => ({ json: { targetType: "MODULE", moduleName: "M", processName: "p", moduleExecutionId: "mod-1", operationSpecificDate: "2026-11-13", errorMessage: "e", failedDateIndex: 1, totalDates: 3, n8nSequenceExecutionId: "5" } }) }, EXEC)[0].json;
   check("fail-fast del controlador de fechas: rol y contexto para el aviso", nf.role === "DATES_CONTROLLER" && nf.moduleName === "M" && nf.moduleExecutionId === "mod-1" && nf.operationDate === "2026-11-13", JSON.stringify(nf));
 }

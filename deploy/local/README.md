@@ -22,8 +22,8 @@ docker compose --env-file .env -f .modules/dataFAST/deploy/local/docker-compose.
 
 1. Abrir `http://localhost:<puerto>` y crear el usuario.
 2. Crear una API key (Settings → n8n API) y ponerla en `N8N_API_KEY` (en el `.env`, ignorado por git, o como variable de entorno).
-3. Crear la credencial MongoDB hacia la base de pruebas y poner su **nombre** en `N8N_MONGO_CRED_NAME`.
-4. Crear la credencial «n8n API» con esa API key y la Base URL **`http://localhost:5678`, sin `/api/v1`** (n8n la añade; comprobado en la instancia dummy de un proyecto el 2026-11-25), y poner su nombre en `N8N_API_CRED_NAME`.
+3. Crear la credencial MongoDB hacia la base de pruebas y poner su **nombre** en `N8N_MONGO_CRED_NAME` y su **ID** en `N8N_MONGO_CRED_ID`: la API de n8n 1.89 no lista credenciales, así que el despliegue no puede buscar el ID por nombre. El ID sale en la URL al abrir la credencial (`/home/credentials/<ID>`).
+4. Crear la credencial «n8n API» con esa API key y la Base URL **`http://localhost:5678`, sin `/api/v1`** (n8n la añade; comprobado en la instancia dummy de un proyecto el 2026-11-25), y poner su nombre en `N8N_API_CRED_NAME` y su ID en `N8N_API_CRED_ID`.
 5. La credencial MongoDB apunta al clúster dummy de pruebas (con usuario y contraseña): su URI es un secreto, también en local.
 
 ## Valores del `.env` para el n8n local
@@ -33,7 +33,9 @@ N8N_API_URL=http://localhost:<puerto>      # la API vista desde esta máquina
 N8N_BASE_URL=http://localhost:5678         # la URL interna: n8n llamándose a sí mismo dentro del contenedor
 N8N_WEBHOOK_URL=http://localhost:<puerto>/webhook/
 N8N_MONGO_CRED_NAME=...
+N8N_MONGO_CRED_ID=...                     # n8n 1.89 no lista credenciales: hace falta el ID
 N8N_API_CRED_NAME=...
+N8N_API_CRED_ID=...
 N8N_VERSION=1.89.0                        # el despliegue adapta los nodos a esta versión, en cualquier rama
 ```
 

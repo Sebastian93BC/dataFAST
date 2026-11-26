@@ -21,7 +21,8 @@ Orden (sección 4.5 del plan):
   4. Workflows de cada proceso, el panel de control del proyecto (dataFAST/control.json, si existe) y los
      workflows del proyecto entero (dataFAST/workflows/*.json, p. ej. copias de templates/marketing/).
   5. Activación de los que tienen webhook o disparador por tiempo.
-  6. Registro: dataFAST/.deploy/<rama>/deploy-result.json (D9), que `dfa deploy` lleva a plans/.
+  6. Registro: dataFAST/.deploy/<rama>/deploy-result.json (D9, el último despliegue), que `dfa deploy` lleva a
+     plans/, y workflow-ids.json (el ID de cada workflow en ese n8n, acumulado entre despliegues parciales).
 
 Variables: nombres normalizados en docs/guides/environment-configuration.md (plantilla copiable: .env.example
 del módulo). Orden de precedencia: variable de entorno > <RAMA>__VAR del .env > VAR del .env.
@@ -467,8 +468,7 @@ def deploy_workflows(cfg, only, result, warnings):
     def patched(wf):
         return patch.patch_for_environment(
             wf, base_url=cfg.base_url, credentials=credentials,
-            error_workflow_id=error_id or "<ID del ErrorHandler>", ids_by_name=ids_by_name, local=cfg.local,
-            alert_email=cfg.get("DATAFAST_ALERT_EMAIL"))
+            error_workflow_id=error_id or "<ID del ErrorHandler>", ids_by_name=ids_by_name, local=cfg.local)
 
     def send(name, copy_, existing_id):
         method, path = ("PUT", f"/workflows/{existing_id}") if existing_id else ("POST", "/workflows")
@@ -521,6 +521,24 @@ def deploy_workflows(cfg, only, result, warnings):
     if cfg.dry_run:
         warnings += [w for _, _, wf in items for w in patched(wf)[2] if "no está en ese n8n" in w and not
                      any(n == w.split("'")[1] for _, n, _ in items)]
+
+
+def update_workflow_index(cfg, result):
+    """workflow-ids.json: ID de cada workflow desplegado en ese n8n, acumulado entre despliegues (un despliegue
+    parcial, --only o --process, no borra los IDs de lo que no tocó). deploy-result.json es solo el último."""
+    path = cfg.out_dir / "workflow-ids.json"
+    index = {}
+    if path.exists():
+        try:
+            index = json.loads(path.read_text()).get("workflows", {})
+        except ValueError:
+            index = {}
+    for w in result["workflows"]:
+        if w.get("id"):
+            index[w["name"]] = {"id": w["id"], "source": w["source"], "deployedAt": result["finishedAt"],
+                                "datafastCommit": result["datafastCommit"][:12], "active": w.get("active")}
+    path.write_text(json.dumps({"tool": "dataFAST", "branch": cfg.branch, "n8nApiUrl": cfg.api_url,
+                                "workflows": dict(sorted(index.items()))}, indent=2, ensure_ascii=False) + "\n")
 
 
 # ---------------------------------------------------------------- principal
@@ -593,11 +611,14 @@ def main(argv=None):
 
     text = json.dumps(result, indent=2, ensure_ascii=False) + "\n"
     (cfg.out_dir / "deploy-result.json").write_text(text)
+    if not cfg.dry_run and result["workflows"]:
+        update_workflow_index(cfg, result)
     if args.result:
         Path(args.result).write_text(text)
     for w in warnings:
         print(f"  AVISO: {w}")
-    print(f"\nRegistro: {(cfg.out_dir / 'deploy-result.json').relative_to(cfg.project)}")
+    print(f"\nRegistro: {(cfg.out_dir / 'deploy-result.json').relative_to(cfg.project)}"
+          + ("" if cfg.dry_run else f"  ·  IDs acumulados: {(cfg.out_dir / 'workflow-ids.json').relative_to(cfg.project)}"))
     return 0
 
 

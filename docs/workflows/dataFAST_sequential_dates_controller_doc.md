@@ -1,6 +1,6 @@
 # [sequential_dates_controller] Controlador Secuencial de Fechas Ecosistema dataFAST
 
-`Version beta 0.0.10` | `Development` | `MongoDB` | `n8n`
+`Version beta 0.0.12` | `Development` | `MongoDB` | `n8n`
 
 ---
 
@@ -18,6 +18,7 @@
 
 | Versión | Fecha | Autor | Descripción | Tasks |
 | :--- | :--- | :--- | :--- | :--- |
+| `beta 0.0.12` | 2026-11-26 | Claude Code | Notas adhesivas sin enlaces a la instancia vieja (`app.sidis.ai` con IDs de workflow): nombran el workflow como texto. Regla: ningún valor del ambiente en los JSON. La nota de `ExecuteWorkflow_TriggerAlert` ya no nombra a Gmail. Lienzo reordenado con `deploy/build/layout_workflows.js` (columnas por distancia al disparador, ramas debajo, sin solapes; solo cambian posiciones). `Respond_ErrorInvalidPayload` se divide en una copia por origen (`_ValidPayload`, `_BlueprintOk`). | `ENTORNOS-PRUEBAS` |
 | `beta 0.0.11 (D22)` | 2026-11-26 | Claude Code | Renombrado `sidis` → `dataFAST` (D22 en `docs/knowledge/design-decisions.md`): nombres de workflows, colecciones `Datafast*` y rutas `datafast-*`. Sin cambios de lógica. | `INTEGRACION-DFA` |
 | `beta 0.0.11` | 2026-11-25 | Claude Code | R-URL1 (plan `INTEGRACION-DFA`, D0): `HTTP_GetDispatchedExecution` y `Code_PrepareDispatch` (línea `const base = "http://localhost:5678"; // N8N_BASE_URL`) llevan la URL **interna** de ejemplo escrita literal (`http://localhost:5678`) en lugar de derivarla de `$execution.resumeUrl`, que da la URL pública y no siempre es alcanzable desde el propio n8n (caso SUICHE7B, k8s). El despliegue (`deploy/deploy.py`) la reemplaza en la copia con el `N8N_BASE_URL` del ambiente; el JSON versionado no cambia por ambiente. Mismo arreglo que la copia de SUICHE7B, que queda reconciliada. No cambia el número de nodos. Pendiente de subir a n8n. | `INTEGRACION-DFA` |
 | `beta 0.0.8` | 2026-11-21 | Claude Code | **G1: el sondeo pregunta a la API de n8n si el target sigue vivo.** El ACK del target trae el id de su ejecución (`n8nModuleExecutionId` del módulo, `n8nExecutionId` del proceso) y `HTTP_GetDispatchedExecution` hace `GET /executions/{id}` en cada sondeo, antes de leer las métricas. Una ejecución que ya no está en curso (`error`, `crashed`, `canceled`, 404, o `success` sin cerrar la métrica) falla la fecha al siguiente sondeo, en lugar de esperar el límite de inactividad (15 min a 6 h). Un módulo termina bien cuando su orquestador termina en `success`. **Elimina** `MongoDB_PollHeartbeat`, `MongoDB_CountModuleProcesses`, `Code_SetExpectedCount`, `If_IsModuleTarget`, la huella de progreso, los regímenes `IDLE`/`RUNNING`, el presupuesto por módulo y el estado `STALLED`; `idleLimitSeconds` y `runningLimitSeconds` se ignoran (queda `maxWaitSeconds`). El aviso fail-fast ya no lleva `stalledSeconds` ni `progressSnapshot` y añade `executionStatus`. Un ACK sin id (versión antigua) no impide seguir: el sondeo usa solo las métricas y el techo. Pruebas locales `test_g1_fechas_api.js` (32/32). Subido a n8n el 2026-11-21 y probado con S10, S10b, S11, S16, S18, S26 y S27. | `ROBUSTEZ-PENDIENTES` |
@@ -72,7 +73,7 @@ graph TD
     Trigger[Webhook POST: /webhook/sequential-dates-controller] --> InitParams[Code: Code_InitParams]
 
     InitParams --> ValidPayload{¿Payload válido?}
-    ValidPayload -->|No| Err400[Respond: Respond_ErrorInvalidPayload 400]
+    ValidPayload -->|No| Err400[Respond: Respond_ErrorInvalidPayload_ValidPayload 400]
     ValidPayload -->|Sí| AckSeq[Respond: Respond_SequenceAccepted 200 — ACK inmediato]
     AckSeq --> ExpandDates[Code: Code_ExpandDateList]
 
@@ -112,7 +113,7 @@ graph TD
 * **`Code_InitParams`**: Normaliza el payload, valida `targetType` (`MODULE`|`PROCESS`), `startDate`/`endDate` (formato ISO `YYYY-MM-DD`, rango coherente), genera `dateList` y `sequenceExecutionId` (UUID v4) + `n8nSequenceExecutionId` (`$execution.id`). No lanza excepción ante payload inválido — marca `valid: false` para responder 400 sin disparar el ErrorHandler.
 * **`If_ValidPayload`**: Bifurca según `valid`.
 * **`If_IsProcessTarget`** / **`MongoDB_ReadProcessBlueprint`** / **`Code_ResolveProcessTarget`** / **`If_BlueprintOk`** (beta 0.0.7, D2): solo para `targetType: PROCESS`. Leen el blueprint (`processType`, `webhookUrl`) **antes del ACK**; si el proceso no existe responden 404 por `Respond_ErrorInvalidPayload`. El `webhookUrl` viaja en cada fecha como `blueprintWebhookUrl`. `MODULE` va directo al ACK.
-* **`Respond_ErrorInvalidPayload`**: Retorna HTTP 400 con el detalle de validación.
+* **`Respond_ErrorInvalidPayload_ValidPayload`** / **`Respond_ErrorInvalidPayload_BlueprintOk`** (una por origen desde el 2026-11-26; antes un solo `Respond_ErrorInvalidPayload`): retornan HTTP 400 (o 404 si el blueprint no existe) con el detalle de validación. Son copias idénticas.
 * **`Respond_SequenceAccepted`**: ACK HTTP 200 inmediato (`{status: "accepted", sequenceExecutionId, totalDates, ...}`), disparado justo después de validar el payload — antes de despachar ninguna fecha. Es la única respuesta que llega realmente al llamador.
 * **`Code_ExpandDateList`**: Convierte `dateList` en items individuales por fecha (`operationSpecificDate`, `dateIndex`).
 * **`Loop_SplitDates`**: Itera secuencialmente cada fecha (batchSize 1), garantizando que D_k termine antes de iniciar D_{k+1}.
