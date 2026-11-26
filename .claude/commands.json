@@ -1,0 +1,31 @@
+{
+  "version": "0.1.0",
+  "commands": [
+    {
+      "name": "check-db",
+      "description": "Inspecciona DB y compara con schemas",
+      "command": "collections/scripts/db.sh inspect --limit 10"
+    },
+    {
+      "name": "validate-schemas",
+      "description": "Valida schemas sin aplicar cambios",
+      "command": "collections/scripts/db.sh apply-validators --dry-run"
+    },
+    {
+      "name": "apply-schemas",
+      "description": "Aplica validators a MongoDB",
+      "command": "collections/scripts/db.sh apply-validators"
+    },
+    {
+      "name": "regen-dict",
+      "description": "Regenera DICCIONARIO_DE_DATOS.md",
+      "command": "collections/scripts/db.sh dict"
+    },
+    {
+      "name": "new-plan",
+      "description": "Crea un nuevo plan con template",
+      "template": "plans/YYYY-MM-DD-{name}_plan.md",
+      "content": "# Plan: {name}\n\n**Status**: En Progreso\n**Fecha**: {date}\n**Owner**: {user}\n\n## Resumen\n{description}\n\n## Alcance\n- ✅ \n- ❌ \n\n## Cambios Requeridos\n\n## Validación\n\n## Riesgos\n"
+    }
+  ]
+}

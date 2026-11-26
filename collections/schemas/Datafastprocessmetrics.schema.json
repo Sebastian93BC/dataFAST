@@ -1,0 +1,188 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "createdAt",
+      "createdAtDate",
+      "currentProcessCustomId",
+      "currentStartTimestamp",
+      "currentStatus",
+      "endTimestamp",
+      "errorsHistory",
+      "lastSuccessfulExecution",
+      "processName",
+      "totalDurationSecondsSum",
+      "totalExecutionsCount",
+      "totalFailedCount",
+      "totalSuccessCount",
+      "updatedAt",
+      "updatedAtDate",
+      "updatedBy"
+    ],
+    "properties": {
+      "_id": {
+        "bsonType": "objectId"
+      },
+      "moduleName": {
+        "bsonType": "string"
+      },
+      "moduleStage": {
+        "bsonType": "number"
+      },
+      "moduleExecutionId": {
+        "bsonType": "string"
+      },
+      "n8nModuleExecutionId": {
+        "bsonType": [
+          "string",
+          "null"
+        ]
+      },
+      "createdAt": {
+        "bsonType": "date"
+      },
+      "createdAtDate": {
+        "bsonType": "date"
+      },
+      "currentProcessCustomId": {
+        "bsonType": "string"
+      },
+      "currentStartTimestamp": {
+        "bsonType": "date"
+      },
+      "currentStatus": {
+        "bsonType": "string"
+      },
+      "endTimestamp": {
+        "bsonType": [
+          "date",
+          "null"
+        ]
+      },
+      "errorsHistory": {
+        "bsonType": "array",
+        "items": {
+          "bsonType": "object",
+          "properties": {
+            "message": {
+              "bsonType": "string"
+            },
+            "nodeName": {
+              "bsonType": "string"
+            },
+            "operationName": {
+              "bsonType": "string"
+            },
+            "processCustomId": {
+              "bsonType": "string"
+            },
+            "timestamp": {
+              "bsonType": "date"
+            }
+          },
+          "required": [
+            "message",
+            "nodeName",
+            "operationName",
+            "processCustomId",
+            "timestamp"
+          ]
+        }
+      },
+      "lastSuccessfulExecution": {
+        "bsonType": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "endTimestamp": {
+            "bsonType": "date"
+          },
+          "operationDate": {
+            "bsonType": "date"
+          }
+        },
+        "required": [
+          "endTimestamp",
+          "operationDate"
+        ]
+      },
+      "processName": {
+        "bsonType": "string"
+      },
+      "totalDurationSecondsSum": {
+        "bsonType": "number"
+      },
+      "lastExecutionDurationSeconds": {
+        "bsonType": [
+          "number",
+          "null"
+        ]
+      },
+      "averageDurationSeconds": {
+        "bsonType": [
+          "number",
+          "null"
+        ]
+      },
+      "totalExecutionsCount": {
+        "bsonType": "number"
+      },
+      "totalFailedCount": {
+        "bsonType": "number"
+      },
+      "totalSuccessCount": {
+        "bsonType": "number"
+      },
+      "updatedAt": {
+        "bsonType": "date"
+      },
+      "updatedAtDate": {
+        "bsonType": [
+          "date",
+          "string"
+        ]
+      },
+      "updatedBy": {
+        "bsonType": "string"
+      },
+      "totalRetriesCount": {
+        "bsonType": "number"
+      },
+      "retryHistory": {
+        "bsonType": "array",
+        "items": {
+          "bsonType": "object",
+          "properties": {
+            "retryNumber": {
+              "bsonType": "number"
+            },
+            "n8nProcessExecutionId": {
+              "bsonType": "string"
+            },
+            "mode": {
+              "bsonType": "string"
+            },
+            "selectedOperations": {
+              "bsonType": "array",
+              "items": {
+                "bsonType": "string"
+              }
+            },
+            "startedAt": {
+              "bsonType": "date"
+            }
+          },
+          "required": [
+            "retryNumber",
+            "n8nProcessExecutionId",
+            "mode",
+            "selectedOperations",
+            "startedAt"
+          ]
+        }
+      }
+    }
+  }
+}

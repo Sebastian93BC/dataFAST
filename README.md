@@ -1,0 +1,45 @@
+# dataFAST
+
+Plataforma de orquestación de flujos de datos, dirigida por configuración, sobre **n8n** y **MongoDB**. MongoDB es la única fuente de verdad (blueprints, estado de ejecución y métricas) y los workflows de n8n son trabajadores sin estado. Hasta el 2026-11-26 se llamó `sidis_dataFAST`.
+
+dataFAST se usa como **módulo de un proyecto de datos** (por ejemplo, como submódulo `.modules/dataFAST` de un proyecto de `template-data-flow-automation`), pero no depende de ninguna plantilla: cualquier proyecto con la estructura `src/<módulo>/<proceso>/{operations/mongo/, dataFAST/blueprint.csv}` puede generar y desplegar sus procesos con él.
+
+## Componentes
+
+| Pieza | Qué es |
+| :--- | :--- |
+| `workflows/` | Los workflows generales (orquestador de módulos, orquestador de procesos, splitter, ejecutor de referencia, controlador de fechas y `dataFAST_ErrorHandler`) y las plantillas por tipo de proceso (`workflows/templates/`: batch, little, collection_management, control). |
+| `collections/` | Esquemas, validadores, índices y diccionario de las colecciones `Datafastprocess` (blueprints), `Datafastoperationlogs` (máquina de estados) y `Datafastprocessmetrics` (métricas), con su toolkit `collections/scripts/db.sh`. |
+| `collections/scripts/build_project.js` | Genera, desde la carpeta de cada proceso, su `Datafastprocess.json` y su workflow ejecutor (`--check` detecta generados editados a mano). |
+| `deploy/` | Despliegue por la API de n8n: credenciales por variables de entorno, copias parcheadas por ambiente (nunca en git) y registro de lo desplegado. Guía: [`deploy/README.md`](deploy/README.md). |
+| `local/` | n8n local en Docker para desarrollar y probar sin tocar ambientes reales. Guía: [`local/README.md`](local/README.md). |
+| `docs/` | Conocimiento versionado: [`docs/knowledge/architecture.md`](docs/knowledge/architecture.md), [`docs/knowledge/design-decisions.md`](docs/knowledge/design-decisions.md) (qué es intencional y qué es defecto) y el histórico [`docs/INCIDENT_REPORT.md`](docs/INCIDENT_REPORT.md). |
+| `tests/` | Pruebas sin conexión (`tests/validacion_repo/`, incluido un n8n falso en memoria), banco de simulación (`tests/simulacion/`) y un proyecto de ejemplo (`tests/proyecto_dfa/`). |
+| `guides/` | Prompt y planilla de ejemplo para definir procesos en tabla, y el estándar de trazabilidad. |
+
+## Uso rápido (como módulo de un proyecto)
+
+Desde la raíz del proyecto, en la rama del ambiente (`local`, `development`, `quality`, `production`):
+
+```bash
+# 1. Generar los artefactos de cada proceso (revisar el diff y hacer commit)
+node .modules/dataFAST/collections/scripts/build_project.js --project .
+
+# 2. Ver qué haría el despliegue
+python3 .modules/dataFAST/deploy/deploy.py --project . --dry-run
+
+# 3. Desplegar (secretos solo por variables de entorno)
+N8N_API_KEY=... DATAFAST_MONGO_URI=... python3 .modules/dataFAST/deploy/deploy.py --project .
+```
+
+El `.env` del proyecto lleva solo valores **no secretos**, con prefijo por rama (`LOCAL__`, `DEVELOPMENT__`…); ejemplo en [`tests/proyecto_dfa/.env.example`](tests/proyecto_dfa/.env.example). El despliegue deja cron y correo desactivados en todos los ambientes: se habilitan en n8n a propósito (incluido el reconciliador `Schedule_Reconcile` del ErrorHandler).
+
+Nota para submódulos: este repo trae a su vez el submódulo `.githubconfig/universal-ide-agents` (por SSH, solo para desarrollar dataFAST). Al usar dataFAST como submódulo de un proyecto, clónalo **sin** `--recursive`.
+
+## Desarrollo de dataFAST
+
+- Requisitos: `node`, `python3`, `mongosh`; Docker para el n8n local.
+- Base de datos: copiar `.env.example` a `.env` y usar `collections/scripts/db.sh` (`inspect`, `apply-validators`, `dict`…).
+- Pruebas sin conexión: `node tests/validacion_repo/test_*.js` y `python3 -I tests/validacion_repo/test_dfa_deploy.py`.
+- Ramas: `development` → `quality` → `production`. Las tres se prueban contra **un solo** n8n local (Docker) y **una sola** base MongoDB.
+- Convenciones completas para agentes y personas: [`CLAUDE.md`](CLAUDE.md). Documentación por workflow: `workflows/docs/`.

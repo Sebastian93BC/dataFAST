@@ -1,0 +1,90 @@
+{
+  "$comment": "Piezas propias de cada proceso del modulo de marketing sobre su plantilla padre. Lo usa collections/scripts/build_marketing_templates.js. Los nodos que no existen en el padre (operaciones de marketing) se toman del propio archivo de la plantilla de marketing.",
+  "processes": [
+    {
+      "file": "MKT_01_processwebhook.json",
+      "name": "MKT_01_processwebhook",
+      "processName": "01_processwebhook",
+      "parent": {
+        "type": "template",
+        "path": "workflows/templates/template_datafast_batch.json"
+      },
+      "webhookPaths": {
+        "Webhook_BatchController": "MKT_01_processwebhook",
+        "Webhook_BatchWorker": "MKT_01_processwebhook-worker"
+      },
+      "dispatch": [
+        {
+          "node": "HTTP_DispatchBatchWorkerAsync",
+          "path": "MKT_01_processwebhook-worker"
+        }
+      ],
+      "keepParameters": {
+        "MongoDB_AtomicServerSideLock": [
+          "query"
+        ]
+      },
+      "replaceInCode": [
+        {
+          "node": "Code_InitControllerParams",
+          "from": "body.processName || \"SampleBatchProcess\"",
+          "to": "body.processName || \"01_processwebhook\""
+        }
+      ],
+      "replaceInNotes": [
+        {
+          "node": "Note_BatchWorkerInfo",
+          "from": "3. **→ PUNTO DE EXTENSIÓN:** `Code_BusinessLogicPlaceholder` (noOp) — Conectar aquí los nodos de lógica de negocio del proceso específico.",
+          "to": "3. **Operaciones de marketing** `MKT_01_02` a `MKT_01_07`: cada una filtra por `processCustomId` **y** `batchIndex` (solo el lote de este worker)."
+        }
+      ],
+      "dropParentNodes": [
+        "^Code_BusinessLogicPlaceholder$",
+        "^Note_BusinessLogicExtensionPoint$"
+      ],
+      "blueprintWebhookPath": "MKT_01_processwebhook"
+    },
+    {
+      "file": "MKT_02_updateEmailResult.json",
+      "name": "MKT_02_updateEmailResult",
+      "processName": "02_updateEmailResult",
+      "parent": {
+        "type": "executor",
+        "blueprint": {
+          "processName": "02_updateEmailResult",
+          "moduleName": "MKT",
+          "version": 1,
+          "operations": [
+            {
+              "operationName": "01_updated_graylist_people",
+              "operationType": "aggregation"
+            },
+            {
+              "operationName": "02_updated_graylist_company",
+              "operationType": "aggregation"
+            },
+            {
+              "operationName": "03_updated_email_blacklist_people",
+              "operationType": "aggregation"
+            },
+            {
+              "operationName": "04_updated_email_blacklist_company",
+              "operationType": "aggregation"
+            }
+          ]
+        }
+      },
+      "dropParentNodes": [
+        "^NoOp_"
+      ],
+      "blueprintWebhookPath": "datafast-entry"
+    },
+    {
+      "processName": "03_gestion",
+      "name": "MKT_03_gestion",
+      "shared": "template_datafast_collection_management",
+      "$comment": "No tiene workflow propio: usa el unico workflow de gestion de colecciones de la instancia (plantilla template_datafast_collection_management con sus rutas estandar). Las colecciones las indica el blueprint 03_gestion.",
+      "blueprintWebhookPath": "datafast-collection-management"
+    }
+  ]
+}

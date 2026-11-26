@@ -1,0 +1,3 @@
+operationName,operationType,processStage,dependencies,parallelBatchCount,retryAttempts,isActive,processType,moduleStage,version,collectionName,processDescription
+01_normaliza,aggregation,1,,1,0,true,DailyExecution,1,1,raw_demo,Proceso de ejemplo del banco de pruebas de INTEGRACION-DFA
+02_enriquece,aggregation,2,01_normaliza,1,1,true,,,,,

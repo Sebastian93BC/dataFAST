@@ -1,0 +1,1053 @@
+{
+  "name": "dataFAST_sequential_dates_controller",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sequential-dates-controller",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -6440,
+        -1180
+      ],
+      "id": "a3025eaf-5fbf-4131-8937-fd9be7fef0f1",
+      "name": "Webhook_SequentialDatesController",
+      "webhookId": "9b8c7d6e-1001-3b2c-1d0e-a9b8c7d6e501"
+    },
+    {
+      "parameters": {
+        "jsCode": "function generateUUID() {\n  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {\n    const r = Math.random() * 16 | 0;\n    const v = c === 'x' ? r : (r & 0x3 | 0x8);\n    return v.toString(16);\n  });\n}\n\nconst rawInput = $input.first()?.json;\nconst inputData = (rawInput && rawInput.body) ? rawInput.body : (rawInput || {});\n\nconst errors = [];\n\nconst targetType = (inputData.targetType || \"\").toUpperCase();\nif (targetType !== \"MODULE\" && targetType !== \"PROCESS\") {\n  errors.push(`targetType inválido: \"${inputData.targetType}\". Debe ser \"MODULE\" o \"PROCESS\".`);\n}\nif (targetType === \"MODULE\" && !inputData.moduleName) {\n  errors.push(\"targetType=MODULE requiere moduleName.\");\n}\nif (targetType === \"PROCESS\" && !inputData.processName) {\n  errors.push(\"targetType=PROCESS requiere processName.\");\n}\n\n// D2/N2: los nombres acaban en consultas Mongo y en la URL de despacho: solo identificadores simples.\nconst NAME_RE = /^[A-Za-z0-9_.:\\-]{1,100}$/;\nfor (const f of [\"moduleName\", \"processName\"]) {\n  if (inputData[f] !== undefined && inputData[f] !== null && inputData[f] !== \"\" && (typeof inputData[f] !== \"string\" || !NAME_RE.test(inputData[f]))) {\n    errors.push(`${f} no es válido (solo letras, números y los símbolos _ . - y dos puntos; máximo 100 caracteres).`);\n  }\n}\n\nconst startDate = inputData.startDate;\nconst endDate = inputData.endDate;\nconst isoDateRegex = /^\\d{4}-\\d{2}-\\d{2}$/;\n\nif (!startDate || !endDate) {\n  errors.push(\"startDate y endDate son obligatorios (formato YYYY-MM-DD).\");\n} else if (!isoDateRegex.test(startDate) || !isoDateRegex.test(endDate)) {\n  errors.push(\"startDate/endDate deben tener formato ISO YYYY-MM-DD.\");\n}\n\nlet dateList = [];\nif (errors.length === 0) {\n  const start = new Date(startDate + \"T00:00:00.000Z\");\n  const end = new Date(endDate + \"T00:00:00.000Z\");\n  if (isNaN(start.getTime()) || isNaN(end.getTime())) {\n    errors.push(\"startDate/endDate no son fechas válidas.\");\n  } else if (start > end) {\n    errors.push(\"startDate no puede ser posterior a endDate.\");\n  } else {\n    const cursor = new Date(start);\n    while (cursor <= end) {\n      dateList.push(cursor.toISOString().slice(0, 10));\n      cursor.setUTCDate(cursor.getUTCDate() + 1);\n    }\n  }\n}\n\nconst sequenceExecutionId = generateUUID();\n\nreturn [{\n  json: {\n    valid: errors.length === 0,\n    validationError: errors.join(\" \"),\n    targetType: targetType,\n    moduleName: inputData.moduleName || null,\n    processName: inputData.processName || null,\n    mode: inputData.mode || \"FULL\",\n    triggeredBy: inputData.triggeredBy || \"manual_datafast\",\n    customParameters: inputData.customParameters || {},\n    dateList: dateList,\n    totalDates: dateList.length,\n    startDate: startDate || null,\n    endDate: endDate || null,\n    sequenceExecutionId: sequenceExecutionId,\n    n8nSequenceExecutionId: $execution.id\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5960,
+        -1020
+      ],
+      "id": "871199c9-a8de-4e40-9292-57dbb5305002",
+      "name": "Code_InitParams",
+      "notes": "Normaliza payload, valida rango de fechas y genera sequenceExecutionId (UUID v4)"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -5720,
+        -1020
+      ],
+      "id": "c1995bd7-8fed-47a1-bc79-394d17fb62a2",
+      "name": "If_ValidPayload"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.targetType }}",
+              "value2": "PROCESS"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -5520,
+        -880
+      ],
+      "id": "d2a00001-0001-4d11-9a10-0d2d00000001",
+      "name": "If_IsProcessTarget",
+      "notes": "D2: solo el targetType PROCESS lee el blueprint (el webhookUrl de despacho depende del proceso)."
+    },
+    {
+      "parameters": {
+        "collection": "Datafastprocess",
+        "options": {
+          "projection": "{\"_id\": 0, \"processName\": 1, \"processType\": 1, \"webhookUrl\": 1}"
+        },
+        "query": "={ \"processName\": {{ JSON.stringify($json.processName) }} }"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -5300,
+        -880
+      ],
+      "id": "d2a00001-0002-4d11-9a10-0d2d00000002",
+      "name": "MongoDB_ReadProcessBlueprint",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "alwaysOutputData": true,
+      "notes": "D2: blueprint del proceso (processType y webhookUrl). Sin documento sale un item vacio."
+    },
+    {
+      "parameters": {
+        "jsCode": "// D2: el controlador despacha cada fecha al webhookUrl del blueprint (como hace dataFAST_ModuleOrchestrator), no a una URL fija.\n// Asi `little`, `batch` y `collection_management` tambien se encadenan por fechas. Si el blueprint no define webhookUrl\n// se mantiene la entrada de dataFAST (comportamiento anterior).\nconst item = $('Code_InitParams').first().json;\nconst bp = $input.first()?.json || {};\nif (!bp.processName) {\n  return [{ json: { ...item, valid: false, statusCode: 404, validationError: \"No existe el proceso '\" + item.processName + \"' en Datafastprocess.\" } }];\n}\nreturn [{ json: { ...item, valid: true, processType: bp.processType || null, blueprintWebhookUrl: (typeof bp.webhookUrl === \"string\" && bp.webhookUrl.trim()) ? bp.webhookUrl.trim() : null } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5080,
+        -880
+      ],
+      "id": "d2a00001-0003-4d11-9a10-0d2d00000003",
+      "name": "Code_ResolveProcessTarget"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -4860,
+        -880
+      ],
+      "id": "d2a00001-0004-4d11-9a10-0d2d00000004",
+      "name": "If_BlueprintOk"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({\n  status: \"ERROR\",\n  message: $json.validationError,\n  timestamp: $now.toISO()\n}) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode || 400 }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        -5500,
+        -880
+      ],
+      "id": "8f5e5f9e-66a0-4ca1-824c-7b8a2379b604",
+      "name": "Respond_ErrorInvalidPayload"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({\n  status: \"accepted\",\n  targetType: $json.targetType,\n  moduleName: $json.moduleName,\n  processName: $json.processName,\n  startDate: $json.startDate,\n  endDate: $json.endDate,\n  totalDates: $json.totalDates,\n  sequenceExecutionId: $json.sequenceExecutionId,\n  n8nSequenceExecutionId: $json.n8nSequenceExecutionId,\n  timestamp: $now.toISO()\n}) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        -5520,
+        -1140
+      ],
+      "id": "162ead5c-007d-443c-9a86-0689e383c7c7",
+      "name": "Respond_SequenceAccepted",
+      "alwaysOutputData": true,
+      "notes": "ACK inmediato justo después de validar el payload. La secuencia completa de fechas corre en background tras esta respuesta."
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $input.first().json;\n\nreturn ctx.dateList.map((d, idx) => ({\n  json: {\n    ...ctx,\n    operationSpecificDate: d,\n    dateIndex: idx\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5280,
+        -1140
+      ],
+      "id": "d911bf08-8af2-4737-a23c-2fe406df22f3",
+      "name": "Code_ExpandDateList",
+      "notes": "Expande dateList en un item independiente por fecha para iteración secuencial"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -5040,
+        -1140
+      ],
+      "id": "39102c76-ea99-4fdb-b17d-a72485afad0a",
+      "name": "Loop_SplitDates"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst isModule = item.targetType === \"MODULE\";\n\n// D2: PROCESS despacha al webhookUrl del blueprint (little, batch, collection_management o dataFAST);\n// sin webhookUrl se usa la entrada de dataFAST, como antes.\nconst base = \"http://localhost:5678\"; // N8N_BASE_URL: URL interna de n8n (http); el despliegue la reemplaza en la copia con la del ambiente (R-URL1)\nconst url = isModule\n  ? base + \"/webhook/module-orchestrator\"\n  : (item.blueprintWebhookUrl || base + \"/webhook/datafast-entry\");\n\nconst body = isModule\n  ? {\n      moduleName: item.moduleName,\n      operationDate: item.operationSpecificDate,\n      mode: item.mode,\n      moduleExecutionId: null,\n      triggeredBy: item.triggeredBy,\n      sequenceExecutionId: item.sequenceExecutionId,\n      n8nSequenceExecutionId: item.n8nSequenceExecutionId,\n      customParameters: item.customParameters\n    }\n  : {\n      processName: item.processName,\n      operationDate: item.operationSpecificDate,\n      operationSpecificDate: item.operationSpecificDate,\n      triggeredBy: item.triggeredBy,\n      moduleName: \"STANDALONE\",\n      moduleStage: 1,\n      moduleExecutionId: \"STANDALONE\",\n      n8nModuleExecutionId: null,\n      sequenceExecutionId: item.sequenceExecutionId,\n      n8nSequenceExecutionId: item.n8nSequenceExecutionId,\n      customParameters: item.customParameters\n    };\n\nreturn [{\n  json: {\n    ...item,\n    dispatchUrl: url,\n    dispatchBody: body,\n    dispatchTimestamp: new Date().toISOString(),\n    pollingAttempts: 0\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4780,
+        -1040
+      ],
+      "id": "a992fbe1-d266-4a26-a569-df62de5fa845",
+      "name": "Code_PrepareDispatch",
+      "notes": "Arma URL y body de despacho segun targetType (MODULE vs PROCESS). Propaga sequenceExecutionId / n8nSequenceExecutionId aguas abajo para que cada documento de Datafastoperationlogs quede ligado a la secuencia de fechas que lo origino."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.error }}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -4360,
+        -1040
+      ],
+      "id": "40ee2cdc-85f4-4b86-ab36-75b56df11457",
+      "name": "If_DispatchFailed"
+    },
+    {
+      "parameters": {
+        "jsCode": "const dispatch = $('Code_PrepareDispatch').first().json;\nconst httpError = $input.first().json;\n\nreturn [{\n  json: {\n    source: \"sequential_dates_controller\",\n    targetType: dispatch.targetType,\n    moduleName: dispatch.moduleName,\n    processName: dispatch.processName,\n    operationSpecificDate: dispatch.operationSpecificDate,\n    moduleExecutionId: null,\n    processCustomId: null,\n    sequenceExecutionId: dispatch.sequenceExecutionId,\n    n8nSequenceExecutionId: dispatch.n8nSequenceExecutionId,\n    errorMessage: `Fallo de infraestructura al despachar la fecha (HTTP dispatch a ${dispatch.dispatchUrl}): ${httpError.error || \"error desconocido\"}`,\n    failedDateIndex: dispatch.dateIndex,\n    totalDates: dispatch.totalDates,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4040,
+        -1360
+      ],
+      "id": "f00c004a-f495-450a-9bab-b6e6592d3461",
+      "name": "Code_BuildDispatchFailurePayload",
+      "notes": "Fallo de infraestructura pre-dispatch: no hay processCustomId/moduleExecutionId aún. Se alerta por Gmail vía ExecuteWorkflow_TriggerAlert; no se escribe estado en Mongo porque no existe ningún documento que actualizar."
+    },
+    {
+      "parameters": {
+        "jsCode": "const dispatch = $('Code_PrepareDispatch').first().json;\nconst resp = $input.first().json;\nconst isModule = dispatch.targetType === \"MODULE\";\n\n// Correlacion con Mongo: el modulo por moduleExecutionId, el proceso por processCustomId.\nconst correlationField = isModule ? \"moduleExecutionId\" : \"processCustomId\";\nconst correlationValue = (isModule ? resp.moduleExecutionId : resp.processCustomId) || null;\n\n// G1: el ACK trae el id de la ejecucion que arranco (modulo: n8nModuleExecutionId; proceso: n8nExecutionId). Con el se pregunta\n// a la API de n8n si sigue viva, en vez de deducirlo del latido de los logs. Un ACK sin id (version antigua) no impide seguir:\n// sin dato de la API el sondeo se apoya solo en las metricas y en el techo de espera.\nconst rawId = isModule ? resp.n8nModuleExecutionId : resp.n8nExecutionId;\nconst dispatchedExecutionId = rawId !== undefined && rawId !== null && String(rawId) !== \"\" ? String(rawId) : null;\n\nconst cp = dispatch.customParameters || {};\n// La query viaja en el item: los nodos del bucle no referencian nodos externos (los indices de run se desincronizan a partir de la 2a fecha).\nconst metricsQuery = isModule ? { moduleExecutionId: correlationValue } : { currentProcessCustomId: correlationValue };\n\nreturn [{\n  json: {\n    ...dispatch,\n    correlationField,\n    correlationValue,\n    dispatchedExecutionId,\n    metricsQueryJson: JSON.stringify(metricsQuery),\n    // Techo absoluto de espera (el unico limite de tiempo que queda: una ejecucion viva pero colgada no la detecta la API).\n    maxWaitSeconds: cp.maxWaitSeconds || 172800,\n    pollStartedAt: new Date().toISOString(),\n    elapsedSeconds: 0,\n    pollingAttempts: 0,\n    pollIntervalSeconds: 120\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4160,
+        -940
+      ],
+      "id": "6974eb1c-1660-46a4-a85c-6f526cfa38fb",
+      "name": "Code_ExtractCorrelationId",
+      "notes": "Ambos targets responden con ACK inmediato: correlationValue viene de la respuesta HTTP. Ademas precalcula las queries del loop como strings para que el polling no dependa de referencias cruzadas a nodos externos al loop."
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.pollIntervalSeconds || 120 }}"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -3220,
+        -920
+      ],
+      "id": "c4f488b9-c050-427c-a593-bfb5c724595a",
+      "name": "Wait_ProcessPolling",
+      "webhookId": "6c7d8e9f-1012-2c3d-4e5f-6a7b8c9d0e12",
+      "notes": "Backoff adaptativo: 10 s al arrancar (feedback rapido en procesos de segundos) creciendo hasta 300 s en esperas largas. El intervalo lo calcula Code_EvaluatePollResult."
+    },
+    {
+      "parameters": {
+        "collection": "Datafastprocessmetrics",
+        "options": {},
+        "query": "={{ $('Wait_ProcessPolling').first().json.metricsQueryJson }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -2780,
+        -920
+      ],
+      "id": "d6338615-a649-4aaf-adbc-6cd69b4e90b7",
+      "name": "MongoDB_PollProcessStatus",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "notes": "Senal de COMPLETITUD. PROCESS: 1 documento por currentProcessCustomId. MODULE: N documentos por moduleExecutionId. La query viaja en el item, sin referencias cruzadas.",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// G1: completitud = metricas (Mongo, autoridad del resultado) + estado de la ejecucion lanzada (API de n8n, autoridad de «sigue vivo»).\n// El HTTP se lee ANTES que las metricas: si la ejecucion ya termino, las metricas que siguen reflejan su estado final.\nconst ctx = $('Wait_ProcessPolling').first().json;\nconst live = $('HTTP_GetDispatchedExecution').first()?.json || {};\nconst metrics = $('MongoDB_PollProcessStatus').all().map((i) => i.json).filter((m) => m && m.processName);\n\nconst nowMs = Date.now();\nconst elapsedSeconds = Math.round((nowMs - new Date(ctx.pollStartedAt).getTime()) / 1000);\nconst pollingAttempts = (ctx.pollingAttempts || 0) + 1;\nconst maxWaitSeconds = ctx.maxWaitSeconds || 172800;\nconst isModule = ctx.targetType === \"MODULE\";\n\n// Estado de la ejecucion lanzada: ALIVE | ENDED | GONE | UNKNOWN (sin id, o la API no respondio: no se concluye nada)\nconst TERMINAL = [\"error\", \"crashed\", \"canceled\", \"success\"];\nlet execState = \"UNKNOWN\";\nif (ctx.dispatchedExecutionId) {\n  if (live.status) execState = TERMINAL.includes(live.status) ? \"ENDED\" : \"ALIVE\";\n  else if (live.error && /404|not found|could not be found/i.test(JSON.stringify(live.error))) execState = \"GONE\";\n}\nconst execLabel = execState === \"GONE\" ? \"ya no existe en n8n\" : \"termino en estado '\" + live.status + \"'\";\n\nconst failedMetric = metrics.find((m) => m.currentStatus === \"FAILED\");\nconst failedMsg = (m) => {\n  const hist = m.errorsHistory || [];\n  return hist.length > 0 ? hist[hist.length - 1].message : \"Proceso \" + m.processName + \" finalizo con status FAILED sin detalle de error registrado.\";\n};\n\nlet isTerminal = true, finalStatus = null, errorMessage = null;\nif (failedMetric) {\n  finalStatus = \"FAILED\"; errorMessage = failedMsg(failedMetric);\n} else if (!isModule && metrics.some((m) => m.currentStatus === \"SUCCESS\")) {\n  finalStatus = \"SUCCESS\";\n} else if (execState === \"ENDED\" || execState === \"GONE\") {\n  if (isModule && live.status === \"success\") {\n    finalStatus = \"SUCCESS\";            // el orquestador de modulo solo termina bien si todas sus etapas terminaron bien\n  } else {\n    finalStatus = \"FAILED\";\n    errorMessage = \"La ejecucion \" + ctx.dispatchedExecutionId + \" del \" + (isModule ? \"orquestador del modulo \" : \"proceso \") +\n      (isModule ? ctx.moduleName : ctx.processName) + \" \" + execLabel + (isModule ? \".\" : \" sin cerrar su metrica.\");\n  }\n} else if (elapsedSeconds >= maxWaitSeconds) {\n  finalStatus = \"TIMEOUT\";\n  errorMessage = \"Techo absoluto de espera alcanzado (\" + maxWaitSeconds + \"s) para \" + ctx.correlationField + \"=\" + ctx.correlationValue +\n    \". El target NO fue cancelado y sigue ejecutandose aguas abajo.\";\n} else {\n  isTerminal = false;\n}\n\n// Backoff adaptativo: ~10 s al inicio, hasta 300 s en esperas largas.\nconst pollIntervalSeconds = Math.min(300, Math.max(10, Math.round(elapsedSeconds / 20)));\n\nreturn [{\n  json: {\n    ...ctx,\n    pollingAttempts,\n    elapsedSeconds,\n    pollIntervalSeconds,\n    executionState: execState,\n    executionStatus: live.status || null,\n    metricsSeen: metrics.length,\n    isStillRunning: !isTerminal,\n    isTerminal,\n    finalStatus,\n    errorMessage\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2560,
+        -920
+      ],
+      "id": "5493728d-a758-40f5-a552-fa0ccfa7648e",
+      "name": "Code_EvaluatePollResult",
+      "notes": "Completitud desde Datafastprocessmetrics (autoridad) + liveness desde el latido de Datafastoperationlogs. Sustituye el timeout por intentos: la tolerancia depende de si hay computo en vuelo (activeOps), no de cuanto se espera que tarde. Todo el contexto se lee de nodos DENTRO del loop de polling."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.isStillRunning }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -2400,
+        -920
+      ],
+      "id": "fecbec01-b719-46f7-8c23-8d1ac8dccaa9",
+      "name": "If_ProcessStillRunning"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst success = item.finalStatus === \"SUCCESS\";\n\n// dateResult conserva el matiz: FAILED (fallo del proceso o del modulo, o su ejecucion murio) o TIMEOUT (techo absoluto).\n// TIMEOUT NO implica que el target haya fallado.\nreturn [{\n  json: {\n    ...item,\n    dateResult: success ? \"SUCCESS\" : (item.finalStatus || \"FAILED\"),\n    dateErrorMessage: success ? null : item.errorMessage\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2160,
+        -900
+      ],
+      "id": "850c23ca-262f-4dbf-ba65-16fb7d2b4b2c",
+      "name": "Code_EvaluateDateResult",
+      "notes": "MODULE y PROCESS convergen al mismo polling; ambos llegan aquí con finalStatus ya resuelto"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.dateResult !== 'SUCCESS' }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -1940,
+        -900
+      ],
+      "id": "85483c9e-4b4e-43f9-af23-8993ef7134d3",
+      "name": "If_DateFailed"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\n\nconst observed = item.dateResult === \"FAILED\"\n  ? \"El target fallo: lo reporto en Datafastprocessmetrics o su ejecucion en n8n ya no esta en curso.\"\n  : \"El controller dejo de esperar al target, pero este NO fue cancelado y puede seguir ejecutandose.\";\n\nreturn [{\n  json: {\n    source: \"sequential_dates_controller\",\n    outcome: item.dateResult,\n    targetType: item.targetType,\n    moduleName: item.moduleName,\n    processName: item.processName,\n    operationSpecificDate: item.operationSpecificDate,\n    moduleExecutionId: item.targetType === \"MODULE\" ? item.correlationValue : null,\n    processCustomId: item.targetType === \"PROCESS\" ? item.correlationValue : null,\n    sequenceExecutionId: item.sequenceExecutionId,\n    n8nSequenceExecutionId: item.n8nSequenceExecutionId,\n    errorMessage: `[${item.dateResult}] ${item.dateErrorMessage || \"Fallo no especificado en la fecha procesada.\"} ${observed}`,\n    failedDateIndex: item.dateIndex,\n    totalDates: item.totalDates,\n    elapsedSeconds: item.elapsedSeconds,\n    executionStatus: item.executionStatus,\n    pollingAttempts: item.pollingAttempts,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1660,
+        -1360
+      ],
+      "id": "78bc5bc5-f0d3-4e93-95fc-894d702e05a7",
+      "name": "Code_BuildFailFastPayload"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "AbgAI4dfkto9XyCU",
+          "cachedResultName": "dataFAST_ErrorHandler"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "targetType",
+              "displayName": "targetType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "moduleName",
+              "displayName": "moduleName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "processName",
+              "displayName": "processName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "operationSpecificDate",
+              "displayName": "operationSpecificDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "moduleExecutionId",
+              "displayName": "moduleExecutionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "processCustomId",
+              "displayName": "processCustomId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sequenceExecutionId",
+              "displayName": "sequenceExecutionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "n8nSequenceExecutionId",
+              "displayName": "n8nSequenceExecutionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "errorMessage",
+              "displayName": "errorMessage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "failedDateIndex",
+              "displayName": "failedDateIndex",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "totalDates",
+              "displayName": "totalDates",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        -1420,
+        -1360
+      ],
+      "id": "fff27f6a-2642-42c2-9d9e-291e4bfa85fd",
+      "name": "ExecuteWorkflow_TriggerAlert",
+      "onError": "continueRegularOutput",
+      "notes": "Invoca dataFAST_ErrorHandler por Trigger_ExternalFailFast. onError=continueRegularOutput: un fallo del canal de notificacion no debe tumbar el controller ni enmascarar la causa real en el panel de ejecuciones. D1: mappingMode autoMapInputData. Antes todos los campos estaban 'removed' con value {}: el ErrorHandler recibia el aviso fail-fast sin modulo, fecha ni total (\"Fecha null (1/null)\")."
+    },
+    {
+      "parameters": {
+        "jsCode": "const initParams = $('Code_InitParams').first().json;\nreturn [{\n  json: {\n    status: \"SUCCESS\",\n    targetType: initParams.targetType,\n    moduleName: initParams.moduleName,\n    processName: initParams.processName,\n    startDate: initParams.startDate,\n    endDate: initParams.endDate,\n    totalDates: initParams.totalDates,\n    sequenceExecutionId: initParams.sequenceExecutionId,\n    n8nSequenceExecutionId: initParams.n8nSequenceExecutionId\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4780,
+        -1240
+      ],
+      "id": "ae5a43a3-1fa0-426a-9b10-888ea26bffad",
+      "name": "Code_BuildSuccessSummary"
+    },
+    {
+      "parameters": {
+        "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n____\n\"targetType\": \"PROCESS\",  \no\n\"targetType\": \"MODULE\", \n",
+        "height": 340,
+        "width": 220
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -6240,
+        -880
+      ],
+      "typeVersion": 1,
+      "id": "9fd789f5-acbe-44ad-977d-248b3fe73365",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n## Activación\n**targetType: [PROCESS](https://app.sidis.ai/sidis/workflow/workflow/FljVOsGWSXoI2y0x)\n**targetType: [MODULE](https://app.sidis.ai/sidis/workflow/workflow/XcjnET2Ta8tt4rRg)",
+        "height": 300,
+        "width": 220
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -4600,
+        -1080
+      ],
+      "typeVersion": 1,
+      "id": "e793f5ef-75a1-4206-b2f4-f2707e9d8628",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## Ejemplos\n\nPor modulo:\n\n{\n  \"targetType\": \"MODULE\",\n  \"moduleName\": \"Analytics\",\n  \"startDate\": \"2026-07-01\",\n  \"endDate\": \"2026-07-02\",\n  \"mode\": \"FULL\",\n  \"triggeredBy\": \"manual_test\"\n}\n\nNo se configura timeout. El controller pregunta si el target SIGUE VIVO:\n- resultado -> Datafastprocessmetrics (Mongo)\n- vivo      -> API de n8n, GET /executions/{id}\n  (el id viene en el ACK del target)\n\nOverride opcional en customParameters:\n  maxWaitSeconds (techo absoluto)",
+        "height": 420,
+        "width": 560
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -6360,
+        -500
+      ],
+      "typeVersion": 1,
+      "id": "768e61eb-4fb1-45b0-a40c-458ca6b23df6",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.dispatchUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.dispatchBody) }}",
+        "options": {
+          "timeout": 100000000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -4560,
+        -1040
+      ],
+      "id": "674aa908-7448-49a8-8653-ba267cbfcbdf",
+      "name": "HTTP_DispatchTarget",
+      "continueOnFail": true,
+      "notes": "ACK inmediato esperado en ambos targets (MODULE y PROCESS). continueOnFail=true evita que un timeout/conexión rota crashee la ejecución; el resultado se evalúa en If_DispatchFailed."
+    },
+    {
+      "parameters": {
+        "content": "## dataFAST_sequential_dates_controller\n`beta 0.0.5` · id `8aeoyWb0PG6IqfPc`\n\n**Procesa un rango de fechas de forma estrictamente secuencial.**\nDespacha cada fecha, espera a que termine y solo entonces\npasa a la siguiente. Fail-fast al primer fallo.\n\nDoc completa:\n`workflows/docs/dataFAST_sequential_dates_controller_doc.md`",
+        "height": 240,
+        "width": 560,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -6440,
+        -1960
+      ],
+      "id": "d0c5b7e1-29fb-4a9c-8b3d-00000001084d",
+      "name": "Doc_Identidad"
+    },
+    {
+      "parameters": {
+        "content": "## Contrato del webhook de activacion\n\n### `POST /webhook/sequential-dates-controller`\n\nEl unico de los tres con validacion real: acumula errores en\n`validationError` y `If_ValidPayload` corta con **400**.\n\n### Obligatorios\n\n| Campo | Regla |\n|---|---|\n| `targetType` | `MODULE` o `PROCESS` (se pasa a mayusculas) |\n| `moduleName` | obligatorio si `targetType = MODULE` |\n| `processName` | obligatorio si `targetType = PROCESS` |\n| `startDate` | `YYYY-MM-DD` estricto |\n| `endDate` | `YYYY-MM-DD` estricto, `>= startDate` |\n\n### Opcionales\n\n| Campo | Default |\n|---|---|\n| `mode` | `FULL` |\n| `triggeredBy` | `manual_datafast` |\n| `customParameters` | `{}` |\n\n`customParameters` admite un override opcional: `maxWaitSeconds` (techo\nabsoluto de espera por fecha, 48 h por defecto). `idleLimitSeconds` y\n`runningLimitSeconds` (beta 0.0.4 a 0.0.7) se ignoran: la API de n8n\nsabe si el target sigue vivo (ver §4.1 del doc).\n\n### Respuestas\n`200 accepted` con `sequenceExecutionId` · `400 ERROR` si no valida",
+        "height": 500,
+        "width": 740,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -5840,
+        -1960
+      ],
+      "id": "d0c5b7e2-2dcc-4a9c-8b3d-000000012054",
+      "name": "Doc_ContratoWebhook"
+    },
+    {
+      "parameters": {
+        "content": "## Logica de llamados\n\n### Quien lo invoca\nEs el punto de entrada de mas alto nivel. Nadie lo llama\ndesde dentro del ecosistema: lo dispara una persona o un cron.\n\n### A quien invoca — segun `targetType`\n\n| `targetType` | Destino |\n|---|---|\n| `MODULE` | **dataFAST_ModuleOrchestrator** `/module-orchestrator` |\n| `PROCESS` | **dataFAST** `/datafast-entry` |\n\nUna fecha a la vez. La siguiente no se despacha hasta que\nla anterior llega a estado terminal.\n\n### Como sabe que termino\nDos señales con roles separados:\n\n- **Resultado** → `Datafastprocessmetrics` (unica autoridad del resultado)\n- **¿Sigue vivo?** → API de n8n (`GET /executions/{id}`), con el id\n  que devuelve el ACK del target (`n8nModuleExecutionId` o\n  `n8nExecutionId`)\n\nUna ejecucion que ya no esta en curso (`error`, `crashed`,\n`canceled`, 404, o `success` sin cerrar la metrica) falla la fecha\nal siguiente sondeo, sin esperar minutos u horas. Un modulo termina\nbien cuando su orquestador termina en `success`. Estado propio\n`TIMEOUT` (techo `maxWaitSeconds`), distinto de `FAILED`:\nsignifica que el controller dejo de esperar, no que el target\nfallara. Una ejecucion viva pero colgada solo la corta el techo.\n\n### Alertas\n`ExecuteWorkflow_TriggerAlert` → **dataFAST_ErrorHandler**\n(`onError: continueRegularOutput`: si falla el correo, el\ncontroller no se cae).",
+        "height": 500,
+        "width": 680,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -5060,
+        -1960
+      ],
+      "id": "d0c5b7e3-319d-4a9c-8b3d-00000001385b",
+      "name": "Doc_LogicaLlamados"
+    },
+    {
+      "parameters": {
+        "content": "## Versionado de la plantilla\n\n| Version | Que cambio |\n|---|---|\n| `beta 0.0.8` | **G1:** el sondeo pregunta a la API de n8n si el target sigue vivo (`HTTP_GetDispatchedExecution`) en lugar del latido de los logs. Elimina `MongoDB_PollHeartbeat`, `MongoDB_CountModuleProcesses`, `Code_SetExpectedCount` e `If_IsModuleTarget`, los regimenes IDLE/RUNNING y el estado `STALLED` |\n| `beta 0.0.5` | Propaga `sequenceExecutionId` / `n8nSequenceExecutionId` hasta cada log |\n| `beta 0.0.4` | **Watchdog de progreso** en lugar de timeout por intentos. Elimina `maxPollingAttempts`, añade `MongoDB_PollHeartbeat`, backoff adaptativo 10s→300s, estados `STALLED` / `TIMEOUT` |\n| `beta 0.0.3` | ACK inmediato del propio controlador |\n| `beta 0.0.2` | Polling unificado MODULE/PROCESS contra `Datafastprocessmetrics` |\n| `beta 0.0.1` | Version inicial |\n\n### Nota sobre el sub-loop de polling\n`HTTP_GetDispatchedExecution`, `MongoDB_PollProcessStatus` y\n`Code_EvaluatePollResult` **no** referencian nodos externos\nal sub-loop: los indices de run se desincronizan a partir\nde la 2ª fecha. Las queries se precalculan como strings en\n`Code_ExtractCorrelationId` y viajan en el item.\n\nAl añadir nodos al loop, mantener esa regla.",
+        "height": 500,
+        "width": 660,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -4340,
+        -1960
+      ],
+      "id": "d0c5b7e4-356e-4a9c-8b3d-000000015062",
+      "name": "Doc_Versionado"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=http://localhost:5678/api/v1/executions/{{ $('Wait_ProcessPolling').first().json.dispatchedExecutionId || 'sin-id' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -3000,
+        -920
+      ],
+      "id": "8a4e7c10-6d1b-4f6e-9a10-7e1c0f0c0101",
+      "name": "HTTP_GetDispatchedExecution",
+      "credentials": {
+        "n8nApi": {
+          "id": "1",
+          "name": "n8n_api_errorhandler"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "notes": "G1: pregunta a la API de n8n si la ejecucion que lanzo este sondeo (id del ACK) sigue viva: GET /executions/{id}, sin datos. running o waiting = viva; success, error, crashed, canceled o 404 = termino. Va ANTES de leer las metricas: si ya termino, las metricas reflejan su estado final. Si falla la consulta, no se concluye nada (el sondeo sigue con las metricas)."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook_SequentialDatesController": {
+      "main": [
+        [
+          {
+            "node": "Code_InitParams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_InitParams": {
+      "main": [
+        [
+          {
+            "node": "If_ValidPayload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_ValidPayload": {
+      "main": [
+        [
+          {
+            "node": "If_IsProcessTarget",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_ErrorInvalidPayload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond_SequenceAccepted": {
+      "main": [
+        [
+          {
+            "node": "Code_ExpandDateList",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_ExpandDateList": {
+      "main": [
+        [
+          {
+            "node": "Loop_SplitDates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop_SplitDates": {
+      "main": [
+        [
+          {
+            "node": "Code_BuildSuccessSummary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code_PrepareDispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareDispatch": {
+      "main": [
+        [
+          {
+            "node": "HTTP_DispatchTarget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_DispatchFailed": {
+      "main": [
+        [
+          {
+            "node": "Code_BuildDispatchFailurePayload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code_ExtractCorrelationId",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_BuildDispatchFailurePayload": {
+      "main": [
+        [
+          {
+            "node": "ExecuteWorkflow_TriggerAlert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_ExtractCorrelationId": {
+      "main": [
+        [
+          {
+            "node": "Wait_ProcessPolling",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait_ProcessPolling": {
+      "main": [
+        [
+          {
+            "node": "HTTP_GetDispatchedExecution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_PollProcessStatus": {
+      "main": [
+        [
+          {
+            "node": "Code_EvaluatePollResult",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_EvaluatePollResult": {
+      "main": [
+        [
+          {
+            "node": "If_ProcessStillRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_ProcessStillRunning": {
+      "main": [
+        [
+          {
+            "node": "Wait_ProcessPolling",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code_EvaluateDateResult",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_EvaluateDateResult": {
+      "main": [
+        [
+          {
+            "node": "If_DateFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_DateFailed": {
+      "main": [
+        [
+          {
+            "node": "Code_BuildFailFastPayload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop_SplitDates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_BuildFailFastPayload": {
+      "main": [
+        [
+          {
+            "node": "ExecuteWorkflow_TriggerAlert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ExecuteWorkflow_TriggerAlert": {
+      "main": [
+        []
+      ]
+    },
+    "Code_BuildSuccessSummary": {
+      "main": [
+        []
+      ]
+    },
+    "HTTP_DispatchTarget": {
+      "main": [
+        [
+          {
+            "node": "If_DispatchFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_IsProcessTarget": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_ReadProcessBlueprint",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_SequenceAccepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_ReadProcessBlueprint": {
+      "main": [
+        [
+          {
+            "node": "Code_ResolveProcessTarget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_ResolveProcessTarget": {
+      "main": [
+        [
+          {
+            "node": "If_BlueprintOk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_BlueprintOk": {
+      "main": [
+        [
+          {
+            "node": "Respond_SequenceAccepted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_ErrorInvalidPayload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP_GetDispatchedExecution": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_PollProcessStatus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "AbgAI4dfkto9XyCU"
+  },
+  "versionId": "594eadcf-0057-4ea8-a5ad-08eab63c916f",
+  "meta": {
+    "instanceId": "7b9f51c8c39f06d251205ec27e32f910984f59469ae5a191564680e513534c03"
+  },
+  "id": "8aeoyWb0PG6IqfPc",
+  "tags": [
+    {
+      "createdAt": "2025-04-29T20:34:37.044Z",
+      "updatedAt": "2025-04-29T20:34:37.044Z",
+      "id": "5IBlTsg4IEUD5w5i",
+      "name": "Development"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+[
+  {
+    "processName": "02_resumen_demo",
+    "processType": "DailyExecution",
+    "moduleName": "DMS",
+    "moduleStage": {
+      "$numberInt": "2"
+    },
+    "version": {
+      "$numberInt": "1"
+    },
+    "createBy": "dataFAST_build_project",
+    "updateBy": "dataFAST_build_project",
+    "operations": [
+      {
+        "operationName": "01_resume",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      }
+    ],
+    "processDescription": "Resumen diario de ejemplo"
+  }
+]

@@ -1,0 +1,1221 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "content": "# SECTION 1: BATCH CONTROLLER (Orquestador de Lotes — Zero-RAM)\n\n**Responsabilidades:**\n1. Valida el Blueprint del proceso en `Datafastprocess`. Lee `collectionName` y `batchSize` desde el Blueprint (campos obligatorios del proceso).\n2. Inserta el **log del controlador** en `Datafastoperationlogs` (`operationName: \"batch_controller\"`, `parallelizationValue: null`, `isSubOperation: false`) y registra inicio en `Datafastprocessmetrics` (`currentStatus: \"RUNNING\"`).\n3. Ejecuta marcado atómico Server-Side en MongoDB (`$merge`) → n8n recibe solo un entero escalar (`claimedCount`). Zero-RAM.\n4. Despacha el Batch Worker de forma asíncrona (HTTP fire-and-forget), incrementa `batchesLaunched` e itera inmediatamente.\n5. Cuando no quedan documentos sin marcar, `batchesLaunched` es el total de lotes. **Espera a sus workers (R-BATCH2):** `MongoDB_CountWorkerLogs` → `Code_EvalWorkers` → `If_WorkersDone`, cada 15 s (`Wait_WorkersPolling`), hasta que todos los logs `batch_worker` estén `COMPLETED` o `FAILED`. Sin topes de tiempo: cada worker termina por sí mismo, por el ErrorHandler o por el reconciliador.\n6. Cierra el log del controlador (`COMPLETED`, o `FAILED` con `batchesFailed` y `errorMessage` si algún lote falló) y la métrica (`SUCCESS` o `FAILED`) con `MongoDB_CloseProcessMetrics`. Si el ErrorHandler ya marcó la métrica `FAILED` por un worker caído, no suma otro fallo.",
+        "height": 780,
+        "width": 4900,
+        "color": 6
+      },
+      "id": "c3f33620-5ce8-483a-81f3-aeda1e6f2e21",
+      "name": "Note_BatchControllerInfo",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2660,
+        820
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# SECTION 2: BATCH WORKER (Procesador por Lote — Zero-RAM)\n\n**Responsabilidades:**\n1. Recibe invocación asíncrona con `processCustomId`, `batchIndex` (`parallelizationValue`), `collectionName`, `moduleExecutionId` y `n8nParentExecutionId`.\n2. Inserta inicio del worker en `Datafastoperationlogs` (`operationName: \"batch_worker\"`, `parallelizationValue: batchIndex`, `isSubOperation: true`, `status: \"RUNNING\"`). **Lo inserta antes de responder el ACK (R-BATCH2):** un despacho con respuesta 2xx garantiza que el log existe y el controlador lo puede esperar.\n3. **→ PUNTO DE EXTENSIÓN:** `Code_BusinessLogicPlaceholder` (noOp) — Conectar aquí los nodos de lógica de negocio del proceso específico.\n4. `MongoDB_ExecuteBatchBusinessPipeline` ejecuta el pipeline de transformación Server-Side (`$merge`). Zero-RAM.\n5. `MongoDB_CountProcessedDocs` devuelve solo el conteo (`processedCount`) a n8n.\n6. Cierra el log del worker (`COMPLETED`) e **incrementa `batchesCompleted`** en el log del Controlador (`processCustomId`, `operationName: \"batch_controller\"`).",
+        "height": 680,
+        "width": 2560,
+        "color": 4
+      },
+      "id": "dcaad51e-b7a9-424b-8927-e1a30c4fcd8e",
+      "name": "Note_BatchWorkerInfo",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2660,
+        1680
+      ]
+    },
+    {
+      "parameters": {
+        "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n## 📌 PUNTO DE EXTENSIÓN — Lógica de Negocio\n\nConectar aquí los nodos específicos del proceso:\n- Llamadas a APIs externas\n- Transformaciones de datos\n- Validaciones de negocio\n- Escrituras intermedias en MongoDB\n\n**Input disponible:** `$('Code_PrepareWorkerRunningLog').item.json`\n→ `processCustomId`, `collectionName`, `batchIndex`, `batchSize`, `moduleExecutionId`\n\n**Al finalizar** conectar la salida a `MongoDB_ExecuteBatchBusinessPipeline`.",
+        "height": 380,
+        "width": 440,
+        "color": 3
+      },
+      "id": "bee9223d-252d-47d9-ba1c-a875dfd9b5c9",
+      "name": "Note_BusinessLogicExtensionPoint",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3520,
+        1960
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "batch-controller",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "7eefeaf6-d5af-406a-9847-0fc9489003f1",
+      "name": "Webhook_BatchController",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        2700,
+        1080
+      ],
+      "webhookId": "batch-controller-webhook-id"
+    },
+    {
+      "parameters": {
+        "jsCode": "function generateUUID() {\n  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {\n    const r = Math.random() * 16 | 0;\n    const v = c === 'x' ? r : (r & 0x3 | 0x8);\n    return v.toString(16);\n  });\n}\n\nconst rawInput = $input.first()?.json;\nconst body = (rawInput && rawInput.body) ? rawInput.body : (rawInput || {});\nconst nowIso = new Date().toISOString();\n\nconst processName = body.processName || \"SampleBatchProcess\";\nconst processCustomId = body.processCustomId || generateUUID();\nconst moduleExecutionId = body.moduleExecutionId || generateUUID();\nconst operationSpecificDate = body.operationSpecificDate || body.operationDate || nowIso.substring(0, 10);\nconst triggeredBy = body.triggeredBy || \"manual\";\n\nreturn [{\n  json: {\n    processName,\n    processCustomId,\n    moduleExecutionId,\n    n8nModuleExecutionId: body.n8nModuleExecutionId || null,\n    sequenceExecutionId: body.sequenceExecutionId || null,\n    n8nSequenceExecutionId: body.n8nSequenceExecutionId || null,\n    operationSpecificDate,\n    triggeredBy,\n    controllerExecutionId: $execution.id,\n    startTimestamp: nowIso,\n    batchIndex: 0,\n    batchSizeOverride: body.batchSize ? parseInt(body.batchSize, 10) : null\n  }\n}];"
+      },
+      "id": "5c36df2d-e6dc-4f60-8842-7cf74fd68535",
+      "name": "Code_InitControllerParams",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2920,
+        1160
+      ],
+      "notes": "Inicializa parámetros de ejecución, generando processCustomId (UUID v4) y capturando trazabilidad completa."
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastprocess",
+        "query": "=[\n  {\n    \"$match\": {\n      \"processName\": \"{{ $json.processName }}\"\n    }\n  },\n  {\n    \"$limit\": 1\n  }\n]"
+      },
+      "id": "9cf8b033-9b3a-41f6-a541-1327f7a50ec7",
+      "name": "MongoDB_FetchDatafastprocess",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        3140,
+        1160
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const initParams = $('Code_InitControllerParams').first().json;\nconst blueprint = $input.first()?.json;\n\nlet isValid = true;\nlet errorMsg = \"\";\n\nconst targetCollection = blueprint?.collectionName || null;\nconst batchSize = blueprint?.batchSize || initParams.batchSizeOverride || null;\n\nif (!blueprint || !blueprint.processName) {\n  isValid = false;\n  errorMsg = `El proceso \"${initParams.processName}\" no existe en la colección Datafastprocess.`;\n} else if (blueprint.isActive === false) {\n  isValid = false;\n  errorMsg = `El proceso \"${initParams.processName}\" está marcado como inactivo (isActive: false).`;\n} else if (!targetCollection) {\n  isValid = false;\n  errorMsg = `El proceso \"${initParams.processName}\" no define el campo obligatorio \"collectionName\" en Datafastprocess.`;\n} else if (!batchSize || batchSize <= 0) {\n  isValid = false;\n  errorMsg = `El proceso \"${initParams.processName}\" no define el campo obligatorio \"batchSize\" en Datafastprocess (entero positivo).`;\n}\n\nreturn [{\n  json: {\n    ...initParams,\n    collectionName: targetCollection,\n    batchSize: batchSize,\n    moduleName: blueprint?.moduleName || \"STANDALONE\",\n    moduleStage: blueprint?.moduleStage !== undefined ? blueprint.moduleStage : 1,\n    processVersion: blueprint?.version || 1,\n    valid: isValid,\n    validationError: errorMsg\n  }\n}];"
+      },
+      "id": "0fafefea-f164-4a62-acf4-56034bdafb75",
+      "name": "Code_ValidateProcessBlueprint",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        1160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "28cb45d8-12df-4b75-9e14-90f66b3ec6e4",
+      "name": "If_ValidBlueprint",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        3580,
+        1160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({\n  status: \"ERROR\",\n  message: $json.validationError,\n  processName: $json.processName\n}) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "16566c7d-4ea5-46cc-87ed-5437f469fe96",
+      "name": "Respond_ErrorInvalidProcess",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        3800,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({\n  status: \"ACCEPTED\",\n  n8nExecutionId: $execution.id,\n  message: \"Batch Controller iniciado correctamente.\",\n  processCustomId: $json.processCustomId,\n  moduleExecutionId: $json.moduleExecutionId,\n  batchSize: $json.batchSize,\n  collectionName: $json.collectionName,\n  processName: $json.processName,\n  moduleName: $json.moduleName\n}) }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "681bd401-749e-45cb-bdd8-5e9d69af7291",
+      "name": "Respond_ControllerAck",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        3800,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Code_ValidateProcessBlueprint').first().json;\nconst now = new Date().toISOString();\n\n// Documento de control del Controlador en Datafastoperationlogs (13 campos requeridos)\n// Clave funcional primaria única: { processCustomId, operationName: \"batch_controller\", parallelizationValue: null }\nreturn [{\n  json: {\n    processCustomId: ctx.processCustomId,\n    processName: ctx.processName,\n    operationName: \"batch_controller\",\n    parallelizationValue: null,\n    isSubOperation: false,\n    dependencies: [],\n    status: \"RUNNING\",\n    n8nProcessExecutionId: ctx.controllerExecutionId,\n    n8nExecutionId: ctx.controllerExecutionId,\n    operationSpecificDate: ctx.operationSpecificDate,\n    triggeredBy: ctx.triggeredBy,\n    moduleName: ctx.moduleName,\n    moduleStage: ctx.moduleStage,\n    moduleExecutionId: ctx.moduleExecutionId,\n    n8nModuleExecutionId: ctx.n8nModuleExecutionId,\n    sequenceExecutionId: ctx.sequenceExecutionId,\n    n8nSequenceExecutionId: ctx.n8nSequenceExecutionId,\n    collectionName: ctx.collectionName,\n    batchSize: ctx.batchSize,\n    batchesLaunched: 0,\n    batchesCompleted: 0,\n    batchesFailed: 0,\n    retryAttempts: 0,\n    retryCount: 0,\n    isSelected: true,\n    errorHistory: [],\n    executionHistory: [],\n    startTimestamp: ctx.startTimestamp || now,\n    createdAt: now,\n    createdAtDate: now.split(\"T\")[0],\n    updatedAt: now,\n    updatedAtDate: now.split(\"T\")[0],\n    updatedBy: $workflow.name\n  }\n}];"
+      },
+      "id": "fe78f8d7-b20d-494e-bc80-47ecf3ed89bb",
+      "name": "Code_PrepareControllerLog",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4020,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "collection": "Datafastoperationlogs",
+        "fields": "={{ $json.keys().filter((key) => ['id','_id'].indexOf(key) === -1).join(',') }}",
+        "options": {
+          "dateFields": "createdAt,createdAtDate,updatedAt,updatedAtDate,startTimestamp"
+        }
+      },
+      "id": "2855153c-c91b-4d07-8d59-2abec3cc88c3",
+      "name": "MongoDB_InsertControllerLog",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        4240,
+        1040
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "notes": "Inserta el documento de control del Controlador en Datafastoperationlogs con extracción dinámica de campos."
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastprocessmetrics",
+        "query": "=[\n  {\n    \"$match\": {\n      \"processName\": \"{{ $('Code_ValidateProcessBlueprint').item.json.processName }}\"\n    }\n  },\n  {\n    \"$limit\": 1\n  }\n]"
+      },
+      "id": "676de144-2952-45e3-8fe0-5301b9d90298",
+      "name": "MongoDB_FetchProcessMetricsStart",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        4460,
+        1040
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Code_ValidateProcessBlueprint').first().json;\nconst existing = $input.first()?.json || {};\nconst now = new Date().toISOString();\n\n// Bootstrap / actualización inicial de Datafastprocessmetrics (17 campos obligatorios)\nreturn [{\n  json: {\n    processName: ctx.processName,\n    moduleName: ctx.moduleName,\n    moduleStage: ctx.moduleStage,\n    moduleExecutionId: ctx.moduleExecutionId,\n    n8nModuleExecutionId: ctx.n8nModuleExecutionId,\n    totalExecutionsCount: (existing.totalExecutionsCount || 0) + 1,\n    totalSuccessCount: existing.totalSuccessCount || 0,\n    totalFailedCount: existing.totalFailedCount || 0,\n    totalDurationSecondsSum: existing.totalDurationSecondsSum || 0,\n    lastExecutionDurationSeconds: existing.lastExecutionDurationSeconds ?? null,\n    averageDurationSeconds: existing.averageDurationSeconds ?? null,\n    totalRetriesCount: existing.totalRetriesCount || 0,\n    errorsHistory: existing.errorsHistory || [],\n    retryHistory: existing.retryHistory || [],\n    endTimestamp: existing.endTimestamp || now,\n    currentStatus: \"RUNNING\",\n    currentProcessCustomId: ctx.processCustomId,\n    currentStartTimestamp: ctx.startTimestamp || now,\n    createdAt: existing.createdAt || now,\n    createdAtDate: existing.createdAtDate || now,\n    updatedAt: now,\n    updatedAtDate: now,\n    updatedBy: ctx.processName\n  }\n}];"
+      },
+      "id": "bd8bbcff-1481-491a-b882-5e9b7dacf6ac",
+      "name": "Code_PrepareProcessMetricsRunning",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4680,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastprocessmetrics",
+        "updateKey": "processName",
+        "fields": "={{ $json.keys().filter((key) => ['id','_id'].indexOf(key) === -1).join(',') }}",
+        "upsert": true,
+        "options": {
+          "dateFields": "createdAt,createdAtDate,updatedAt,updatedAtDate,currentStartTimestamp,endTimestamp,lastSuccessfulExecution.endTimestamp,lastSuccessfulExecution.operationDate",
+          "useDotNotation": true
+        }
+      },
+      "id": "b31cbdba-cb2d-4e84-8bf1-65bcead4a497",
+      "name": "MongoDB_UpsertProcessMetricsRunning",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        4900,
+        1040
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Code_ValidateProcessBlueprint').first().json;\n// nextBatchIndex viene de la iteración del controlador (Code_EvalNextIteration), en la primera vuelta es 0\nconst currentBatchIndex = (typeof $json.nextBatchIndex !== 'undefined') ? $json.nextBatchIndex : 0;\n\nreturn [{\n  json: {\n    ...ctx,\n    batchIndex: currentBatchIndex\n  }\n}];"
+      },
+      "id": "e0b10a05-26d0-4b84-a80e-99421a05856b",
+      "name": "Code_PrepareAtomicLock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5120,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "={{ $json.collectionName }}",
+        "query": "=[\n  {\n    \"$match\": {\n      \"processCustomId\": { \"$exists\": false },\n      \"batchStatus\": { \"$nin\": [\"CLAIMED\", \"PROCESSED\"] }\n    }\n  },\n  {\n    \"$limit\": {{ $json.batchSize }}\n  },\n  {\n    \"$set\": {\n      \"processCustomId\": \"{{ $json.processCustomId }}\",\n      \"batchIndex\": {{ $json.batchIndex }},\n      \"batchStatus\": \"CLAIMED\",\n      \"claimedAt\": \"$$NOW\"\n    }\n  },\n  {\n    \"$merge\": {\n      \"into\": \"{{ $json.collectionName }}\",\n      \"on\": \"_id\",\n      \"whenMatched\": \"merge\"\n    }\n  }\n]"
+      },
+      "id": "9988a5d0-4fdd-4272-b5e6-e4686b38478a",
+      "name": "MongoDB_AtomicServerSideLock",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        5340,
+        1040
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "notes": "Marcado Atómico Server-Side en MongoDB ($merge). Asigna processCustomId y batchIndex sin cargar arreglos en RAM."
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "={{ $('Code_PrepareAtomicLock').item.json.collectionName }}",
+        "query": "=[\n  {\n    \"$match\": {\n      \"processCustomId\": \"{{ $('Code_PrepareAtomicLock').item.json.processCustomId }}\",\n      \"batchIndex\": {{ $('Code_PrepareAtomicLock').item.json.batchIndex }},\n      \"batchStatus\": \"CLAIMED\"\n    }\n  },\n  {\n    \"$count\": \"claimedCount\"\n  }\n]"
+      },
+      "id": "855c0ddd-c3d2-4419-b77e-703220f0ca4b",
+      "name": "MongoDB_CountClaimedForBatch",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        5560,
+        1040
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const lockParams = $('Code_PrepareAtomicLock').first().json;\nconst countItem = $input.first()?.json;\nconst claimedCount = countItem?.claimedCount || 0;\n\nreturn [{\n  json: {\n    ...lockParams,\n    claimedCount: claimedCount\n  }\n}];"
+      },
+      "id": "7ac56739-9792-491f-8d24-7638f1770541",
+      "name": "Code_EvalClaimedCount",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5780,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.claimedCount }}",
+              "operation": "larger"
+            }
+          ]
+        }
+      },
+      "id": "b7380789-8a26-4d80-afd5-6bdf0d615af0",
+      "name": "If_HasClaimedDocs",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        6000,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/batch-worker",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"processCustomId\": \"{{ $('Code_EvalClaimedCount').first().json.processCustomId }}\",\n  \"processName\": \"{{ $('Code_EvalClaimedCount').first().json.processName }}\",\n  \"operationName\": \"batch_worker\",\n  \"batchIndex\": {{ $('Code_EvalClaimedCount').first().json.batchIndex }},\n  \"batchSize\": {{ $('Code_EvalClaimedCount').first().json.batchSize }},\n  \"claimedCount\": {{ $('Code_EvalClaimedCount').first().json.claimedCount }},\n  \"collectionName\": \"{{ $('Code_EvalClaimedCount').first().json.collectionName }}\",\n  \"moduleName\": \"{{ $('Code_EvalClaimedCount').first().json.moduleName }}\",\n  \"moduleStage\": {{ $('Code_EvalClaimedCount').first().json.moduleStage }},\n  \"moduleExecutionId\": \"{{ $('Code_EvalClaimedCount').first().json.moduleExecutionId }}\",\n  \"n8nModuleExecutionId\": {{ JSON.stringify($('Code_EvalClaimedCount').first().json.n8nModuleExecutionId) }},\n  \"sequenceExecutionId\": {{ JSON.stringify($('Code_EvalClaimedCount').first().json.sequenceExecutionId) }},\n  \"n8nSequenceExecutionId\": {{ JSON.stringify($('Code_EvalClaimedCount').first().json.n8nSequenceExecutionId) }},\n  \"operationSpecificDate\": \"{{ $('Code_EvalClaimedCount').first().json.operationSpecificDate }}\",\n  \"triggeredBy\": \"{{ $('Code_EvalClaimedCount').first().json.triggeredBy }}\",\n  \"n8nParentExecutionId\": \"{{ $('Code_EvalClaimedCount').first().json.controllerExecutionId }}\"\n}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "dddbcbb3-38f8-4911-9696-c82afa041f53",
+      "name": "HTTP_DispatchBatchWorkerAsync",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        6440,
+        940
+      ],
+      "notes": "Fire-and-forget: el Controlador no espera a que el Worker termine. Al instanciar este workflow para un proceso ({moduleName}_{processName}_Batch), la URL debe apuntar al endpoint específico: {BASE_URL}batch-worker-{moduleName}_{processName}_Batch",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastoperationlogs",
+        "query": "=[\n  {\n    \"$match\": {\n      \"processCustomId\": \"{{ $('Code_EvalClaimedCount').item.json.processCustomId }}\",\n      \"operationName\": \"batch_controller\",\n      \"parallelizationValue\": null\n    }\n  },\n  {\n    \"$set\": {\n      \"batchesLaunched\": { \"$add\": [{ \"$ifNull\": [\"$batchesLaunched\", 0] }, 1] },\n      \"updatedAt\": \"$$NOW\",\n      \"updatedAtDate\": { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } },\n      \"updatedBy\": {{ JSON.stringify($workflow.name) }}\n    }\n  },\n  {\n    \"$merge\": {\n      \"into\": \"Datafastoperationlogs\",\n      \"on\": \"_id\",\n      \"whenMatched\": \"merge\",\n      \"whenNotMatched\": \"discard\"\n    }\n  }\n]"
+      },
+      "id": "45d5b93f-e67c-4423-a000-08a71234d468",
+      "name": "MongoDB_IncrBatchesLaunched",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        6220,
+        940
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "notes": "Incrementa atómicamente batchesLaunched en el log del Controlador usando su clave única funcional."
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "={{ $('Code_ValidateProcessBlueprint').item.json.collectionName }}",
+        "query": "=[\n  {\n    \"$match\": {\n      \"processCustomId\": { \"$exists\": false },\n      \"batchStatus\": { \"$nin\": [\"CLAIMED\", \"PROCESSED\"] }\n    }\n  },\n  {\n    \"$count\": \"remainingCount\"\n  }\n]"
+      },
+      "id": "5cf93a65-5ab5-429e-a4e0-bab22c0efd4f",
+      "name": "MongoDB_CheckRemainingPending",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        6660,
+        940
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const prevCtx = $('Code_EvalClaimedCount').first().json;\nconst firstItem = $input.first()?.json;\nconst remainingCount = firstItem?.remainingCount || 0;\n\nreturn [{\n  json: {\n    ...prevCtx,\n    remainingCount: remainingCount,\n    nextBatchIndex: prevCtx.batchIndex + 1\n  }\n}];"
+      },
+      "id": "241a5c50-9d37-435b-8d71-90c3cdec6eb8",
+      "name": "Code_EvalNextIteration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6880,
+        940
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.remainingCount }}",
+              "operation": "larger"
+            }
+          ]
+        }
+      },
+      "id": "ec3a825f-2e3b-492a-909c-b6e23f3b5222",
+      "name": "If_HasMorePending",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        7100,
+        1080
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// R-BATCH2: cierre con el resultado real de los workers (Code_EvalWorkers).\nconst ctx = $('Code_ValidateProcessBlueprint').first().json;\nconst ev = $input.first().json;\nconst startTime = new Date(ctx.startTimestamp).getTime();\nconst endTime = Date.now();\nconst durationSeconds = Number(((endTime - startTime) / 1000).toFixed(2));\nconst endIso = new Date(endTime).toISOString();\nconst hasFailures = ev.failed > 0;\nconst errorMessage = hasFailures\n  ? `${ev.failed} de ${ev.launched} lotes fallaron (batchIndex ${ev.failedBatches.join(\", \")})`\n  : null;\n\n// Pipeline de cierre de Datafastprocessmetrics. Solo toca la metrica de esta corrida (currentProcessCustomId).\n// SUCCESS: solo desde RUNNING. FAILED: si el ErrorHandler ya la marco FAILED por un worker caido, no suma otro fallo.\nconst end = { \"$dateFromString\": { \"dateString\": endIso } };\nconst audit = {\n  updatedAt: \"$$NOW\",\n  updatedAtDate: { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } },\n  updatedBy: { \"$literal\": ctx.processName }\n};\nconst tail = [\n  { \"$unset\": [\"_id\", \"__wasRunning\"] },\n  { \"$merge\": { into: \"Datafastprocessmetrics\", on: \"processName\", whenMatched: \"replace\", whenNotMatched: \"discard\" } }\n];\nconst pipeline = hasFailures\n  ? [\n      { \"$match\": { processName: ctx.processName, currentProcessCustomId: ctx.processCustomId, currentStatus: { \"$in\": [\"RUNNING\", \"FAILED\"] } } },\n      { \"$set\": { __wasRunning: { \"$eq\": [\"$currentStatus\", \"RUNNING\"] } } },\n      { \"$set\": {\n          currentStatus: \"FAILED\",\n          endTimestamp: end,\n          lastExecutionDurationSeconds: durationSeconds,\n          totalFailedCount: { \"$cond\": [\"$__wasRunning\", { \"$add\": [{ \"$ifNull\": [\"$totalFailedCount\", 0] }, 1] }, \"$totalFailedCount\"] },\n          errorsHistory: { \"$cond\": [\"$__wasRunning\", { \"$concatArrays\": [{ \"$ifNull\": [\"$errorsHistory\", []] }, [{\n            processCustomId: { \"$literal\": ctx.processCustomId },\n            operationName: \"batch_controller\",\n            nodeName: \"Code_EvalWorkers\",\n            message: { \"$literal\": errorMessage },\n            timestamp: \"$$NOW\"\n          }]] }, \"$errorsHistory\"] },\n          ...audit\n      } },\n      ...tail\n    ]\n  : [\n      { \"$match\": { processName: ctx.processName, currentProcessCustomId: ctx.processCustomId, currentStatus: \"RUNNING\" } },\n      { \"$set\": {\n          currentStatus: \"SUCCESS\",\n          endTimestamp: end,\n          lastExecutionDurationSeconds: durationSeconds,\n          totalSuccessCount: { \"$add\": [{ \"$ifNull\": [\"$totalSuccessCount\", 0] }, 1] },\n          totalDurationSecondsSum: { \"$add\": [{ \"$ifNull\": [\"$totalDurationSecondsSum\", 0] }, durationSeconds] },\n          lastSuccessfulExecution: { endTimestamp: end, operationDate: end },\n          ...audit\n      } },\n      { \"$set\": { averageDurationSeconds: { \"$round\": [{ \"$divide\": [\"$totalDurationSecondsSum\", \"$totalSuccessCount\"] }, 2] } } },\n      ...tail\n    ];\n\nreturn [{\n  json: {\n    processCustomId: ctx.processCustomId,\n    processName: ctx.processName,\n    operationName: \"batch_controller\",\n    moduleExecutionId: ctx.moduleExecutionId,\n    status: hasFailures ? \"FAILED\" : \"COMPLETED\",\n    metricStatus: hasFailures ? \"FAILED\" : \"SUCCESS\",\n    batchesLaunched: ev.launched,\n    batchesFailed: ev.failed,\n    failedBatches: ev.failedBatches,\n    errorMessage,\n    endTimestamp: endIso,\n    durationSeconds,\n    updatedAt: endIso,\n    metricsPipelineJson: JSON.stringify(pipeline)\n  }\n}];"
+      },
+      "id": "e60315f2-7c68-4f84-8bc8-b796745a5518",
+      "name": "Code_PrepareFinishController",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6880,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastoperationlogs",
+        "query": "=[\n  {\n    \"$match\": {\n      \"processCustomId\": \"{{ $('Code_PrepareFinishController').item.json.processCustomId }}\",\n      \"operationName\": \"batch_controller\",\n      \"parallelizationValue\": null\n    }\n  },\n  {\n    \"$set\": {\n      \"status\": {{ JSON.stringify($('Code_PrepareFinishController').item.json.status) }},\n      \"batchesFailed\": {{ $('Code_PrepareFinishController').item.json.batchesFailed }},\n      \"errorMessage\": {{ JSON.stringify($('Code_PrepareFinishController').item.json.errorMessage) }},\n      \"endTimestamp\": { \"$dateFromString\": { \"dateString\": \"{{ $('Code_PrepareFinishController').item.json.endTimestamp }}\" } },\n      \"durationSeconds\": {{ $('Code_PrepareFinishController').item.json.durationSeconds }},\n      \"updatedAt\": \"$$NOW\",\n      \"updatedAtDate\": { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } },\n      \"updatedBy\": {{ JSON.stringify($workflow.name) }}\n    }\n  },\n  {\n    \"$merge\": {\n      \"into\": \"Datafastoperationlogs\",\n      \"on\": \"_id\",\n      \"whenMatched\": \"merge\",\n      \"whenNotMatched\": \"discard\"\n    }\n  }\n]"
+      },
+      "id": "36461b75-ed37-4c95-b91b-7d8556018c2c",
+      "name": "MongoDB_FinishControllerLog",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        7100,
+        1300
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "notes": "Cierra el log del Controlador en COMPLETED o FAILED (R-BATCH2) filtrando por clave única funcional."
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastprocessmetrics",
+        "query": "={{ $('Code_PrepareFinishController').first().json.metricsPipelineJson }}"
+      },
+      "id": "f4f37b08-82f9-4e32-87a9-554d0cdda8ac",
+      "name": "MongoDB_CloseProcessMetrics",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        7320,
+        1300
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "notes": "R-BATCH2: cierra Datafastprocessmetrics de esta corrida en SUCCESS o FAILED con el pipeline de Code_PrepareFinishController."
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "batch-worker",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "4acf1969-cb0b-49dc-8471-ec16471432ec",
+      "name": "Webhook_BatchWorker",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        2700,
+        2000
+      ],
+      "webhookId": "batch-worker-webhook-id"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({\n  status: \"RUNNING\",\n  n8nExecutionId: $execution.id,\n  processCustomId: $('Code_PrepareWorkerRunningLog').first().json.processCustomId,\n  batchIndex: $('Code_PrepareWorkerRunningLog').first().json.batchIndex\n}) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "0b8eff80-c0e9-46c0-94e7-05ffce0c1922",
+      "name": "Respond_WorkerAck",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        3360,
+        2000
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawInput = $input.first()?.json;\nconst payload = (rawInput && rawInput.body) ? rawInput.body : (rawInput || {});\nconst now = new Date().toISOString();\n\nconst batchIndex = (typeof payload.batchIndex !== 'undefined') ? parseInt(payload.batchIndex, 10) : 0;\n\n// Log de sub-operación batch en Datafastoperationlogs (13 campos requeridos)\n// Clave funcional primaria única: { processCustomId, operationName: \"batch_worker\", parallelizationValue: batchIndex }\nreturn [{\n  json: {\n    processCustomId: payload.processCustomId,\n    processName: payload.processName || \"SampleBatchProcess\",\n    operationName: payload.operationName || \"batch_worker\",\n    parallelizationValue: batchIndex,\n    isSubOperation: true,\n    dependencies: [],\n    status: \"RUNNING\",\n    n8nProcessExecutionId: payload.n8nParentExecutionId || $execution.id,\n    n8nExecutionId: $execution.id,\n    n8nParentExecutionId: payload.n8nParentExecutionId || null,\n    operationSpecificDate: payload.operationSpecificDate || now.substring(0, 10),\n    triggeredBy: payload.triggeredBy || \"manual\",\n    moduleName: payload.moduleName || \"STANDALONE\",\n    moduleStage: payload.moduleStage !== undefined ? payload.moduleStage : 1,\n    moduleExecutionId: payload.moduleExecutionId || \"STANDALONE\",\n    n8nModuleExecutionId: payload.n8nModuleExecutionId || null,\n    sequenceExecutionId: payload.sequenceExecutionId || null,\n    n8nSequenceExecutionId: payload.n8nSequenceExecutionId || null,\n    collectionName: payload.collectionName || \"RawDataCollection\",\n    batchIndex: batchIndex,\n    batchSize: payload.batchSize || 1000,\n    claimedCount: payload.claimedCount || 0,\n    retryAttempts: 3,\n    retryCount: 0,\n    isSelected: true,\n    errorHistory: [],\n    executionHistory: [],\n    startTimestamp: now,\n    createdAt: now,\n    createdAtDate: now.split(\"T\")[0],\n    updatedAt: now,\n    updatedAtDate: now.split(\"T\")[0],\n    updatedBy: $workflow.name\n  }\n}];"
+      },
+      "id": "7bac1c6f-c8e3-45fd-b05b-07016913624b",
+      "name": "Code_PrepareWorkerRunningLog",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2920,
+        2000
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "collection": "Datafastoperationlogs",
+        "fields": "={{ $json.keys().filter((key) => ['id','_id'].indexOf(key) === -1).join(',') }}",
+        "options": {
+          "dateFields": "createdAt,createdAtDate,updatedAt,updatedAtDate,startTimestamp"
+        }
+      },
+      "id": "2126560c-8567-4289-96bf-8dc543a8a4b9",
+      "name": "MongoDB_InsertWorkerRunningLog",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        3140,
+        2000
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "notes": "Inserta el documento RUNNING del Worker en Datafastoperationlogs con extracción dinámica de campos."
+    },
+    {
+      "parameters": {},
+      "id": "25490bfc-aac8-425b-bb76-d8ec021bc11a",
+      "name": "Code_BusinessLogicPlaceholder",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3580,
+        2000
+      ],
+      "notes": "PUNTO DE EXTENSIÓN: Reemplazar o conectar aquí la lógica de negocio del proceso. El último nodo debe conectar a MongoDB_ExecuteBatchBusinessPipeline."
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "={{ $('Code_PrepareWorkerRunningLog').item.json.collectionName }}",
+        "query": "=[\n  {\n    \"$match\": {\n      \"processCustomId\": \"{{ $('Code_PrepareWorkerRunningLog').item.json.processCustomId }}\",\n      \"batchIndex\": {{ $('Code_PrepareWorkerRunningLog').item.json.batchIndex }},\n      \"batchStatus\": \"CLAIMED\"\n    }\n  },\n  {\n    \"$set\": {\n      \"batchStatus\": \"PROCESSED\",\n      \"processedAt\": \"$$NOW\",\n      \"processedByBatchId\": \"{{ $('Code_PrepareWorkerRunningLog').item.json.processCustomId }}\"\n    }\n  },\n  {\n    \"$merge\": {\n      \"into\": \"{{ $('Code_PrepareWorkerRunningLog').item.json.collectionName }}\",\n      \"on\": \"_id\",\n      \"whenMatched\": \"merge\"\n    }\n  }\n]"
+      },
+      "id": "27de830e-202c-4542-8602-1e5fded6b38d",
+      "name": "MongoDB_ExecuteBatchBusinessPipeline",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        3800,
+        2000
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "notes": "Pipeline Server-Side ($merge). Adaptar el $set con los campos de negocio reales del proceso."
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "={{ $('Code_PrepareWorkerRunningLog').item.json.collectionName }}",
+        "query": "=[\n  {\n    \"$match\": {\n      \"processCustomId\": \"{{ $('Code_PrepareWorkerRunningLog').item.json.processCustomId }}\",\n      \"batchIndex\": {{ $('Code_PrepareWorkerRunningLog').item.json.batchIndex }},\n      \"batchStatus\": \"PROCESSED\"\n    }\n  },\n  {\n    \"$count\": \"processedCount\"\n  }\n]"
+      },
+      "id": "0ad60e07-8b82-49fd-b3b7-d35747cfec19",
+      "name": "MongoDB_CountProcessedDocs",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        4060,
+        2000
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const workerMeta = $('Code_PrepareWorkerRunningLog').first().json;\nconst countItem = $('MongoDB_CountProcessedDocs').first()?.json;\nconst processedCount = countItem?.processedCount || 0;\n\nconst startIso = workerMeta.startTimestamp;\nconst startTime = new Date(startIso).getTime();\nconst endTime = new Date().getTime();\nconst durationSeconds = (endTime - startTime) / 1000;\nconst endIso = new Date(endTime).toISOString();\n\nreturn [{\n  json: {\n    processCustomId: workerMeta.processCustomId,\n    processName: workerMeta.processName,\n    operationName: workerMeta.operationName,\n    parallelizationValue: workerMeta.parallelizationValue,\n    moduleExecutionId: workerMeta.moduleExecutionId,\n    status: \"COMPLETED\",\n    endTimestamp: endIso,\n    durationSeconds: durationSeconds,\n    processedCount: processedCount,\n    updatedAt: endIso\n  }\n}];"
+      },
+      "id": "b75eb601-ad11-4f8b-90c5-691a159ff1a9",
+      "name": "Code_PrepareCompletedWorkerLog",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4240,
+        2000
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastoperationlogs",
+        "query": "=[\n  {\n    \"$match\": {\n      \"processCustomId\": \"{{ $('Code_PrepareCompletedWorkerLog').item.json.processCustomId }}\",\n      \"operationName\": \"{{ $('Code_PrepareCompletedWorkerLog').item.json.operationName }}\",\n      \"parallelizationValue\": {{ $('Code_PrepareCompletedWorkerLog').item.json.parallelizationValue }}\n    }\n  },\n  {\n    \"$set\": {\n      \"status\": \"COMPLETED\",\n      \"endTimestamp\": { \"$dateFromString\": { \"dateString\": \"{{ $('Code_PrepareCompletedWorkerLog').item.json.endTimestamp }}\" } },\n      \"durationSeconds\": {{ $('Code_PrepareCompletedWorkerLog').item.json.durationSeconds }},\n      \"processedCount\": {{ $('Code_PrepareCompletedWorkerLog').item.json.processedCount }},\n      \"updatedAt\": \"$$NOW\",\n      \"updatedAtDate\": { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } },\n      \"updatedBy\": {{ JSON.stringify($workflow.name) }}\n    }\n  },\n  {\n    \"$merge\": {\n      \"into\": \"Datafastoperationlogs\",\n      \"on\": \"_id\",\n      \"whenMatched\": \"merge\",\n      \"whenNotMatched\": \"discard\"\n    }\n  }\n]"
+      },
+      "id": "62e77121-559b-49f8-8c58-bfccdbdb7930",
+      "name": "MongoDB_UpdateWorkerLogCompleted",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        4460,
+        2000
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "notes": "Sella el log del Worker como COMPLETED por su clave funcional única { processCustomId, operationName, parallelizationValue }."
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastoperationlogs",
+        "query": "=[\n  {\n    \"$match\": {\n      \"processCustomId\": \"{{ $('Code_PrepareCompletedWorkerLog').item.json.processCustomId }}\",\n      \"operationName\": \"batch_controller\",\n      \"parallelizationValue\": null\n    }\n  },\n  {\n    \"$set\": {\n      \"batchesCompleted\": { \"$add\": [{ \"$ifNull\": [\"$batchesCompleted\", 0] }, 1] },\n      \"updatedAt\": \"$$NOW\",\n      \"updatedAtDate\": { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } },\n      \"updatedBy\": {{ JSON.stringify($workflow.name) }}\n    }\n  },\n  {\n    \"$merge\": {\n      \"into\": \"Datafastoperationlogs\",\n      \"on\": \"_id\",\n      \"whenMatched\": \"merge\",\n      \"whenNotMatched\": \"discard\"\n    }\n  }\n]"
+      },
+      "id": "93520b85-1cb8-4877-97de-e3c1ad6b1961",
+      "name": "MongoDB_IncrBatchesCompleted",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        4680,
+        2000
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "notes": "Incrementa atómicamente batchesCompleted en el log del Controlador por clave única funcional."
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastoperationlogs",
+        "query": "=[\n  { \"$match\": { \"processCustomId\": {{ JSON.stringify($('Code_ValidateProcessBlueprint').first().json.processCustomId) }} } },\n  {\n    \"$group\": {\n      \"_id\": null,\n      \"controllerFound\": { \"$max\": { \"$cond\": [{ \"$eq\": [\"$operationName\", \"batch_controller\"] }, 1, 0] } },\n      \"launched\": { \"$max\": { \"$cond\": [{ \"$eq\": [\"$operationName\", \"batch_controller\"] }, { \"$ifNull\": [\"$batchesLaunched\", 0] }, 0] } },\n      \"completed\": { \"$sum\": { \"$cond\": [{ \"$and\": [{ \"$ne\": [\"$operationName\", \"batch_controller\"] }, { \"$eq\": [\"$status\", \"COMPLETED\"] }] }, 1, 0] } },\n      \"failed\": { \"$sum\": { \"$cond\": [{ \"$and\": [{ \"$ne\": [\"$operationName\", \"batch_controller\"] }, { \"$eq\": [\"$status\", \"FAILED\"] }] }, 1, 0] } },\n      \"active\": { \"$sum\": { \"$cond\": [{ \"$and\": [{ \"$ne\": [\"$operationName\", \"batch_controller\"] }, { \"$in\": [\"$status\", [\"PENDING\", \"QUEUED\", \"RUNNING\"]] }] }, 1, 0] } },\n      \"failedBatches\": { \"$push\": { \"$cond\": [{ \"$and\": [{ \"$ne\": [\"$operationName\", \"batch_controller\"] }, { \"$eq\": [\"$status\", \"FAILED\"] }] }, \"$parallelizationValue\", null] } }\n    }\n  }\n]"
+      },
+      "id": "0e97971b-4ecb-4d1d-8a39-d302cdc33649",
+      "name": "MongoDB_CountWorkerLogs",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        6220,
+        1320
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "notes": "R-BATCH2: cuenta los logs de los workers del processCustomId por estado y lee batchesLaunched del controlador."
+    },
+    {
+      "parameters": {
+        "jsCode": "// R-BATCH2: el controlador solo cierra cuando todos los lotes lanzados terminaron.\n// Solo el controlador sabe cuando ya no quedan documentos nuevos: en ese punto batchesLaunched deja de crecer\n// y es el total de lotes. Cada worker acaba con su log en COMPLETED o FAILED (el mismo worker, el ErrorHandler\n// o el reconciliador), asi que el bucle termina sin topes de tiempo.\nconst ctx = $('Code_ValidateProcessBlueprint').first().json;\nconst s = $input.first()?.json || {};\nconst launched = Number(s.launched || 0);\nconst completed = Number(s.completed || 0);\nconst failed = Number(s.failed || 0);\nconst failedBatches = (s.failedBatches || []).filter((v) => v !== null && v !== undefined).sort((a, b) => a - b);\n\nreturn [{\n  json: {\n    processCustomId: ctx.processCustomId,\n    processName: ctx.processName,\n    controllerFound: s.controllerFound === 1,\n    launched,\n    completed,\n    failed,\n    active: Number(s.active || 0),\n    failedBatches,\n    allDone: completed + failed >= launched\n  }\n}];"
+      },
+      "id": "bb8a1073-e832-4f17-90af-96ca2a948f0c",
+      "name": "Code_EvalWorkers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6440,
+        1320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.allDone }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "d243606c-2dff-43e8-ac43-fd52ac622b13",
+      "name": "If_WorkersDone",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        6660,
+        1320
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        6440,
+        1460
+      ],
+      "id": "540504fb-a7e5-4481-b165-3c9c339adcf5",
+      "name": "Wait_WorkersPolling",
+      "webhookId": "e602dbd5-b466-4cee-adcb-10c07a6ee2af"
+    }
+  ],
+  "connections": {
+    "Webhook_BatchController": {
+      "main": [
+        [
+          {
+            "node": "Code_InitControllerParams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_InitControllerParams": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchDatafastprocess",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_FetchDatafastprocess": {
+      "main": [
+        [
+          {
+            "node": "Code_ValidateProcessBlueprint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_ValidateProcessBlueprint": {
+      "main": [
+        [
+          {
+            "node": "If_ValidBlueprint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_ValidBlueprint": {
+      "main": [
+        [
+          {
+            "node": "Respond_ControllerAck",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_ErrorInvalidProcess",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond_ControllerAck": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareControllerLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareControllerLog": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_InsertControllerLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_InsertControllerLog": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchProcessMetricsStart",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_FetchProcessMetricsStart": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareProcessMetricsRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareProcessMetricsRunning": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpsertProcessMetricsRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_UpsertProcessMetricsRunning": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareAtomicLock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareAtomicLock": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_AtomicServerSideLock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_AtomicServerSideLock": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_CountClaimedForBatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_CountClaimedForBatch": {
+      "main": [
+        [
+          {
+            "node": "Code_EvalClaimedCount",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_EvalClaimedCount": {
+      "main": [
+        [
+          {
+            "node": "If_HasClaimedDocs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_HasClaimedDocs": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_IncrBatchesLaunched",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MongoDB_CountWorkerLogs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP_DispatchBatchWorkerAsync": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_CheckRemainingPending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_IncrBatchesLaunched": {
+      "main": [
+        [
+          {
+            "node": "HTTP_DispatchBatchWorkerAsync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_CheckRemainingPending": {
+      "main": [
+        [
+          {
+            "node": "Code_EvalNextIteration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_EvalNextIteration": {
+      "main": [
+        [
+          {
+            "node": "If_HasMorePending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_HasMorePending": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareAtomicLock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MongoDB_CountWorkerLogs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareFinishController": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_FinishControllerLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_FinishControllerLog": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_CloseProcessMetrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook_BatchWorker": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareWorkerRunningLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond_WorkerAck": {
+      "main": [
+        [
+          {
+            "node": "Code_BusinessLogicPlaceholder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareWorkerRunningLog": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_InsertWorkerRunningLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_InsertWorkerRunningLog": {
+      "main": [
+        [
+          {
+            "node": "Respond_WorkerAck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_BusinessLogicPlaceholder": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_ExecuteBatchBusinessPipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_ExecuteBatchBusinessPipeline": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_CountProcessedDocs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_CountProcessedDocs": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareCompletedWorkerLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareCompletedWorkerLog": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateWorkerLogCompleted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_UpdateWorkerLogCompleted": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_IncrBatchesCompleted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_CountWorkerLogs": {
+      "main": [
+        [
+          {
+            "node": "Code_EvalWorkers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_EvalWorkers": {
+      "main": [
+        [
+          {
+            "node": "If_WorkersDone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_WorkersDone": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareFinishController",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait_WorkersPolling",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait_WorkersPolling": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_CountWorkerLogs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "7b9f51c8c39f06d251205ec27e32f910984f59469ae5a191564680e513534c03"
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "AbgAI4dfkto9XyCU"
+  }
+}

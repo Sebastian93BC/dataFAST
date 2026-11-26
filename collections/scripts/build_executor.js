@@ -1,0 +1,167 @@
+/**
+ * Genera el JSON del workflow ejecutor de un proceso:
+ *   dataFAST_operations_<processName>_v<version>
+ *
+ * La logica viene del nodo built_workflow del antiguo workflow
+ * Sidis_dataFast_Sync_Blueprint (eliminado); se conserva tal cual, solo envuelta
+ * en funcion para ejecutarse fuera de n8n. El JSON resultante se importa a n8n a mano
+ * (Workflows > Import from file) o lo despliega deploy/deploy.py. Lo llaman generate_process_json.js
+ * y build_project.js.
+ *
+ * Con options.deterministic los ids de nodo salen de un hash del processName (mismo blueprint,
+ * mismo JSON), para que build_project.js --check pueda comparar lo versionado con lo regenerado.
+ */
+
+const crypto = require("crypto");
+
+function buildWorkflowOutput(inputDoc, credentials, options = {}) {
+  const $input = { first: () => ({ json: inputDoc }) };
+// 1. Desempaquetar de forma segura el documento maestro de Datafastprocess
+const blueprint = $input.first().json;
+
+const processName = blueprint.processName;
+const moduleName = blueprint.moduleName || "DefaultModule";
+const version = blueprint.version || 1;
+const operations = blueprint.operations || [];
+const N = operations.length;
+
+// Utilitario para generar IDs de nodo únicos compatibles con el formato nativo de n8n
+let idCounter = 0;
+function generateN8nId() {
+  if (options.deterministic) {
+    const h = crypto.createHash("sha256").update(`${moduleName}/${processName}#${idCounter++}`).digest("hex");
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${"89ab"[parseInt(h[16], 16) & 3]}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+    const r = Math.random() * 16 | 0;
+    const v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+}
+
+// 2. Declaración de Identificadores de Infraestructura Fijos
+const webhookId = generateN8nId();
+const webhookHookId = generateN8nId();
+const respondId = generateN8nId();
+const prepRunningId = generateN8nId();
+const mongoRunningId = generateN8nId();
+const switchId = generateN8nId();
+const calcDurationId = generateN8nId();
+const mongoCompletedId = generateN8nId();
+const unroutedCodeId = generateN8nId();
+const unroutedMongoId = generateN8nId();
+
+const instanceId = "7b9f51c8c39f06d251205ec27e32f910984f59469ae5a191564680e513534c03";
+
+// Referencia a la credencial MongoDB de n8n, leida del credentials.json junto a la planilla
+const mongoCredentials = { mongoDb: credentials.mongoDb };
+
+// 3. Inicialización de los Nodos Estáticos Universales del Ciclo de Vida
+const nodes = [
+  {
+    "parameters": { "httpMethod": "POST", "path": `${processName}`, "responseMode": "responseNode", "options": {} },
+    "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [1000, 760], "id": webhookId,
+    "name": "Webhook_ReceiveSingleOp", "webhookId": webhookHookId
+  },
+  {
+    "parameters": { "respondWith": "json", "responseBody": "={\n  \"n8nExecutionId\": \"{{ $execution.id }}\"\n}", "options": { "responseCode": 200 } },
+    "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.2, "position": [1240, 760], "id": respondId,
+    "name": "Respond_ReturnExecutionId", "alwaysOutputData": true
+  },
+  {
+    // [FIX 12] El ejecutor graba su propio n8nExecutionId al arrancar, antes de cualquier nodo que pueda fallar
+    "parameters": { "jsCode": "const config = $input.first().json.body;\nconst now = new Date().toISOString();\n\nreturn {\n  json: {\n    _id: config._id,\n    operationConfig: config,\n    status: \"RUNNING\",\n    startTimestamp: now,\n    updatedAt: now,\n    n8nExecutionId: $execution.id\n  }\n};" },
+    "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [1460, 760], "id": prepRunningId, "name": "Code_PrepareRunning"
+  },
+  {
+    "parameters": {
+      "operation": "update", "collection": "Datafastoperationlogs", "updateKey": "_id",
+      "fields": "status,updatedAt,startTimestamp,n8nExecutionId",  // [FIX 12] + n8nExecutionId
+      "options": { "dateFields": "updatedAt,startTimestamp", "useDotNotation": true }
+    },
+    "type": "n8n-nodes-base.mongoDb", "typeVersion": 1.1, "position": [1680, 760], "id": mongoRunningId,
+    "name": "MongoDB_UpdateToRunning", "credentials": mongoCredentials
+  },
+  {
+    "parameters": { "rules": { "values": [] }, "options": { "fallbackOutput": "extra" } },
+    "type": "n8n-nodes-base.switch", "typeVersion": 3.2, "position": [1880, 740], "id": switchId, "name": "Switch_RouteOperation"
+  },
+  {
+    "parameters": { "jsCode": "// Recuperación segura de contexto absoluto\nconst startIso = $('Code_PrepareRunning').first().json.startTimestamp;\nconst configId = $('Code_PrepareRunning').first().json._id;\n\nconst startTime = new Date(startIso).getTime();\nconst endTime = new Date().getTime();\n\nconst durationSeconds = (endTime - startTime) / 1000;\n\nreturn {\n  json: {\n    _id: configId,\n    status: \"COMPLETED\",\n    endTimestamp: new Date(endTime).toISOString(),\n    durationSeconds: durationSeconds,\n    updatedAt: new Date(endTime).toISOString()\n  }\n};" },
+    "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [2420, 760], "id": calcDurationId, "name": "Code_CalculateDuration"
+  },
+  {
+    "parameters": { "operation": "update", "collection": "Datafastoperationlogs", "updateKey": "_id", "fields": "status,endTimestamp,durationSeconds,updatedAt", "options": { "dateFields": "endTimestamp,updatedAt" } },
+    "type": "n8n-nodes-base.mongoDb", "typeVersion": 1.1, "position": [2640, 760], "id": mongoCompletedId,
+    "name": "MongoDB_UpdateToCompleted", "credentials": mongoCredentials
+  }
+];
+
+// [FIX 4] Nodos estáticos de la red de seguridad (operación sin ruta -> FAILED)
+const unroutedY = 740 + Math.round(((N - 1) / 2) * 160) + 200;
+
+nodes.push({
+  "parameters": { "jsCode": "const cfg = $('Code_PrepareRunning').first().json;\nconst now = new Date().toISOString();\n\nreturn {\n  json: {\n    _id: cfg._id,\n    status: \"FAILED\",\n    errorMessage: \"operationName sin ruta en el ejecutor: \" + cfg.operationConfig.operationName,\n    updatedAt: now\n  }\n};" },
+  "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [2180, unroutedY], "id": unroutedCodeId, "name": "Code_UnroutedFailure"
+});
+nodes.push({
+  "parameters": { "operation": "update", "collection": "Datafastoperationlogs", "updateKey": "_id", "fields": "status,errorMessage,updatedAt", "options": { "dateFields": "updatedAt" } },
+  "type": "n8n-nodes-base.mongoDb", "typeVersion": 1.1, "position": [2400, unroutedY], "id": unroutedMongoId,
+  "name": "MongoDB_MarkUnrouted", "credentials": mongoCredentials
+});
+
+// 4. Mapa de Conexiones Base Estáticas
+const connections = {
+  "Webhook_ReceiveSingleOp": { "main": [[{ "node": "Respond_ReturnExecutionId", "type": "main", "index": 0 }]] },
+  "Respond_ReturnExecutionId": { "main": [[{ "node": "Code_PrepareRunning", "type": "main", "index": 0 }]] },
+  "Code_PrepareRunning": { "main": [[{ "node": "MongoDB_UpdateToRunning", "type": "main", "index": 0 }]] },
+  "MongoDB_UpdateToRunning": { "main": [[{ "node": "Switch_RouteOperation", "type": "main", "index": 0 }]] },
+  "Switch_RouteOperation": { "main": [] },
+  "Code_CalculateDuration": { "main": [[{ "node": "MongoDB_UpdateToCompleted", "type": "main", "index": 0 }]] },
+  "Code_UnroutedFailure": { "main": [[{ "node": "MongoDB_MarkUnrouted", "type": "main", "index": 0 }]] }
+};
+
+const switchNodeRef = nodes.find(n => n.name === "Switch_RouteOperation");
+
+// 5. Inyección de Sub-Operaciones
+operations.forEach((op, index) => {
+  const noOpName = `NoOp_${op.operationName}_${op.operationType}`;
+  const noOpId = generateN8nId();
+  const fixedX = 2180;
+  const computedY = 740 + Math.round((index - (N - 1) / 2) * 160);
+
+  switchNodeRef.parameters.rules.values.push({
+    "conditions": {
+      "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+      "conditions": [ { "id": generateN8nId(), "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}", "rightValue": op.operationName, "operator": { "type": "string", "operation": "equals" } } ],
+      "combinator": "and"
+    },
+    "renameOutput": true, "outputKey": op.operationName
+  });
+  nodes.push({ "parameters": {}, "type": "n8n-nodes-base.noOp", "typeVersion": 1, "position": [fixedX, computedY], "id": noOpId, "name": noOpName });
+  connections["Switch_RouteOperation"].main.push([{ "node": noOpName, "type": "main", "index": 0 }]);
+  connections[noOpName] = { "main": [[{ "node": "Code_CalculateDuration", "type": "main", "index": 0 }]] };
+});
+
+// [FIX 4] Salida EXTRA del Switch (después de las N rutas)
+connections["Switch_RouteOperation"].main.push([{ "node": "Code_UnroutedFailure", "type": "main", "index": 0 }]);
+
+// 6. Payload Final
+return {
+  json: {
+    name: `${moduleName}_${processName}`,
+    active: true,
+    nodes: nodes,
+    connections: connections,
+    pinData: {},
+    settings: { "executionOrder": "v1", "saveDataErrorExecution": "all", "saveDataSuccessExecution": "all", "saveManualExecutions": true, "saveExecutionProgress": true, "callerPolicy": "workflowsFromSameOwner", "executionTimeout": -1, "errorWorkflow": "AbgAI4dfkto9XyCU" },
+    meta: { "templateCredsSetupCompleted": true, "instanceId": instanceId }
+  }
+};
+}
+
+function buildExecutorWorkflow(blueprint, credentials, options) {
+  return buildWorkflowOutput(blueprint, credentials, options).json;
+}
+
+module.exports = { buildExecutorWorkflow };

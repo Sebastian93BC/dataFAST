@@ -1,0 +1,375 @@
+{
+  "name": "DMS_01_base_demo",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "01_base_demo",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        760
+      ],
+      "id": "8d765162-d021-4bb5-91a3-b0a3b65dd23f",
+      "name": "Webhook_ReceiveSingleOp",
+      "webhookId": "21c346c1-87d3-48e5-8fb6-9b6ff94189bb"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"n8nExecutionId\": \"{{ $execution.id }}\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1240,
+        760
+      ],
+      "id": "c3aa2d6f-bf01-4b98-b298-e29acd142284",
+      "name": "Respond_ReturnExecutionId",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $input.first().json.body;\nconst now = new Date().toISOString();\n\nreturn {\n  json: {\n    _id: config._id,\n    operationConfig: config,\n    status: \"RUNNING\",\n    startTimestamp: now,\n    updatedAt: now,\n    n8nExecutionId: $execution.id\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1460,
+        760
+      ],
+      "id": "6f3cd4ba-d667-48e9-9208-ef69e2b7110b",
+      "name": "Code_PrepareRunning"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "_id",
+        "fields": "status,updatedAt,startTimestamp,n8nExecutionId",
+        "options": {
+          "dateFields": "updatedAt,startTimestamp",
+          "useDotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        760
+      ],
+      "id": "f7f4799c-f246-4f5d-8d92-5eb841ae0d94",
+      "name": "MongoDB_UpdateToRunning",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9fde2383-f082-43bd-b485-2d0621744957",
+                    "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
+                    "rightValue": "01_normaliza",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "01_normaliza"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "76668c82-b13e-4c54-88f2-ccaacf3cc6e9",
+                    "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
+                    "rightValue": "02_enriquece",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "02_enriquece"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1880,
+        740
+      ],
+      "id": "bd501286-412e-4b47-a271-1bb95c5ddc18",
+      "name": "Switch_RouteOperation"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recuperación segura de contexto absoluto\nconst startIso = $('Code_PrepareRunning').first().json.startTimestamp;\nconst configId = $('Code_PrepareRunning').first().json._id;\n\nconst startTime = new Date(startIso).getTime();\nconst endTime = new Date().getTime();\n\nconst durationSeconds = (endTime - startTime) / 1000;\n\nreturn {\n  json: {\n    _id: configId,\n    status: \"COMPLETED\",\n    endTimestamp: new Date(endTime).toISOString(),\n    durationSeconds: durationSeconds,\n    updatedAt: new Date(endTime).toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        760
+      ],
+      "id": "1e568ccb-41ca-4301-b25e-87f3c56993a2",
+      "name": "Code_CalculateDuration"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "_id",
+        "fields": "status,endTimestamp,durationSeconds,updatedAt",
+        "options": {
+          "dateFields": "endTimestamp,updatedAt"
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        760
+      ],
+      "id": "cfc5c8a2-9fb2-42fa-9fc0-135c7ffbc09b",
+      "name": "MongoDB_UpdateToCompleted",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Code_PrepareRunning').first().json;\nconst now = new Date().toISOString();\n\nreturn {\n  json: {\n    _id: cfg._id,\n    status: \"FAILED\",\n    errorMessage: \"operationName sin ruta en el ejecutor: \" + cfg.operationConfig.operationName,\n    updatedAt: now\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2180,
+        1020
+      ],
+      "id": "9e829165-e67c-4196-bf38-1dfd0e4029a6",
+      "name": "Code_UnroutedFailure"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "_id",
+        "fields": "status,errorMessage,updatedAt",
+        "options": {
+          "dateFields": "updatedAt"
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        1020
+      ],
+      "id": "ae48744b-e6a1-48d5-afbc-b502cfe60872",
+      "name": "MongoDB_MarkUnrouted",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2180,
+        660
+      ],
+      "id": "c4b3c19d-2091-412f-a46a-bdd523c717fb",
+      "name": "NoOp_01_normaliza_aggregation"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2180,
+        820
+      ],
+      "id": "a9f6b248-4603-4e84-a870-817e45972b0d",
+      "name": "NoOp_02_enriquece_aggregation"
+    }
+  ],
+  "connections": {
+    "Webhook_ReceiveSingleOp": {
+      "main": [
+        [
+          {
+            "node": "Respond_ReturnExecutionId",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond_ReturnExecutionId": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareRunning": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateToRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_UpdateToRunning": {
+      "main": [
+        [
+          {
+            "node": "Switch_RouteOperation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch_RouteOperation": {
+      "main": [
+        [
+          {
+            "node": "NoOp_01_normaliza_aggregation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "NoOp_02_enriquece_aggregation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code_UnroutedFailure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_CalculateDuration": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateToCompleted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_UnroutedFailure": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_MarkUnrouted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NoOp_01_normaliza_aggregation": {
+      "main": [
+        [
+          {
+            "node": "Code_CalculateDuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NoOp_02_enriquece_aggregation": {
+      "main": [
+        [
+          {
+            "node": "Code_CalculateDuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": -1,
+    "errorWorkflow": "AbgAI4dfkto9XyCU"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7b9f51c8c39f06d251205ec27e32f910984f59469ae5a191564680e513534c03"
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "_comment": [
+    "Estado deseado de los indices por coleccion. Fuente de verdad unica:",
+    "generate_validators.js lo lee para emitir apply_validators.js.",
+    "Los indices con prefijo ux_ son unicos; ix_ son de busqueda.",
+    "Extraido de collections/scripts/setup_collections.js (seccion 3)."
+  ],
+  "Datafastprocess": [
+    {
+      "key": { "processName": 1 },
+      "options": { "unique": true, "name": "ux_processName" },
+      "purpose": "Clave funcional primaria del blueprint de proceso."
+    }
+  ],
+  "Datafastoperationlogs": [
+    {
+      "key": { "processCustomId": 1, "operationName": 1, "parallelizationValue": 1 },
+      "options": {
+        "unique": true,
+        "name": "ux_processCustomId_operationName_parallelizationValue"
+      },
+      "purpose": "Clave funcional primaria: evita duplicados en la misma corrida. Su prefijo processCustomId sirve tambien al polling por proceso."
+    },
+    {
+      "key": { "n8nExecutionId": 1 },
+      "options": { "name": "ix_n8nExecutionId" },
+      "purpose": "Safety net del gestor de errores."
+    },
+    {
+      "key": { "n8nParentExecutionId": 1 },
+      "options": { "name": "ix_n8nParentExecutionId" },
+      "purpose": "Safety net del gestor de errores."
+    },
+    {
+      "key": { "n8nProcessExecutionId": 1, "status": 1 },
+      "options": { "name": "ix_n8nProcessExecutionId_status" },
+      "purpose": "Safety net del gestor de errores (nivel 3): MongoDB_CheckOrchestrator busca los logs PENDING de la ejecucion de dataFAST que cayo."
+    },
+    {
+      "key": { "moduleExecutionId": 1 },
+      "options": { "name": "ix_moduleExecutionId" },
+      "purpose": "Latido del watchdog del controller de fechas: agrega los logs de un modulo."
+    },
+    {
+      "key": { "moduleName": 1, "status": 1 },
+      "options": { "name": "ix_moduleName_status" },
+      "purpose": "Tableros por modulo y estado."
+    },
+    {
+      "key": { "sequenceExecutionId": 1 },
+      "options": { "name": "ix_sequenceExecutionId", "sparse": true },
+      "purpose": "Trazabilidad de secuencia: recupera todas las operaciones de todas las fechas de una corrida. sparse porque queda null en ejecuciones que no vienen del controller de fechas."
+    }
+  ],
+  "Datafastprocessmetrics": [
+    {
+      "key": { "processName": 1 },
+      "options": { "unique": true, "name": "ux_metrics_processName" },
+      "purpose": "La coleccion es un singleton por proceso: un documento por processName."
+    },
+    {
+      "key": { "moduleExecutionId": 1 },
+      "options": { "name": "ix_metrics_moduleExecutionId" },
+      "purpose": "Senal de completitud del polling por modulo."
+    }
+  ]
+}

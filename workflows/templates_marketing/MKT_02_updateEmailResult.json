@@ -1,0 +1,522 @@
+{
+  "name": "MKT_02_updateEmailResult",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "02_updateEmailResult",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        760
+      ],
+      "id": "2a308503-f3af-4761-bbff-794f45e8a984",
+      "name": "Webhook_ReceiveSingleOp",
+      "webhookId": "7f25f584-3e50-4e31-9e61-850da4e3436c"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"n8nExecutionId\": \"{{ $execution.id }}\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1240,
+        760
+      ],
+      "id": "4da595a7-4131-4910-87f3-6ddd1032d8ee",
+      "name": "Respond_ReturnExecutionId",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $input.first().json.body;\nconst now = new Date().toISOString();\n\nreturn {\n  json: {\n    _id: config._id,\n    operationConfig: config,\n    status: \"RUNNING\",\n    startTimestamp: now,\n    updatedAt: now,\n    n8nExecutionId: $execution.id\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1460,
+        760
+      ],
+      "id": "b5201490-ca85-4d58-afd7-82dab96cc821",
+      "name": "Code_PrepareRunning"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "_id",
+        "fields": "status,updatedAt,startTimestamp,n8nExecutionId",
+        "options": {
+          "dateFields": "updatedAt,startTimestamp",
+          "useDotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        760
+      ],
+      "id": "5d5f9a8a-6adb-4fec-a022-b35ae6ed8f4a",
+      "name": "MongoDB_UpdateToRunning",
+      "credentials": {
+        "mongoDb": {
+          "id": "CONFIGURAR_ID_CREDENCIAL_MONGODB",
+          "name": "CONFIGURAR_CREDENCIAL_MONGODB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cf626fe6-4f24-4a8d-87bf-486bbb204fba",
+                    "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
+                    "rightValue": "01_updated_graylist_people",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "01_updated_graylist_people"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1b99d57e-7396-4253-8ab8-b7adf801cb28",
+                    "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
+                    "rightValue": "02_updated_graylist_company",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "02_updated_graylist_company"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "7ac0596c-9612-432a-94a2-10b9046d52d1",
+                    "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
+                    "rightValue": "03_updated_email_blacklist_people",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "03_updated_email_blacklist_people"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "bb265318-9499-424a-8d19-097b92bd697c",
+                    "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
+                    "rightValue": "04_updated_email_blacklist_company",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "04_updated_email_blacklist_company"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1880,
+        740
+      ],
+      "id": "3183d200-d35c-43b9-937c-497fbd16ef8e",
+      "name": "Switch_RouteOperation"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recuperación segura de contexto absoluto\nconst startIso = $('Code_PrepareRunning').first().json.startTimestamp;\nconst configId = $('Code_PrepareRunning').first().json._id;\n\nconst startTime = new Date(startIso).getTime();\nconst endTime = new Date().getTime();\n\nconst durationSeconds = (endTime - startTime) / 1000;\n\nreturn {\n  json: {\n    _id: configId,\n    status: \"COMPLETED\",\n    endTimestamp: new Date(endTime).toISOString(),\n    durationSeconds: durationSeconds,\n    updatedAt: new Date(endTime).toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        760
+      ],
+      "id": "316a41d9-2276-4516-b932-4fd6f6df9ee9",
+      "name": "Code_CalculateDuration"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "_id",
+        "fields": "status,endTimestamp,durationSeconds,updatedAt",
+        "options": {
+          "dateFields": "endTimestamp,updatedAt"
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        760
+      ],
+      "id": "0e9e42e1-abd6-413e-bcc4-97fcf4bdfaf0",
+      "name": "MongoDB_UpdateToCompleted",
+      "credentials": {
+        "mongoDb": {
+          "id": "CONFIGURAR_ID_CREDENCIAL_MONGODB",
+          "name": "CONFIGURAR_CREDENCIAL_MONGODB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Code_PrepareRunning').first().json;\nconst now = new Date().toISOString();\n\nreturn {\n  json: {\n    _id: cfg._id,\n    status: \"FAILED\",\n    errorMessage: \"operationName sin ruta en el ejecutor: \" + cfg.operationConfig.operationName,\n    updatedAt: now\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2180,
+        1180
+      ],
+      "id": "1cbff782-8285-43a0-a590-3fa331c76dbc",
+      "name": "Code_UnroutedFailure"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "_id",
+        "fields": "status,errorMessage,updatedAt",
+        "options": {
+          "dateFields": "updatedAt"
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        1180
+      ],
+      "id": "7607fe5a-d5b3-459c-9c07-910d427dfcd6",
+      "name": "MongoDB_MarkUnrouted",
+      "credentials": {
+        "mongoDb": {
+          "id": "CONFIGURAR_ID_CREDENCIAL_MONGODB",
+          "name": "CONFIGURAR_CREDENCIAL_MONGODB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Emailgraylist",
+        "query": "={{ JSON.stringify(\n// BDV_MKT_02_01_updated_graylist_people  v1.0.0\n// Traceability: BDV-MKT-02-01\n// Input: Emailgraylist (timestamp < NOW - 30 days)\n// Source Collection: Emailgraylist\n// Target Collection: People\n\n[\n  {\n    $match: {\n      $expr: {\n        $lt: [\n          \"$timestamp\",\n          {\n            $dateSubtract: {\n              startDate: {\n                $dateTrunc: {\n                  date: \"$$NOW\",\n                  unit: \"day\"\n                }\n              },\n              amount: 30,\n              unit: \"day\"\n            }\n          }\n        ]\n      }\n    }\n  },\n  {\n    $lookup: {\n      from: \"People\",\n      localField: \"email\",\n      foreignField: \"email\",\n      pipeline: [\n        {\n          $project: {\n            _id: 0,\n            vat: 1\n          }\n        }\n      ],\n      as: \"People\"\n    }\n  },\n  {\n    $unwind: {\n      path: \"$People\"\n    }\n  },\n  {\n    $addFields: {\n      vat: \"$People.vat\",\n      \"emailResult.result\": \"deliverable\",\n      \"emailResult.reason\": \"failed\",\n      \"emailResult.risk\": \"medium\",\n      \"emailResult.observation\": \"30 días después de failed temporary, actualizado desde Emailgraylist\",\n      updatedAt: \"$$NOW\",\n      updatedAtDate: {\n        $dateTrunc: {\n          date: \"$$NOW\",\n          unit: \"day\"\n        }\n      },\n      updatedBy:\n        // DEVELOPMENT\n        // \"workflow.name\",\n        // PRODUCTION\n        $workflow.name,\n      lastUserId: \"dataFAST\",\n      lastUserName: \"dataFAST\",\n      blame_01_updated_graylist_people: {\n        // DEVELOPMENT\n        // workflow: \"workflow.id\",\n        // workflowName: \"workflow.name\",\n        // executionId: \"execution.id\",\n        // resumeUrl: \"execution.resumeUrl\",\n        // resumeFormUrl: \"execution.resumeFormUrl\",\n        // updatedAt: \"$$NOW\"\n        // PRODUCTION\n        workflow: $workflow.id,\n        workflowName: $workflow.name,\n        executionId: $execution.id,\n        resumeUrl: $execution.resumeUrl,\n        resumeFormUrl: $execution.resumeFormUrl,\n        updatedAt: \"$$NOW\"\n      }\n    }\n  },\n  {\n    $project: {\n      _id: 0,\n      vat: 1,\n      emailResult: 1,\n      updatedAt: 1,\n      updatedAtDate: 1,\n      updatedBy: 1,\n      lastUserId: 1,\n      lastUserName: 1,\n      blame_01_updated_graylist_people: 1\n    }\n  },\n  {\n    $merge: {\n      into:\n        // DEVELOPMENT\n        // \"People\",\n        // PRODUCTION\n        \"People\",\n      on: [\"vat\"],\n      whenMatched: \"merge\",\n      whenNotMatched: \"discard\"\n    }\n  }\n]\n) }}\n"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2180,
+        500
+      ],
+      "id": "8ed6559f-b99e-4f0c-8cbf-535c59b88a51",
+      "name": "MongoDB_01_updated_graylist_people_aggregation",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "CONFIGURAR_ID_CREDENCIAL_MONGODB",
+          "name": "CONFIGURAR_CREDENCIAL_MONGODB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Emailgraylist",
+        "query": "={{ JSON.stringify(\n// BDV_MKT_02_02_updated_graylist_company  v1.0.0\n// Traceability: BDV-MKT-02-02\n// Input: Emailgraylist (timestamp < NOW - 30 days)\n// Source Collection: Emailgraylist\n// Target Collection: Company\n\n[\n  {\n    $match: {\n      $expr: {\n        $lt: [\n          \"$timestamp\",\n          {\n            $dateSubtract: {\n              startDate: {\n                $dateTrunc: {\n                  date: \"$$NOW\",\n                  unit: \"day\"\n                }\n              },\n              amount: 30,\n              unit: \"day\"\n            }\n          }\n        ]\n      }\n    }\n  },\n  {\n    $lookup: {\n      from: \"Company\",\n      localField: \"email\",\n      foreignField: \"email\",\n      pipeline: [\n        {\n          $project: {\n            _id: 0,\n            vat: 1\n          }\n        }\n      ],\n      as: \"Company\"\n    }\n  },\n  {\n    $unwind: {\n      path: \"$Company\"\n    }\n  },\n  {\n    $addFields: {\n      vat: \"$Company.vat\",\n      \"emailResult.result\": \"deliverable\",\n      \"emailResult.reason\": \"failed\",\n      \"emailResult.risk\": \"medium\",\n      \"emailResult.observation\": \"30 días después de failed temporary, actualizado desde Emailgraylist\",\n      updatedAt: \"$$NOW\",\n      updatedAtDate: {\n        $dateTrunc: {\n          date: \"$$NOW\",\n          unit: \"day\"\n        }\n      },\n      updatedBy:\n        // DEVELOPMENT\n        // \"workflow.name\",\n        // PRODUCTION\n        $workflow.name,\n      lastUserId: \"dataFAST\",\n      lastUserName: \"dataFAST\",\n      blame_02_updated_graylist_company: {\n        // DEVELOPMENT\n        // workflow: \"workflow.id\",\n        // workflowName: \"workflow.name\",\n        // executionId: \"execution.id\",\n        // resumeUrl: \"execution.resumeUrl\",\n        // resumeFormUrl: \"execution.resumeFormUrl\",\n        // updatedAt: \"$$NOW\"\n        // PRODUCTION\n        workflow: $workflow.id,\n        workflowName: $workflow.name,\n        executionId: $execution.id,\n        resumeUrl: $execution.resumeUrl,\n        resumeFormUrl: $execution.resumeFormUrl,\n        updatedAt: \"$$NOW\"\n      }\n    }\n  },\n  {\n    $project: {\n      _id: 0,\n      vat: 1,\n      emailResult: 1,\n      updatedAt: 1,\n      updatedAtDate: 1,\n      updatedBy: 1,\n      lastUserId: 1,\n      lastUserName: 1,\n      blame_02_updated_graylist_company: 1\n    }\n  },\n  {\n    $merge: {\n      into:\n        // DEVELOPMENT\n        // \"Company\",\n        // PRODUCTION\n        \"Company\",\n      on: [\"vat\"],\n      whenMatched: \"merge\",\n      whenNotMatched: \"discard\"\n    }\n  }\n]\n) }}\n"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2180,
+        660
+      ],
+      "id": "e363960a-b48f-4bb2-9ec8-1c293f58f3c8",
+      "name": "MongoDB_02_updated_graylist_company_aggregation",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "CONFIGURAR_ID_CREDENCIAL_MONGODB",
+          "name": "CONFIGURAR_CREDENCIAL_MONGODB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Emailblacklist",
+        "query": "={{ JSON.stringify(\n// BDV_MKT_02_03_updated_email_blacklist_people  v1.0.0\n// Traceability: BDV-MKT-02-03\n// Input: Emailblacklist (updatedAtDate >= NOW - 30 days)\n// Source Collection: Emailblacklist\n// Target Collection: People\n\n[\n  {\n    $match: {\n      $expr: {\n        $gte: [\n          \"$updatedAtDate\",\n          {\n            $dateSubtract: {\n              startDate: {\n                $dateTrunc: {\n                  date: \"$$NOW\",\n                  unit: \"day\"\n                }\n              },\n              unit: \"day\",\n              amount: 30\n            }\n          }\n        ]\n      },\n      \"info.event\": {\n        $exists: true\n      }\n    }\n  },\n  {\n    $set: {\n      event: {\n        $cond: [\n          {\n            $in: [\"complained\", \"$info.event\"]\n          },\n          \"complained\",\n          \"unsubscribed\"\n        ]\n      }\n    }\n  },\n  {\n    $addFields: {\n      complained: {\n        $cond: [\n          {\n            $eq: [\"$event\", \"complained\"]\n          },\n          1,\n          \"$$REMOVE\"\n        ]\n      },\n      unsubscribed: {\n        $cond: [\n          {\n            $eq: [\"$event\", \"unsubscribed\"]\n          },\n          1,\n          \"$$REMOVE\"\n        ]\n      }\n    }\n  },\n  {\n    $addFields: {\n      \"emailResult.result\": {\n        $switch: {\n          branches: [\n            {\n              case: {\n                $gt: [\"$complained\", null]\n              },\n              then: \"undeliverable\"\n            },\n            {\n              case: {\n                $gt: [\"$unsubscribed\", null]\n              },\n              then: \"undeliverable\"\n            }\n          ],\n          default: \"unknown\"\n        }\n      },\n      \"emailResult.reason\": {\n        $switch: {\n          branches: [\n            {\n              case: {\n                $gt: [\"$complained\", null]\n              },\n              then: \"complained\"\n            },\n            {\n              case: {\n                $gt: [\"$unsubscribed\", null]\n              },\n              then: \"unsubscribed\"\n            }\n          ],\n          default: \"$$REMOVE\"\n        }\n      },\n      \"emailResult.risk\": {\n        $switch: {\n          branches: [\n            {\n              case: {\n                $gt: [\"$complained\", null]\n              },\n              then: \"high\"\n            },\n            {\n              case: {\n                $gt: [\"$unsubscribed\", null]\n              },\n              then: \"high\"\n            }\n          ],\n          default: \"unknown\"\n        }\n      }\n    }\n  },\n  {\n    $lookup: {\n      from: \"People\",\n      localField: \"email\",\n      foreignField: \"email\",\n      pipeline: [\n        {\n          $project: {\n            _id: 0,\n            vat: 1\n          }\n        }\n      ],\n      as: \"People\"\n    }\n  },\n  {\n    $unwind: {\n      path: \"$People\"\n    }\n  },\n  {\n    $addFields: {\n      vat: \"$People.vat\",\n      updatedAt: \"$$NOW\",\n      updatedAtDate: {\n        $dateTrunc: {\n          date: \"$$NOW\",\n          unit: \"day\"\n        }\n      },\n      updatedBy:\n        // DEVELOPMENT\n        // \"workflow.name\",\n        // PRODUCTION\n        $workflow.name,\n      lastUserId: \"dataFAST\",\n      lastUserName: \"dataFAST\",\n      blame_03_updated_email_blacklist_people: {\n        // DEVELOPMENT\n        // workflow: \"workflow.id\",\n        // workflowName: \"workflow.name\",\n        // executionId: \"execution.id\",\n        // resumeUrl: \"execution.resumeUrl\",\n        // resumeFormUrl: \"execution.resumeFormUrl\",\n        // updatedAt: \"$$NOW\"\n        // PRODUCTION\n        workflow: $workflow.id,\n        workflowName: $workflow.name,\n        executionId: $execution.id,\n        resumeUrl: $execution.resumeUrl,\n        resumeFormUrl: $execution.resumeFormUrl,\n        updatedAt: \"$$NOW\"\n      }\n    }\n  },\n  {\n    $project: {\n      _id: 0,\n      vat: 1,\n      emailResult: 1,\n      updatedAt: 1,\n      updatedAtDate: 1,\n      updatedBy: 1,\n      lastUserId: 1,\n      lastUserName: 1,\n      blame_03_updated_email_blacklist_people: 1\n    }\n  },\n  {\n    $merge: {\n      into:\n        // DEVELOPMENT\n        // \"People\",\n        // PRODUCTION\n        \"People\",\n      on: [\"vat\"],\n      whenMatched: \"merge\",\n      whenNotMatched: \"discard\"\n    }\n  }\n]\n) }}\n"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2180,
+        820
+      ],
+      "id": "c60ae598-e232-48d3-a162-425e7f8ed673",
+      "name": "MongoDB_03_updated_email_blacklist_people_aggregation",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "CONFIGURAR_ID_CREDENCIAL_MONGODB",
+          "name": "CONFIGURAR_CREDENCIAL_MONGODB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Emailblacklist",
+        "query": "={{ JSON.stringify(\n// BDV_MKT_02_04_updated_email_blacklist_company  v1.0.0\n// Traceability: BDV-MKT-02-04\n// Input: Emailblacklist (updatedAtDate >= NOW - 30 days)\n// Source Collection: Emailblacklist\n// Target Collection: Company\n\n[\n  {\n    $match: {\n      $expr: {\n        $gte: [\n          \"$updatedAtDate\",\n          {\n            $dateSubtract: {\n              startDate: {\n                $dateTrunc: {\n                  date: \"$$NOW\",\n                  unit: \"day\"\n                }\n              },\n              unit: \"day\",\n              amount: 30\n            }\n          }\n        ]\n      },\n      \"info.event\": {\n        $exists: true\n      }\n    }\n  },\n  {\n    $set: {\n      event: {\n        $cond: [\n          {\n            $in: [\"complained\", \"$info.event\"]\n          },\n          \"complained\",\n          \"unsubscribed\"\n        ]\n      }\n    }\n  },\n  {\n    $addFields: {\n      complained: {\n        $cond: [\n          {\n            $eq: [\"$event\", \"complained\"]\n          },\n          1,\n          \"$$REMOVE\"\n        ]\n      },\n      unsubscribed: {\n        $cond: [\n          {\n            $eq: [\"$event\", \"unsubscribed\"]\n          },\n          1,\n          \"$$REMOVE\"\n        ]\n      }\n    }\n  },\n  {\n    $addFields: {\n      \"emailResult.result\": {\n        $switch: {\n          branches: [\n            {\n              case: {\n                $gt: [\"$complained\", null]\n              },\n              then: \"undeliverable\"\n            },\n            {\n              case: {\n                $gt: [\"$unsubscribed\", null]\n              },\n              then: \"undeliverable\"\n            }\n          ],\n          default: \"unknown\"\n        }\n      },\n      \"emailResult.reason\": {\n        $switch: {\n          branches: [\n            {\n              case: {\n                $gt: [\"$complained\", null]\n              },\n              then: \"complained\"\n            },\n            {\n              case: {\n                $gt: [\"$unsubscribed\", null]\n              },\n              then: \"unsubscribed\"\n            }\n          ],\n          default: \"$$REMOVE\"\n        }\n      },\n      \"emailResult.risk\": {\n        $switch: {\n          branches: [\n            {\n              case: {\n                $gt: [\"$complained\", null]\n              },\n              then: \"high\"\n            },\n            {\n              case: {\n                $gt: [\"$unsubscribed\", null]\n              },\n              then: \"high\"\n            }\n          ],\n          default: \"unknown\"\n        }\n      }\n    }\n  },\n  {\n    $lookup: {\n      from: \"Company\",\n      localField: \"email\",\n      foreignField: \"email\",\n      pipeline: [\n        {\n          $project: {\n            _id: 0,\n            vat: 1\n          }\n        }\n      ],\n      as: \"Company\"\n    }\n  },\n  {\n    $unwind: {\n      path: \"$Company\"\n    }\n  },\n  {\n    $addFields: {\n      vat: \"$Company.vat\",\n      updatedAt: \"$$NOW\",\n      updatedAtDate: {\n        $dateTrunc: {\n          date: \"$$NOW\",\n          unit: \"day\"\n        }\n      },\n      updatedBy:\n        // DEVELOPMENT\n        // \"workflow.name\",\n        // PRODUCTION\n        $workflow.name,\n      lastUserId: \"dataFAST\",\n      lastUserName: \"dataFAST\",\n      blame_04_updated_email_blacklist_company: {\n        // DEVELOPMENT\n        // workflow: \"workflow.id\",\n        // workflowName: \"workflow.name\",\n        // executionId: \"execution.id\",\n        // resumeUrl: \"execution.resumeUrl\",\n        // resumeFormUrl: \"execution.resumeFormUrl\",\n        // updatedAt: \"$$NOW\"\n        // PRODUCTION\n        workflow: $workflow.id,\n        workflowName: $workflow.name,\n        executionId: $execution.id,\n        resumeUrl: $execution.resumeUrl,\n        resumeFormUrl: $execution.resumeFormUrl,\n        updatedAt: \"$$NOW\"\n      }\n    }\n  },\n  {\n    $project: {\n      _id: 0,\n      vat: 1,\n      emailResult: 1,\n      updatedAt: 1,\n      updatedAtDate: 1,\n      updatedBy: 1,\n      lastUserId: 1,\n      lastUserName: 1,\n      blame_04_updated_email_blacklist_company: 1\n    }\n  },\n  {\n    $merge: {\n      into:\n        // DEVELOPMENT\n        // \"Company\",\n        // PRODUCTION\n        \"Company\",\n      on: [\"vat\"],\n      whenMatched: \"merge\",\n      whenNotMatched: \"discard\"\n    }\n  }\n]\n) }}\n"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2180,
+        980
+      ],
+      "id": "a25541eb-18b7-4308-b480-f56845204aed",
+      "name": "MongoDB_04_updated_email_blacklist_company_aggregation",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "CONFIGURAR_ID_CREDENCIAL_MONGODB",
+          "name": "CONFIGURAR_CREDENCIAL_MONGODB"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook_ReceiveSingleOp": {
+      "main": [
+        [
+          {
+            "node": "Respond_ReturnExecutionId",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond_ReturnExecutionId": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareRunning": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateToRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_UpdateToRunning": {
+      "main": [
+        [
+          {
+            "node": "Switch_RouteOperation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch_RouteOperation": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_01_updated_graylist_people_aggregation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MongoDB_02_updated_graylist_company_aggregation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MongoDB_03_updated_email_blacklist_people_aggregation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MongoDB_04_updated_email_blacklist_company_aggregation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code_UnroutedFailure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_CalculateDuration": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateToCompleted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_UnroutedFailure": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_MarkUnrouted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_01_updated_graylist_people_aggregation": {
+      "main": [
+        [
+          {
+            "node": "Code_CalculateDuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_02_updated_graylist_company_aggregation": {
+      "main": [
+        [
+          {
+            "node": "Code_CalculateDuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_03_updated_email_blacklist_people_aggregation": {
+      "main": [
+        [
+          {
+            "node": "Code_CalculateDuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_04_updated_email_blacklist_company_aggregation": {
+      "main": [
+        [
+          {
+            "node": "Code_CalculateDuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": -1,
+    "errorWorkflow": "CONFIGURAR_ID_ERRORHANDLER"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

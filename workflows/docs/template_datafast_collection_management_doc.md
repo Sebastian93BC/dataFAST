@@ -1,0 +1,110 @@
+# [template_datafast_collection_management] Gestión de Colecciones Paralelizable
+
+`Version 2.1.7` | `Development` | `MongoDB` | `n8n`
+
+---
+
+## 1. CONTROL DE CAMBIOS
+
+| Versión | Fecha | Autor | Descripción | Tasks |
+| :--- | :--- | :--- | :--- | :--- |
+| `2.1.8` | 2026-11-25 | Claude Code | R-URL1 (plan `INTEGRACION-DFA`, D0): `HTTP_DispatchWorkerAsync` lleva la URL **interna** de ejemplo escrita literal (`http://localhost:5678`) en lugar de derivarla de `$execution.resumeUrl`, que da la URL pública y no siempre es alcanzable desde el propio n8n (caso SUICHE7B, k8s). El despliegue (`deploy/deploy.py`) la reemplaza en la copia con el `N8N_BASE_URL` del ambiente; el JSON versionado no cambia por ambiente. Mismo arreglo que la copia de SUICHE7B, que queda reconciliada. No cambia el número de nodos. Pendiente de subir a n8n. | `INTEGRACION-DFA` |
+| `2.1.7` | 2026-11-22 | Claude Code | G5 (URL base de la instancia): `HTTP_DispatchWorkerAsync` llama a `<base>/webhook/datafast-collection-management-worker`. Los workflows que se deriven de esta plantilla ya no necesitan editar el host. La URL base se obtiene de la propia instancia con `$execution.resumeUrl.split("/webhook-waiting/")[0]` (n8n la construye con su `WEBHOOK_URL`; verificado en `app.sidis.ai`: `https://app.sidis.ai/sidis/workflow/webhook-waiting/<id>`), así que ya no va escrita a mano. Es portabilidad, no cambia el número de nodos. |
+| `2.1.6` | 2026-11-21 | Claude Code | G3 (limpieza): se eliminan `Trigger_ManualTest` y `Code_TestPayload` (41 a 39 nodos) y la nota de pruebas manuales; los tests se lanzan con `curl` (§2.1). | `ROBUSTEZ-PENDIENTES` |
+| `2.1.5` | 2026-11-21 | Claude Code | R-NET1 (B1): `HTTP_DispatchWorkerAsync` con `retryOnFail` (3 intentos, espera de 5 s). Es seguro: el borrado por filtro es idempotente (un segundo worker borra 0 documentos) y `MongoDB_MarkRunning`/`MarkCompleted` actualizan por clave. Se mantiene `onError: continueRegularOutput` y el sellado de despachos fallidos (`MongoDB_MarkDispatchFailed`). | `ROBUSTEZ-PENDIENTES` |
+| `2.1.4` | 2026-11-20 | Claude Code | N11: la nota (`Sticky Note`) del lienzo ya no contiene una URL interna del clúster de un cliente; indica solo el path del webhook. | `ROBUSTEZ-PENDIENTES` |
+| `2.1.3` | 2026-11-20 | Claude Code | R-TRZ1 (A7): los logs que escribe el workflow llevan `updatedAtDate` y `updatedBy` (y `createdAtDate` en los inserts), con las fechas como BSON date. Aplica a `MongoDB_InsertControllerLog`, `MongoDB_InsertPendingLogs`, `MongoDB_FinishControllerLog`, `MongoDB_MarkRunning`, `MongoDB_MarkCompleted` y `MongoDB_MarkDispatchFailed`. | `ROBUSTEZ-PENDIENTES` |
+| `2.1.2` | 2026-11-13 | Claude Code | `settings` declara `errorWorkflow` (`AbgAI4dfkto9XyCU`), `saveExecutionProgress` y `executionOrder`, igual que el workflow de la instancia. Antes el JSON del repo no tenía `settings` y había que asignar el ErrorHandler a mano. | `VALIDACION-SIMULACION` |
+| `2.1.1` | 2026-11-13 | Claude Code | Métricas de duración (plan `METRICAS-DURACION`): `MongoDB_UpdateMetricsClose` solo suma a `totalDurationSecondsSum` en `COMPLETED` (antes también en `FAILED`), registra `lastExecutionDurationSeconds` en ambos casos y recalcula `averageDurationSeconds` en `COMPLETED`. `MongoDB_InitMetrics` conserva los dos campos nuevos (`null` sin histórico). | `METRICAS-DURACION` |
+| `2.1.0` | 2026-10-23 | Antigravity | Barrera de seguridad contra borrado masivo accidental (`{$exists: true, $ne: null}` en `dateField`), lectura de retención desde `Databasecollection.retentionManagement` (`field` y `days`, con defaults `file_date` y `731` días) y lectura de paralelismo desde `Datafastprocess.operations[].parallelBatchCount` (campo `parallelizationValue`). | `[COLL-MGMT-FIX]` |
+| `2.0.0` | 2026-10-12 | Claude Code | Reescritura con seguimiento de la corrida y métricas: controller + worker en un solo workflow, paralelización entre colecciones y dentro de una colección (por campo del documento), política `retentionPolicy` en `Databasecollection` y filtros manuales. | `[COLL-MGMT-PARALLEL]` |
+| `1.0.0` | 2026-08-21 | Antigravity | Versión lineal de un solo `deleteMany` con filtro recibido en el payload. | `[Tarea B]` |
+
+---
+
+## 2. DESCRIPCIÓN FUNCIONAL
+
+Controlador propio (no pasa por `dataFAST`/splitter: no hay dependencias entre operaciones). Dos webhooks en el mismo workflow:
+
+* **Controller** `POST /datafast-collection-management`: valida, responde ACK inmediato (`processCustomId`, `n8nExecutionId`), inicializa `Datafastprocessmetrics`, consulta el blueprint en `Datafastprocess` (`processName`) para paralelización (`parallelBatchCount`), consulta las colecciones activas en `Databasecollection` (`retentionManagement.days`, `retentionManagement.field`), resuelve las operaciones, inserta un log `PENDING` por operación/sub-operación y lanza los workers **escalonados** con un bucle (`Code_PrepareLaunch` → `Loop_LaunchOperations` → `HTTP_DispatchWorkerAsync` → `Wait_LaunchDelay`): `launchBatchSize` operaciones por ciclo (default 1, máx. 50) y `launchDelaySeconds` segundos de espera entre ciclos (default 2, máx. 60). Ambos son opcionales en el payload. Los workers ya lanzados siguen corriendo en paralelo; solo el *arranque* se espacia. **Después sigue la corrida** (patrón de `dataFAST`): sondea cada 15 s los logs `delete_*` (`Wait_PollingDelay` → `MongoDB_FetchOpLogs` → `Code_EvaluateRun`). Mientras haya operaciones `PENDING`/`QUEUED`/`RUNNING` espera; sin operaciones activas cierra `COMPLETED` si todas terminaron bien o `FAILED` si alguna falló (un fallo no detiene a las demás). Un despacho HTTP fallido (error de red o código 4xx/5xx) sella esa operación `FAILED`; un **timeout** del ACK no cuenta como fallo (el worker pudo arrancar) y su estado lo decide el seguimiento de logs. Sin timeout, igual que `dataFAST`.
+* **Worker** `POST /datafast-collection-management-worker`: ACK con `$execution.id`, marca `RUNNING`, valida barrera de seguridad (aborta si falta validación `{$exists: true}` en el campo de corte), ejecuta **un único nodo MongoDB con operación `Delete` (`operation: "delete"`, equivale a `deleteMany`)** con colección y filtro dinámicos, marca `COMPLETED` (`deletedCount`) y agrega una entrada a `deletionHistory` en `Databasecollection`.
+
+### Pruebas manuales
+
+Los tests se lanzan con un POST al webhook del controlador (ver §2.1 «Cómo probar» y `tests/collection_management/PLAN_DE_PRUEBAS.md`).
+
+### Payload del controller
+
+```json
+{
+  "collectionNames": ["RawData_A"],
+  "manualOperations": [
+    { "targetCollection": "Tmp_X", "queryFilter": { "file_date": { "$exists": true, "$ne": null }, "$expr": { "$lte": ["$file_date", { "$dateFromString": { "dateString": "2026-01-01T00:00:00Z" } }] } },
+      "parallelizationField": "parallelizationValue", "parallelCount": 4 }
+  ],
+  "launchBatchSize": 1,
+  "launchDelaySeconds": 2,
+  "operationSpecificDate": "2026-10-12",
+  "triggeredBy": "manual"
+}
+```
+
+* Sin `collectionNames` ni `manualOperations`: procesa todas las colecciones con `retentionManagement.managementStatus: true`.
+* Solo `manualOperations`: no consulta `Databasecollection`.
+* Si una colección aparece en ambos, el filtro manual tiene precedencia.
+* Un `queryFilter` vacío se rechaza (400 en el controller; el worker aborta) para evitar borrar toda la colección.
+
+### Documento en `Databasecollection`
+
+Campos base (metadatos de la colección, escritos por otro proceso): `name`, `active`, `count`, `numberOfIndexes`, `totalSize`, `avgObjSize`, `storageSize`, `totalIndexSize`, `createdAt`, `createdAtDate`, `createdBy`, `updatedAt`, `updatedAtDate`, `updatedBy`, `history[]`.
+
+Configuración de gestión de retención en `retentionManagement`:
+
+| Campo | Descripción | Default |
+| :--- | :--- | :--- |
+| `name` | Colección objetivo | — |
+| `retentionManagement.managementStatus` | Si la purga está activa para la colección | `false` |
+| `retentionManagement.days` | Días de retención | `731` (2 años) si no se define o es `<= 0` |
+| `retentionManagement.field` | Campo de fecha a filtrar (BSON `date`) | `file_date` |
+| `retentionManagement.lastRunAt` | Fecha y hora de la última ejecución | — |
+| `retentionPolicy` | Objeto legado `{ unit, value }` (opcional, fallback) | `retentionManagement.days` |
+
+### Paralelización (`Datafastprocess`)
+
+Cuando el Controller se invoca con `processName` (ej. `03_gestion_MKT`), consulta `Datafastprocess`:
+- Mapea cada colección con la operación correspondiente en `operations[]` (por `collectionName`, sufijo de nombre `_message`, o coincidencia de texto).
+- Si la operación tiene `parallelBatchCount > 1`, genera N sub-operaciones (`parallelizationValue: 0..N-1`).
+- Campo de partición en la colección: `parallelizationField` de la operación, o `parallelizationValue` por defecto.
+
+### Filtros seguros de borrado
+
+Para prevenir el borrado accidental de colecciones completas cuando un campo de fecha o de partición no existe en los documentos (MongoDB evalúa `null <= cutoff` como `true`), **todas las consultas deben validar la existencia y no nulidad del campo de fecha y la existencia del campo de partición**:
+
+* `DATE`: `{ <dateField>: { $exists: true, $ne: null }, $expr: { $lte: ["$<dateField>", { $toDate: "<YYYY-MM-DD>" }] } }`
+* `DATE_PARALLEL`: `{ <dateField>: { $exists: true, $ne: null }, $expr: { $lte: ["$<dateField>", { $toDate: "<YYYY-MM-DD>" }] }, <parallelizationField>: { $exists: true, $eq: i } }`
+* `MANUAL`: filtro libre enviado en el payload (se recomienda incluir siempre `$exists: true`).
+
+El nodo Worker (`Code_PrepareWorkerRunning`) implementa barreras de seguridad que abortan la ejecución si el filtro no incluye `{$exists: true}` en el campo de fecha o en el campo de partición.
+
+### Trazabilidad
+
+Clave única de `Datafastoperationlogs`: `processCustomId + operationName (delete_<colección>) + parallelizationValue`. El controller tiene su propio log (`collection_management_controller`, `parallelizationValue: null`) que cierra con `operationsLaunched`/`dispatchFailed`. Al cerrar, el log del controller guarda `operationsExpected`, `completedCount`, `failedCount`, `dispatchFailed` y `deletedTotal`, y `Datafastprocessmetrics` (un documento por `processName`) pasa a `SUCCESS` o `FAILED` con sus contadores, métricas de duración y `errorsHistory`. `totalDurationSecondsSum` solo acumula corridas `COMPLETED`; `lastExecutionDurationSeconds` guarda la duración de la última corrida (éxito o fallo) y `averageDurationSeconds` = `totalDurationSecondsSum / totalSuccessCount`. El worker guarda `n8nExecutionId` para que `dataFAST_ErrorHandler` lo selle como `FAILED`; asignarlo como *Error Workflow*.
+
+---
+
+### 2.1 Cómo probar (G3)
+
+El disparador manual y su selector de tests (`Trigger_ManualTest`, `Code_TestPayload`) se eliminaron del plantilla: cada test es un POST al webhook del controlador con el cuerpo `{ "processName": "test_cm_run", "triggeredBy": "test_<Txx>", ...payload }`. Los payloads de T01 a T08 están en `tests/collection_management/PLAN_DE_PRUEBAS.md` (columna «Entrada»). Ejemplo (T02):
+
+```bash
+curl -X POST https://app.sidis.ai/sidis/workflow/webhook/datafast-collection-management -H 'Content-Type: application/json' \
+  -d '{"processName":"test_cm_run","triggeredBy":"test_T02","collectionNames":["test_cm_date"]}'
+```
+
+T03 usa `manualOperations` con un `queryFilter` por fecha (corte hace 20 días); T01 con `queryFilter: {}` debe responder 400.
+
+
+## 3. PENDIENTES DE VERIFICACIÓN EN n8n REAL
+* Que `$expr` + `$dateFromString` funcione en la operación `Delete` del nodo MongoDB (el nodo hace `JSON.parse` del filtro: no se usa `{"$date": ...}`). Las fechas del filtro de retención se resuelven en el servidor.
+* Que la operación `Delete` y los `aggregate` con `$merge` se comporten como en `template_datafast_batch` (`alwaysOutputData`).
+* Sin schema/validador de `Databasecollection` en `collections/schemas/` (colección preexistente con forma propia); los campos nuevos se documentan aquí.

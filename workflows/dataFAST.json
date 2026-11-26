@@ -1,0 +1,1336 @@
+{
+  "name": "dataFAST",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const rawInput = $input.first()?.json;\nconst inputData = (rawInput && rawInput.body) ? rawInput.body : (rawInput || {});\n\nreturn [{\n  json: {\n    processName: inputData.processName || \"Demo_Ingesta_Ventas_Diarias\",\n    // F0: se acepta tambien operationSpecificDate (nombre que usan la interfaz y el workflow de control)\n    operationDate: inputData.operationDate || inputData.operationSpecificDate || new Date().toISOString(),\n    triggeredBy: inputData.triggeredBy || \"manual_datafast\",\n    moduleName: inputData.moduleName || \"STANDALONE\",\n    moduleStage: inputData.moduleStage !== undefined ? inputData.moduleStage : 1,\n    moduleExecutionId: inputData.moduleExecutionId || \"STANDALONE\",\n    sequenceExecutionId: inputData.sequenceExecutionId || null,\n    n8nSequenceExecutionId: inputData.n8nSequenceExecutionId || null,\n    n8nModuleExecutionId: inputData.n8nModuleExecutionId !== undefined ? inputData.n8nModuleExecutionId : null,\n    customParameters: inputData.customParameters || {}\n  }\n}];"
+      },
+      "id": "5a4e0735-2ba4-4d8e-993d-3d0dab19f2a9",
+      "name": "Code_InitParams",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2720,
+        -440
+      ],
+      "notes": "Validar Parámetros y Definir Contexto del Proceso"
+    },
+    {
+      "parameters": {
+        "collection": "Datafastprocess",
+        "options": {},
+        "query": "={ \"processName\": {{ JSON.stringify($json.processName) }} }"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -2480,
+        -440
+      ],
+      "id": "5c6653e4-0bd0-4f6c-a9bf-393fdae299dc",
+      "name": "MongoDB_ReadDatafastprocess",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generador UUID v4 nativo\nfunction generateUUID() {\n  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {\n    const r = Math.random() * 16 | 0;\n    const v = c === 'x' ? r : (r & 0x3 | 0x8);\n    return v.toString(16);\n  });\n}\nconst processCustomId = generateUUID();\n\nconst processConfig = $input.first().json;\nif (!processConfig || !processConfig.processName) {\n  throw new Error(\"No existe blueprint en Datafastprocess para el processName solicitado\");\n}\nconst initParams = $('Code_InitParams').first().json;\nconst operationDate = initParams.operationDate;\n\nconst triggeredByUser = initParams.triggeredBy || \"system_trigger\";\nconst moduleName = initParams.moduleName || \"STANDALONE\";\nconst moduleStage = initParams.moduleStage !== undefined ? initParams.moduleStage : 1;\nconst moduleExecutionId = initParams.moduleExecutionId || \"STANDALONE\";\nconst n8nModuleExecutionId = initParams.n8nModuleExecutionId !== undefined ? initParams.n8nModuleExecutionId : null;\n// Trazabilidad de secuencia: null si la ejecucion no vino de\n// dataFAST_sequential_dates_controller.\nconst sequenceExecutionId = initParams.sequenceExecutionId || null;\nconst n8nSequenceExecutionId = initParams.n8nSequenceExecutionId || null;\n\n// R-TRZ1: una sola marca de tiempo para createdAt y updatedAt, y su fecha (sin hora).\nconst nowIso = new Date().toISOString();\nconst nowDate = nowIso.split(\"T\")[0];\nconst itemsToInsert = [];\n\nfor (const op of processConfig.operations) {\n  const batchCount = op.parallelBatchCount || 1;\n  const isSubOp = batchCount > 1;\n\n  const isOpActive = op.isActive !== false;\n  const initialStatus = isOpActive ? \"PENDING\" : \"SKIPPED\";\n\n  for (let i = 0; i < batchCount; i++) {\n    let pValue = isSubOp ? i : null;\n    \n    itemsToInsert.push({\n      json: {\n        processCustomId: processCustomId,\n        processName: processConfig.processName,\n        moduleName: moduleName,\n        moduleStage: moduleStage,\n        moduleExecutionId: moduleExecutionId,\n        n8nModuleExecutionId: n8nModuleExecutionId,\n        sequenceExecutionId: sequenceExecutionId,\n        n8nSequenceExecutionId: n8nSequenceExecutionId,\n        operationName: op.operationName,\n        parallelizationValue: pValue,\n        operationSpecificDate: operationDate,\n        dependencies: op.dependencies || [],\n        status: initialStatus,\n        isSubOperation: isSubOp,\n        createdAt: nowIso,\n        createdAtDate: nowDate,\n        updatedAt: nowIso,\n        updatedAtDate: nowDate,\n        updatedBy: \"dataFAST\",\n        n8nProcessExecutionId: $execution.id,\n        triggeredBy: triggeredByUser,\n        retryAttempts: op.retryAttempts !== undefined ? op.retryAttempts : 3,\n        retryCount: 0,\n        isSelected: true,\n        errorHistory: [],\n        executionHistory: []\n      }\n    });\n  }\n}\nreturn itemsToInsert;"
+      },
+      "id": "7eb72881-81c8-48de-8373-fc0415277c24",
+      "name": "Code_PreExpandLogs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2240,
+        -440
+      ],
+      "notes": "Validar Parámetros y Definir Contexto del Proceso",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "collection": "Datafastoperationlogs",
+        "fields": "={{ $json.keys().filter((key) => ['id','_id'].indexOf(key) === -1).join(',') }}",
+        "options": {
+          "dateFields": "createdAt,createdAtDate,updatedAt,updatedAtDate"
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -2000,
+        -440
+      ],
+      "id": "b3189b8f-876d-4936-be15-09dd14ebd347",
+      "name": "MongoDB_InsertPending",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "maxItems": 1
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        -1760,
+        -440
+      ],
+      "id": "ce25553b-37e8-4af2-85b6-bbe787e803f1",
+      "name": "Limit_Bypass"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({\n  status: \"accepted\",\n  n8nExecutionId: $execution.id,\n  processCustomId: $('Code_PreExpandLogs').first().json.processCustomId,\n  mode: \"NEW\"\n}) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        -1520,
+        -440
+      ],
+      "id": "965d1961-cf5b-46dc-8285-56d83672e358",
+      "name": "Respond_New",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "collection": "Datafastoperationlogs",
+        "options": {},
+        "query": "={ \"processCustomId\": {{ JSON.stringify($('Code_ResolveContext').first().json.processCustomId) }} }"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -300,
+        -280
+      ],
+      "id": "b8a44d79-9961-4791-96dc-aca301837216",
+      "name": "MongoDB_FetchOpLogs",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const allLogs = $input.all().map(item => item.json);\nconst processCustomId = allLogs[0].processCustomId;\n\n// ---- Universo de trabajo = lote seleccionado ----\n// Retrocompatible: si isSelected no existe (logs viejos) se asume true -> comportamiento actual.\nconst isSel = (log) => log.isSelected !== false;\nconst selectedNames = new Set(allLogs.filter(isSel).map(l => l.operationName));\n\n// 1. Mapa de estados por operacion\nconst statusMap = {};\nfor (const log of allLogs) {\n  if (!statusMap[log.operationName]) statusMap[log.operationName] = [];\n  statusMap[log.operationName].push(log.status);\n}\n\nfunction isDepSatisfied(depName) {\n  const statuses = statusMap[depName];\n  if (!statuses) return false;\n  return statuses.every(s => s === \"COMPLETED\" || s === \"SKIPPED\");\n}\n\n// 2. Operaciones listas: solo seleccionadas, con dependencias filtradas AL GRUPO.\n//    Las dependencias externas al lote quedan anuladas (ejecucion atomica).\nconst opsToExecute = allLogs.filter(log => {\n  if (log.status !== \"PENDING\") return false;\n  if (!isSel(log)) return false;\n  const effectiveDeps = (log.dependencies || []).filter(d => selectedNames.has(d));\n  return effectiveDeps.every(dep => isDepSatisfied(dep));\n});\n\n// 3. Enrutamiento - evaluado SOLO sobre el lote seleccionado\nconst selectedLogs = allLogs.filter(isSel);\nlet action = 2; // WAIT\n\nif (opsToExecute.length > 0) {\n  action = 1; // EXECUTE\n} else {\n  const allDone = selectedLogs.every(l => l.status === \"COMPLETED\" || l.status === \"SKIPPED\");\n\n  if (allDone) {\n    action = 3; // DONE\n  } else {\n    const anyFailed = selectedLogs.some(l => l.status === \"FAILED\");\n    const isComputing = selectedLogs.some(l => [\"QUEUED\", \"RUNNING\"].includes(l.status));\n\n    if (anyFailed && !isComputing) {\n      action = 4; // FAIL\n    }\n  }\n}\n\nreturn [{\n  json: {\n    processCustomId: processCustomId,\n    action: action,\n    operationsToExecute: opsToExecute\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -60,
+        -280
+      ],
+      "id": "fcbbe1f8-5319-479b-bbc3-cb0920dc0fdb",
+      "name": "Code_EvaluateDependencies"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": 1,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    },
+                    "id": "a0413f97-65e8-423c-8ec1-8c147edff284"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "=EXEC"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c934eae2-92cf-4e62-8e1b-69d58605515b",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": 2,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "WAIT"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "249aac14-c775-43be-9ac2-a21c7b36ffef",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": 3,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "DONE"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9195f064-9ef2-45ef-a4d7-265b954fef1b",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": 4,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "FAIL"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        180,
+        -280
+      ],
+      "id": "b634718a-05d2-4b78-b190-2d39e3f7674f",
+      "name": "Switch_ActionRouter"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/webhook-splitter",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{JSON.stringify(\n{processCustomId: $json.processCustomId,\noperationsToExecute: $json.operationsToExecute,}\n)}}",
+        "options": {
+          "timeout": 100000000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        420,
+        -480
+      ],
+      "id": "19a06bc1-bb58-4097-a9c8-00e780012f9c",
+      "name": "HTTP_SendToSplitter",
+      "onError": "continueRegularOutput",
+      "notes": "B1 paso 4 (R-NET1): sin reintento (el splitter duplicaria el despacho si recibe el lote dos veces); si falla, el flujo sigue y el siguiente sondeo relee Mongo: lo PENDING se reenvia, lo QUEUED no. Code_CheckDispatchFailures aborta tras 3 fallos seguidos."
+    },
+    {
+      "parameters": {
+        "jsCode": "// B1 paso 4 (R-NET1): HTTP_SendToSplitter continua ante un fallo (no reintenta: el splitter duplicaria el despacho).\n// El siguiente sondeo relee Mongo y reenvia solo lo que siga PENDING. Para no sondear eternamente contra un splitter\n// caido, tras 3 fallos seguidos se aborta (el ErrorHandler sella lo PENDING como FAILED).\nconst MAX = 3;\nlet consecutive = 0;\nlet lastError = \"\";\nfor (let r = $runIndex; r >= 0; r--) {\n  let items;\n  try { items = $('HTTP_SendToSplitter').all(0, r); } catch (e) { break; }\n  const failed = items.length > 0 && items[0].json && items[0].json.error;\n  if (!failed) break;\n  if (!lastError) lastError = typeof failed === 'string' ? failed : (failed.message || JSON.stringify(failed));\n  consecutive++;\n}\nif (consecutive >= MAX) {\n  throw new Error(\"El splitter no respondio en \" + consecutive + \" despachos seguidos (\" + String(lastError).slice(0, 200) + \")\");\n}\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        580,
+        -360
+      ],
+      "id": "a1f0c9e2-5b7d-4c3a-9e1f-4e7ec7ed0004",
+      "name": "Code_CheckDispatchFailures"
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        -380
+      ],
+      "id": "89747815-0a89-4bb5-8ed1-bbc433d0df13",
+      "name": "Wait_PollingDelay",
+      "webhookId": "a5604664-6502-4467-b706-812bff2223f0"
+    },
+    {
+      "parameters": {
+        "content": "## workflow \n[dataFAST_splitter](https://app.sidis.ai/sidis/workflow/workflow/x9tG1iDuSnmx5kM6)",
+        "height": 120,
+        "width": 440
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        420,
+        -660
+      ],
+      "typeVersion": 1,
+      "id": "9daea76a-318a-4a68-af59-7d8f77874c7e",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastprocess",
+        "query": "=[\n  { \"$match\": { \"processName\": \"{{ $('Code_ResolveContext').all()[0].json.processName }}\" } },\n  { \"$lookup\": {\n      \"from\": \"Datafastprocessmetrics\",\n      \"localField\": \"processName\",\n      \"foreignField\": \"processName\",\n      \"as\": \"existing\"\n    }\n  },\n  { \"$project\": {\n      \"_id\": 0,\n      \"processName\": \"$processName\",\n      \"currentStatus\": \"RUNNING\",\n      \"currentProcessCustomId\": \"{{ $('Code_ResolveContext').all()[0].json.processCustomId }}\",\n      \"currentStartTimestamp\": \"$$NOW\",\n      \"endTimestamp\": { \"$ifNull\": [ { \"$first\": \"$existing.endTimestamp\" }, null ] },\n      \"totalExecutionsCount\": { \"$add\": [ { \"$ifNull\": [ { \"$first\": \"$existing.totalExecutionsCount\" }, 0 ] }, 1 ] },\n      \"totalSuccessCount\": { \"$ifNull\": [ { \"$first\": \"$existing.totalSuccessCount\" }, 0 ] },\n      \"totalFailedCount\": { \"$ifNull\": [ { \"$first\": \"$existing.totalFailedCount\" }, 0 ] },\n      \"totalRetriesCount\": { \"$ifNull\": [ { \"$first\": \"$existing.totalRetriesCount\" }, 0 ] },\n      \"retryHistory\": { \"$ifNull\": [ { \"$first\": \"$existing.retryHistory\" }, [] ] },\n      \"totalDurationSecondsSum\": { \"$ifNull\": [ { \"$first\": \"$existing.totalDurationSecondsSum\" }, { \"$toDouble\": 0 } ] },\n      \"lastExecutionDurationSeconds\": { \"$ifNull\": [ { \"$first\": \"$existing.lastExecutionDurationSeconds\" }, null ] },\n      \"averageDurationSeconds\": { \"$ifNull\": [ { \"$first\": \"$existing.averageDurationSeconds\" }, null ] },\n      \"lastSuccessfulExecution\": { \"$ifNull\": [ { \"$first\": \"$existing.lastSuccessfulExecution\" }, null ] },\n      \"errorsHistory\": { \"$ifNull\": [ { \"$first\": \"$existing.errorsHistory\" }, [] ] },\n      \"createdAt\": { \"$ifNull\": [ { \"$first\": \"$existing.createdAt\" }, \"$$NOW\" ] },\n      \"createdAtDate\": { \"$ifNull\": [ { \"$first\": \"$existing.createdAtDate\" }, { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } } ] },\n\n            \"moduleName\": { \"$ifNull\": [ \"{{ $('Code_ResolveContext').all()[0].json.moduleName }}\", \"STANDALONE\" ] },\n      \"moduleStage\": {{ $('Code_ResolveContext').all()[0].json.moduleStage }},\n      \"moduleExecutionId\": \"{{ $('Code_ResolveContext').all()[0].json.moduleExecutionId }}\",\n      \"n8nModuleExecutionId\": {{ $('Code_ResolveContext').all()[0].json.n8nModuleExecutionId ? '\"' + $('Code_ResolveContext').all()[0].json.n8nModuleExecutionId + '\"' : 'null' }},\n      \"updatedAt\": \"$$NOW\",\n      \"updatedAtDate\": { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } },\n      \"updatedBy\": \"{{ $workflow.name }}\"\n    }\n  },\n  { \"$merge\": {\n      \"into\": \"Datafastprocessmetrics\",\n      \"on\": \"processName\",\n      \"whenMatched\": \"replace\",\n      \"whenNotMatched\": \"insert\"\n    }\n  }\n]"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -560,
+        -440
+      ],
+      "id": "f6a7d332-7d69-4fe7-a9eb-920ae031fa45",
+      "name": "MongoDB_InitMetrics",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastoperationlogs",
+        "query": "=[\n  { \"$match\": { \"processCustomId\": \"{{ $json.processCustomId }}\" } },\n  { \"$group\": {\n      \"_id\": \"$processCustomId\",\n      \"processName\": { \"$first\": \"$processName\" }\n    }\n  },\n  { \"$lookup\": {\n      \"from\": \"Datafastprocessmetrics\",\n      \"localField\": \"processName\",\n      \"foreignField\": \"processName\",\n      \"as\": \"metric\"\n    }\n  },\n  { \"$addFields\": {\n      \"_durationNow\": { \"$round\": [ { \"$divide\": [ { \"$subtract\": [ \"$$NOW\", { \"$first\": \"$metric.currentStartTimestamp\" } ] }, 1000 ] }, 2 ] }\n    }\n  },\n  { \"$addFields\": {\n      \"_newSum\": { \"$add\": [ { \"$ifNull\": [ { \"$first\": \"$metric.totalDurationSecondsSum\" }, { \"$toDouble\": 0 } ] }, { \"$ifNull\": [ \"$_durationNow\", 0 ] } ] },\n      \"_newSuccessCount\": { \"$add\": [ { \"$ifNull\": [ { \"$first\": \"$metric.totalSuccessCount\" }, 0 ] }, 1 ] }\n    }\n  },\n  { \"$project\": {\n      \"_id\": 0,\n      \"processName\": \"$processName\",\n      \"currentStatus\": \"SUCCESS\",\n      \"currentProcessCustomId\": \"$_id\",\n      \"currentStartTimestamp\": { \"$first\": \"$metric.currentStartTimestamp\" },\n      \"endTimestamp\": \"$$NOW\",\n      \"totalExecutionsCount\": { \"$first\": \"$metric.totalExecutionsCount\" },\n      \"totalSuccessCount\": \"$_newSuccessCount\",\n      \"totalFailedCount\": { \"$first\": \"$metric.totalFailedCount\" },\n      \"totalRetriesCount\": { \"$ifNull\": [ { \"$first\": \"$metric.totalRetriesCount\" }, 0 ] },\n      \"retryHistory\": { \"$ifNull\": [ { \"$first\": \"$metric.retryHistory\" }, [] ] },\n      \"totalDurationSecondsSum\": \"$_newSum\",\n      \"lastExecutionDurationSeconds\": \"$_durationNow\",\n      \"averageDurationSeconds\": { \"$round\": [ { \"$divide\": [ \"$_newSum\", \"$_newSuccessCount\" ] }, 2 ] },\n      \"lastSuccessfulExecution\": {\n        \"endTimestamp\": \"$$NOW\",\n        \"operationDate\": { \"$dateFromString\": { \"dateString\": \"{{ $('Code_ResolveContext').all()[0].json.operationDate }}\" } }\n      },\n      \"errorsHistory\": { \"$first\": \"$metric.errorsHistory\" },\n      \"createdAt\": { \"$ifNull\": [ { \"$first\": \"$metric.createdAt\" }, \"$$NOW\" ] },\n      \"createdAtDate\": { \"$ifNull\": [ { \"$first\": \"$metric.createdAtDate\" }, { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } } ] },\n            \"moduleName\": { \"$ifNull\": [ { \"$first\": \"$metric.moduleName\" }, \"{{ $('Code_ResolveContext').all()[0].json.moduleName }}\" ] },\n      \"moduleStage\": { \"$ifNull\": [ { \"$first\": \"$metric.moduleStage\" }, {{ $('Code_ResolveContext').all()[0].json.moduleStage }} ] },\n      \"moduleExecutionId\": { \"$ifNull\": [ { \"$first\": \"$metric.moduleExecutionId\" }, \"{{ $('Code_ResolveContext').all()[0].json.moduleExecutionId }}\" ] },\n      \"n8nModuleExecutionId\": { \"$ifNull\": [ { \"$first\": \"$metric.n8nModuleExecutionId\" }, {{ $('Code_ResolveContext').all()[0].json.n8nModuleExecutionId ? '\"' + $('Code_ResolveContext').all()[0].json.n8nModuleExecutionId + '\"' : 'null' }} ] },\n      \"updatedAt\": \"$$NOW\",\n      \"updatedAtDate\": { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } },\n      \"updatedBy\": \"{{ $workflow.name }}\"\n    }\n  },\n  { \"$merge\": {\n      \"into\": \"Datafastprocessmetrics\",\n      \"on\": \"processName\",\n      \"whenMatched\": \"replace\",\n      \"whenNotMatched\": \"insert\"\n    }\n  }\n]"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        420,
+        -100
+      ],
+      "id": "41207bca-0278-4f29-a42a-b8fb35f1d8e3",
+      "name": "MongoDB_UpdateMetricsSuccess",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastprocessmetrics",
+        "query": "=[\n  { \"$match\": { \"currentProcessCustomId\": \"{{ $json.processCustomId }}\" } },\n  { \"$project\": {\n      \"_id\": 0,\n      \"processName\": \"$processName\",\n      \"currentStatus\": \"FAILED\",\n      \"currentProcessCustomId\": \"$currentProcessCustomId\",\n      \"currentStartTimestamp\": \"$currentStartTimestamp\",\n      \"endTimestamp\": \"$$NOW\",\n      \"totalExecutionsCount\": \"$totalExecutionsCount\",\n      \"totalSuccessCount\": \"$totalSuccessCount\",\n      \"totalFailedCount\": { \"$add\": [ { \"$ifNull\": [ \"$totalFailedCount\", 0 ] }, 1 ] },\n      \"totalRetriesCount\": { \"$ifNull\": [ \"$totalRetriesCount\", 0 ] },\n      \"retryHistory\": { \"$ifNull\": [ \"$retryHistory\", [] ] },\n      \"totalDurationSecondsSum\": \"$totalDurationSecondsSum\",\n      \"lastExecutionDurationSeconds\": { \"$round\": [ { \"$divide\": [ { \"$subtract\": [ \"$$NOW\", \"$currentStartTimestamp\" ] }, 1000 ] }, 2 ] },\n      \"averageDurationSeconds\": { \"$ifNull\": [ \"$averageDurationSeconds\", null ] },\n      \"lastSuccessfulExecution\": \"$lastSuccessfulExecution\",\n      \"errorsHistory\": {\n        \"$concatArrays\": [\n          { \"$ifNull\": [ \"$errorsHistory\", [] ] },\n          [ {\n            \"processCustomId\": \"$currentProcessCustomId\",\n            \"operationName\": \"Orchestrator_LogicalFailure\",\n            \"nodeName\": \"Code_EvaluateDependencies\",\n            \"message\": \"Dependencia rota: hay operaciones FAILED sin cómputo activo; las PENDING dependientes no se ejecutarán.\",\n            \"timestamp\": \"$$NOW\"\n          } ]\n        ]\n      },\n      \"createdAt\": \"$createdAt\",\n      \"createdAtDate\": \"$createdAtDate\",\n            \"moduleName\": \"$moduleName\",\n      \"moduleStage\": \"$moduleStage\",\n      \"moduleExecutionId\": \"$moduleExecutionId\",\n      \"n8nModuleExecutionId\": \"$n8nModuleExecutionId\",\n      \"updatedAt\": \"$$NOW\",\n      \"updatedAtDate\": { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } },\n      \"updatedBy\": \"{{ $workflow.name }}\"\n    }\n  },\n  { \"$merge\": { \"into\": \"Datafastprocessmetrics\", \"on\": \"processName\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" } }\n]"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        420,
+        80
+      ],
+      "id": "523cb446-cb0a-4d52-9993-3f7c53cd7570",
+      "name": "MongoDB_UpdateMetricsFailed_Logical",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "datafast-entry",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -3440,
+        -280
+      ],
+      "id": "2947a56e-d58e-4a05-bd7f-87d1f6b6a795",
+      "name": "Webhook_dataFAST_Entry",
+      "webhookId": "16a0f978-96ed-46cf-9dbb-23c6215c1711",
+      "notes": "Entrada UNICA del ejecutor de procesos. Atiende ejecuciones nuevas y reintentos; Code_RouteEntryMode decide cual es cual. Invocado por dataFAST_ModuleOrchestrator (HTTP_CallProcessExecutor) y por dataFAST_sequential_dates_controller (targetType=PROCESS)."
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawInput = $input.first()?.json;\nconst body = (rawInput && rawInput.body) ? rawInput.body : (rawInput || {});\n\n// N2: los valores del webhook acaban interpolados en consultas y pipelines de MongoDB.\n// Se aceptan solo identificadores simples. Cualquier otro valor se rechaza con 400\n// (Respond_Rejected) antes de tocar la base. Los mensajes evitan \": \" porque n8n recorta\n// el texto del error en ese separador y la respuesta saldria truncada.\nconst ID_RE = /^[A-Za-z0-9_.:\\-]{1,100}$/;\nconst checkId = (field, value) => {\n  if (value === undefined || value === null || value === \"\") return;\n  const s = typeof value === \"number\" && Number.isInteger(value) ? String(value) : value;\n  if (typeof s !== \"string\" || !ID_RE.test(s)) {\n    throw new Error(\"Valor no valido en '\" + field + \"' (solo letras, numeros y los simbolos _ . - y dos puntos; maximo 100 caracteres)\");\n  }\n};\n[\"processName\", \"processCustomId\", \"moduleName\", \"moduleExecutionId\",\n \"n8nModuleExecutionId\", \"sequenceExecutionId\", \"n8nSequenceExecutionId\"]\n  .forEach((f) => checkId(f, body[f]));\nif (body.moduleStage !== undefined && body.moduleStage !== null && !Number.isFinite(Number(body.moduleStage))) {\n  throw new Error(\"Valor no valido en 'moduleStage' (debe ser numerico)\");\n}\n[\"operationDate\", \"operationSpecificDate\"].forEach((f) => {\n  if (body[f] !== undefined && body[f] !== null && body[f] !== \"\" &&\n      (typeof body[f] !== \"string\" || Number.isNaN(Date.parse(body[f])))) {\n    throw new Error(\"Valor no valido en '\" + f + \"' (debe ser una fecha ISO)\");\n  }\n});\n\nconst isRetryMode = body.mode === \"RETRY_FULL\" || body.mode === \"RETRY_GROUP\";\nif (isRetryMode && !body.processCustomId) {\n  throw new Error(\"mode \" + body.mode + \" requiere processCustomId\");\n}\nconst isRetry = isRetryMode && !!body.processCustomId;\n\nreturn [{\n  json: {\n    entryMode: isRetry ? \"RETRY\" : \"NEW\",\n    body: body\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3200,
+        -400
+      ],
+      "id": "5b0b00e0-e5fa-49a5-a355-902edc5ad6a5",
+      "name": "Code_RouteEntryMode",
+      "notes": "Discrimina NEW vs RETRY a partir del body recibido en la ruta única de entrada",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4a5b6c7d-8e9f-4a1b-8c2d-3e4f5a6b7c8d",
+              "leftValue": "={{ $json.entryMode }}",
+              "rightValue": "NEW",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -2960,
+        -400
+      ],
+      "id": "0673e694-7592-4c7d-9d77-95ebe3a02df6",
+      "name": "If_EntryModeRouter"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || {};\nconst mode = body.mode || \"RETRY_FULL\";\nconst processCustomId = body.processCustomId;\n\nif (!processCustomId) {\n  throw new Error(\"processCustomId es obligatorio\");\n}\nif (mode !== \"RETRY_FULL\" && mode !== \"RETRY_GROUP\") {\n  throw new Error(\"mode debe ser RETRY_FULL o RETRY_GROUP\");\n}\nif (mode === \"RETRY_GROUP\" && (!Array.isArray(body.operations) || body.operations.length === 0)) {\n  throw new Error(\"RETRY_GROUP requiere la lista 'operations' con al menos una operacion\");\n}\n\nreturn [{\n  json: {\n    processCustomId: processCustomId,\n    mode: mode,\n    selectedOperations: body.operations || [],\n    triggeredBy: body.triggeredBy || \"manual_retry\"\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2720,
+        -120
+      ],
+      "id": "951a7e1c-247b-4f16-a85f-46decd68a4ab",
+      "name": "Code_ParseRetryRequest",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "collection": "Datafastoperationlogs",
+        "options": {},
+        "query": "={ \"processCustomId\": {{ JSON.stringify($json.processCustomId) }} }"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -2480,
+        -120
+      ],
+      "id": "f9262038-5121-4acf-a5ca-2f9cdfbce2a1",
+      "name": "MongoDB_FetchForRetry",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "collection": "Datafastprocessmetrics",
+        "options": {},
+        "query": "={ \"currentProcessCustomId\": {{ JSON.stringify($('Code_ParseRetryRequest').first().json.processCustomId) }} }"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -2360,
+        80
+      ],
+      "id": "a1f0c9e2-5b7d-4c3a-9e1f-4e7ec7ed0003",
+      "name": "MongoDB_FetchMetricForRetry",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Los logs vienen de MongoDB_FetchForRetry; la entrada directa es la metrica (MongoDB_FetchMetricForRetry).\nconst logs = $('MongoDB_FetchForRetry').all().map(i => i.json);\nconst metric = $input.first()?.json || {};\nconst ctx = $('Code_ParseRetryRequest').first().json;\nconst mode = ctx.mode;\nconst group = ctx.selectedOperations || [];\nconst now = new Date().toISOString();\nconst nowDate = now.split(\"T\")[0];\nconst newExecId = $execution.id;\n\nif (logs.length === 0 || !logs[0].processCustomId) {\n  throw new Error(\"No existen operaciones para processCustomId \" + ctx.processCustomId);\n}\n\n// ---- A8 (N10): un RETRY_FULL no se lanza mientras el proceso corre ----\n// Si la metrica sigue en RUNNING para este processCustomId, los logs RUNNING/QUEUED tienen su ejecutor vivo y\n// resetearlos a PENDING duplicaria su ejecucion. El mensaje contiene \"no se relanza\" (Respond_Rejected -> 409).\n// RETRY_GROUP no se bloquea: el usuario elige las operaciones. Evitar \": \" en el mensaje (n8n lo recorta).\nif (mode === \"RETRY_FULL\" && metric.currentStatus === \"RUNNING\" && metric.currentProcessCustomId === ctx.processCustomId) {\n  throw new Error(\"El proceso sigue en ejecucion (metrica RUNNING) y no se relanza un RETRY_FULL hasta que termine\");\n}\n\n// ---- Que operaciones se resetean ----\nlet toReset;\nif (mode === \"RETRY_FULL\") {\n  // Caso 1: lo que quedo a medias. COMPLETED y SKIPPED NO se tocan.\n  toReset = logs.filter(l => [\"FAILED\", \"RUNNING\", \"QUEUED\"].includes(l.status));\n  if (toReset.length === 0) {\n    throw new Error(\"No hay operaciones para reejecutar (nada en FAILED/RUNNING/QUEUED).\");\n  }\n} else {\n  // Caso 2: TODO lo indicado por el usuario, sin importar estado ni dependencias externas.\n  toReset = logs.filter(l => group.includes(l.operationName));\n  const found = new Set(toReset.map(l => l.operationName));\n  const missing = group.filter(op => !found.has(op));\n  if (missing.length > 0) {\n    throw new Error(\"Operaciones inexistentes en el proceso: \" + missing.join(\", \"));\n  }\n}\n\n// ---- GUARDIA: limite de reintentos ----\nconst exhausted = toReset.filter(l => {\n  const limit = (l.retryAttempts === undefined || l.retryAttempts === null) ? Infinity : l.retryAttempts;\n  return (l.retryCount || 0) >= limit;\n});\nif (exhausted.length > 0) {\n  const detail = exhausted.map(l => l.operationName + \" (\" + (l.retryCount || 0) + \"/\" + l.retryAttempts + \")\").join(\", \");\n  throw new Error(\"Reintentos agotados: \" + detail + \". El proceso no se relanza.\");\n}\n\n// ---- isSelected: quien participa del lote ----\n// RETRY_FULL: se resetea por REGISTRO (_id), no por operationName.\n//   Asi, si op8 tiene shards COMPLETED y shards FAILED, solo se resetean los FAILED.\nconst resetIds = new Set(toReset.map(l => String(l._id)));\n\n// Para isSelected se usa el nombre: una operacion participa del lote si alguno de\n// sus registros se resetea, o si ya estaba PENDING (dependiente que nunca corrio).\nlet selectedNames;\nif (mode === \"RETRY_FULL\") {\n  selectedNames = new Set([\n    ...toReset.map(l => l.operationName),\n    ...logs.filter(l => l.status === \"PENDING\").map(l => l.operationName)\n  ]);\n} else {\n  selectedNames = new Set(group);\n}\n\n// ---- Construir updates: TODOS los items con los MISMOS 16 campos ----\n// (n8n resuelve 'fields' una sola vez con el primer item; items heterogeneos\n//  provocan que solo se escriban los campos del primero)\nreturn logs.map(l => {\n  const isReset = resetIds.has(String(l._id));\n  const isSel = selectedNames.has(l.operationName);\n\n  if (!isReset) {\n    // NO se resetea: se preservan los valores actuales, solo cambia isSelected/updatedAt\n    return {\n      json: {\n        _id: l._id,\n        status: l.status,                                  // conserva COMPLETED / SKIPPED / PENDING\n        isSelected: isSel,\n        retryCount: l.retryCount || 0,\n        errorHistory: l.errorHistory || [],\n        executionHistory: l.executionHistory || [],\n        n8nProcessExecutionId: l.n8nProcessExecutionId || null,\n        errorMessage: l.errorMessage || null,\n        errorStacktrace: l.errorStacktrace || null,\n        n8nNodeNameOnError: l.n8nNodeNameOnError || null,\n        n8nExecutionId: l.n8nExecutionId || null,\n        startTimestamp: l.startTimestamp || null,\n        endTimestamp: l.endTimestamp || null,\n        durationSeconds: (l.durationSeconds === undefined) ? null : l.durationSeconds,\n        updatedAt: now,\n        updatedAtDate: nowDate,\n        updatedBy: \"dataFAST\"\n      }\n    };\n  }\n\n  // SE resetea: preservar historial antes de limpiar\n  const errorHistory = (l.errorHistory || []).slice();\n  if (l.status === \"FAILED\" || l.errorMessage) {\n    errorHistory.push({\n      retryCount: l.retryCount || 0,\n      previousStatus: l.status,\n      errorMessage: l.errorMessage || null,\n      errorStacktrace: l.errorStacktrace || null,\n      n8nNodeNameOnError: l.n8nNodeNameOnError || null,\n      n8nExecutionId: l.n8nExecutionId || null,\n      failedAt: l.updatedAt || null\n    });\n  }\n  const executionHistory = (l.executionHistory || []).slice();\n  if (l.n8nProcessExecutionId) {\n    executionHistory.push(l.n8nProcessExecutionId);\n  }\n\n  return {\n    json: {\n      _id: l._id,\n      status: \"PENDING\",\n      isSelected: isSel,\n      retryCount: (l.retryCount || 0) + 1,\n      errorHistory: errorHistory,\n      executionHistory: executionHistory,\n      n8nProcessExecutionId: newExecId,\n      errorMessage: null,\n      errorStacktrace: null,\n      n8nNodeNameOnError: null,\n      n8nExecutionId: null,\n      startTimestamp: null,\n      endTimestamp: null,\n      durationSeconds: null,\n      updatedAt: now,\n      updatedAtDate: nowDate,\n      updatedBy: \"dataFAST\"\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2240,
+        -120
+      ],
+      "id": "b69120d7-637b-4d84-b377-798917eb1b47",
+      "name": "Code_ValidateAndPrepareReset",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "_id",
+        "fields": "status,isSelected,retryCount,errorHistory,executionHistory,n8nProcessExecutionId,errorMessage,errorStacktrace,n8nNodeNameOnError,n8nExecutionId,startTimestamp,endTimestamp,durationSeconds,updatedAt,updatedAtDate,updatedBy",
+        "options": {
+          "dateFields": "updatedAt,updatedAtDate,startTimestamp,endTimestamp"
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -2000,
+        -120
+      ],
+      "id": "722d96c8-39bc-45ec-878c-9a0bd2182dc3",
+      "name": "MongoDB_ApplyReset",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"accepted\",\n  \"n8nExecutionId\": \"{{ $execution.id }}\",\n  \"processCustomId\": \"{{ $('Code_ParseRetryRequest').first().json.processCustomId }}\",\n  \"mode\": \"{{ $('Code_ParseRetryRequest').first().json.mode }}\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        -1520,
+        -120
+      ],
+      "id": "f660edaf-6c8e-4608-b894-8d63f5a3cac7",
+      "name": "Respond_Retry",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "04d579e6-d310-457e-8203-beb4ed25847b",
+              "name": "mode",
+              "value": "NEW",
+              "type": "string"
+            },
+            {
+              "id": "59c4fd06-0f6d-477a-9be8-92cc83342a4a",
+              "name": "processCustomId",
+              "value": "={{ $('Code_PreExpandLogs').first().json.processCustomId }}",
+              "type": "string"
+            },
+            {
+              "id": "f3b44c98-55d3-42f0-b635-e00b780980d7",
+              "name": "processName",
+              "value": "={{ $('Code_InitParams').first().json.processName }}",
+              "type": "string"
+            },
+            {
+              "id": "c94bb14b-6bac-469e-97d8-433d179b2486",
+              "name": "selectedOperations",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "f3a2eeec-a3df-4fc4-8cce-ba7ef1687493",
+              "name": "operationDate",
+              "value": "={{ $('Code_InitParams').first().json.operationDate }}",
+              "type": "string"
+            },
+            {
+              "id": "m1-mod-name",
+              "name": "moduleName",
+              "value": "={{ $('Code_InitParams').first().json.moduleName || 'STANDALONE' }}",
+              "type": "string"
+            },
+            {
+              "id": "m2-mod-stage",
+              "name": "moduleStage",
+              "value": "={{ $('Code_InitParams').first().json.moduleStage !== undefined ? $('Code_InitParams').first().json.moduleStage : 1 }}",
+              "type": "number"
+            },
+            {
+              "id": "m3-mod-execid",
+              "name": "moduleExecutionId",
+              "value": "={{ $('Code_InitParams').first().json.moduleExecutionId || 'STANDALONE' }}",
+              "type": "string"
+            },
+            {
+              "id": "m4-mod-n8nexecid",
+              "name": "n8nModuleExecutionId",
+              "value": "={{ $('Code_InitParams').first().json.n8nModuleExecutionId }}",
+              "type": "string"
+            },
+            {
+              "id": "seq-00-sequence",
+              "name": "sequenceExecutionId",
+              "value": "={{ $('Code_InitParams').first().json.sequenceExecutionId }}",
+              "type": "string"
+            },
+            {
+              "id": "seq-01-n8nSeque",
+              "name": "n8nSequenceExecutionId",
+              "value": "={{ $('Code_InitParams').first().json.n8nSequenceExecutionId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1280,
+        -440
+      ],
+      "id": "3aa4c19f-e338-4a3c-b11d-6b916b0dea00",
+      "name": "Set_Mode_New"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d28701a6-b408-439e-b7d9-b3415d002302",
+              "name": "mode",
+              "value": "={{ $('Code_ParseRetryRequest').first().json.mode }}",
+              "type": "string"
+            },
+            {
+              "id": "c425f269-aaab-483e-a89a-93f632240b97",
+              "name": "processCustomId",
+              "value": "={{ $('Code_ParseRetryRequest').first().json.processCustomId }}",
+              "type": "string"
+            },
+            {
+              "id": "1a5e0770-480c-4bdf-9896-3e2bb3d45738",
+              "name": "processName",
+              "value": "={{ $('MongoDB_FetchForRetry').first().json.processName }}",
+              "type": "string"
+            },
+            {
+              "id": "3231558e-8766-46d6-b432-d9b0a2465718",
+              "name": "selectedOperations",
+              "value": "={{ $('Code_ParseRetryRequest').first().json.selectedOperations }}",
+              "type": "array"
+            },
+            {
+              "id": "653cc689-9e6a-41fd-8f0b-ecbe5221a8e8",
+              "name": "operationDate",
+              "value": "={{ $('MongoDB_FetchForRetry').first().json.operationSpecificDate }}",
+              "type": "string"
+            },
+            {
+              "id": "mr1-mod-name",
+              "name": "moduleName",
+              "value": "={{ $('MongoDB_FetchForRetry').first().json.moduleName || 'STANDALONE' }}",
+              "type": "string"
+            },
+            {
+              "id": "mr2-mod-stage",
+              "name": "moduleStage",
+              "value": "={{ $('MongoDB_FetchForRetry').first().json.moduleStage !== undefined ? $('MongoDB_FetchForRetry').first().json.moduleStage : 1 }}",
+              "type": "number"
+            },
+            {
+              "id": "mr3-mod-execid",
+              "name": "moduleExecutionId",
+              "value": "={{ $('MongoDB_FetchForRetry').first().json.moduleExecutionId || 'STANDALONE' }}",
+              "type": "string"
+            },
+            {
+              "id": "mr4-mod-n8nexecid",
+              "name": "n8nModuleExecutionId",
+              "value": "={{ $('MongoDB_FetchForRetry').first().json.n8nModuleExecutionId }}",
+              "type": "string"
+            },
+            {
+              "id": "seq-10-sequence",
+              "name": "sequenceExecutionId",
+              "value": "={{ $('MongoDB_FetchForRetry').first().json.sequenceExecutionId }}",
+              "type": "string"
+            },
+            {
+              "id": "seq-11-n8nSeque",
+              "name": "n8nSequenceExecutionId",
+              "value": "={{ $('MongoDB_FetchForRetry').first().json.n8nSequenceExecutionId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1280,
+        -120
+      ],
+      "id": "e2d88121-3906-42b3-afdc-d905d61ae07f",
+      "name": "Set_Mode_Retry"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Contexto unificado para ambas ramas de entrada (NEW y RETRY).\n//\n// NO referenciar $('Code_InitParams') aqui: ese nodo solo se ejecuta en la\n// rama NEW de If_EntryModeRouter. En la rama RETRY n8n lanza\n// \"Referenced node is unexecuted\" y el nodo falla.\n//\n// No hace falta: Set_Mode_New y Set_Mode_Retry ya resuelven los nueve campos,\n// cada uno desde su propia fuente (Code_InitParams / MongoDB_FetchForRetry).\n// Este nodo solo normaliza y aplica defaults.\nconst ctx = $input.first().json;\n\nif (!ctx.processCustomId) {\n  throw new Error(\"Code_ResolveContext: falta processCustomId en el contexto\");\n}\n\nconst selected = ctx.selectedOperations || [];\n\nreturn [{\n  json: {\n    processCustomId: ctx.processCustomId,\n    processName: ctx.processName,\n    operationDate: ctx.operationDate,\n    mode: ctx.mode,\n    moduleName: ctx.moduleName || \"STANDALONE\",\n    moduleStage: ctx.moduleStage !== undefined ? ctx.moduleStage : 1,\n    moduleExecutionId: ctx.moduleExecutionId || \"STANDALONE\",\n    n8nModuleExecutionId: ctx.n8nModuleExecutionId !== undefined ? ctx.n8nModuleExecutionId : null,\n    sequenceExecutionId: ctx.sequenceExecutionId || null,\n    n8nSequenceExecutionId: ctx.n8nSequenceExecutionId || null,\n    selectedOperations: selected,\n    selectedOperationsJson: JSON.stringify(selected)\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1040,
+        -280
+      ],
+      "id": "784204da-7021-47b3-8ba9-e3adaabe0ac7",
+      "name": "Code_ResolveContext",
+      "notes": "Normaliza el contexto de ambas ramas de entrada. No puede referenciar nodos de una sola rama (Code_InitParams / Code_ParseRetryRequest): n8n lanza 'Referenced node is unexecuted' cuando la ejecucion fue por la otra. Todo lo que necesita viaja en el item desde Set_Mode_New / Set_Mode_Retry."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "ad9cc5f0-7925-4a7a-a10e-76b8090e2016",
+              "leftValue": "={{ $json.mode }}",
+              "rightValue": "NEW",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -800,
+        -280
+      ],
+      "id": "edee754c-0379-4284-940c-5f9fe474b517",
+      "name": "IF_Is_New_Execution"
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastprocessmetrics",
+        "query": "=[\n  { \"$match\": { \"processName\": \"{{ $json.processName }}\" } },\n  { \"$project\": {\n      \"_id\": 0,\n      \"processName\": \"$processName\",\n      \"currentStatus\": \"RUNNING\",\n      \"currentProcessCustomId\": \"{{ $json.processCustomId }}\",\n      \"currentStartTimestamp\": \"$$NOW\",\n      \"endTimestamp\": null,\n      \"totalExecutionsCount\": { \"$ifNull\": [ \"$totalExecutionsCount\", 0 ] },\n      \"totalSuccessCount\": { \"$ifNull\": [ \"$totalSuccessCount\", 0 ] },\n      \"totalFailedCount\": { \"$ifNull\": [ \"$totalFailedCount\", 0 ] },\n      \"totalRetriesCount\": { \"$add\": [ { \"$ifNull\": [ \"$totalRetriesCount\", 0 ] }, 1 ] },\n      \"totalDurationSecondsSum\": { \"$ifNull\": [ \"$totalDurationSecondsSum\", { \"$toDouble\": 0 } ] },\n      \"lastExecutionDurationSeconds\": { \"$ifNull\": [ \"$lastExecutionDurationSeconds\", null ] },\n      \"averageDurationSeconds\": { \"$ifNull\": [ \"$averageDurationSeconds\", null ] },\n      \"lastSuccessfulExecution\": { \"$ifNull\": [ \"$lastSuccessfulExecution\", null ] },\n      \"errorsHistory\": { \"$ifNull\": [ \"$errorsHistory\", [] ] },\n      \"retryHistory\": {\n        \"$concatArrays\": [\n          { \"$ifNull\": [ \"$retryHistory\", [] ] },\n          [ {\n              \"retryNumber\": { \"$add\": [ { \"$ifNull\": [ \"$totalRetriesCount\", 0 ] }, 1 ] },\n              \"n8nProcessExecutionId\": \"{{ $execution.id }}\",\n              \"mode\": \"{{ $json.mode }}\",\n              \"selectedOperations\": {{ $json.selectedOperationsJson }},\n              \"startedAt\": \"$$NOW\"\n          } ]\n        ]\n      },\n      \"createdAt\": { \"$ifNull\": [ \"$createdAt\", \"$$NOW\" ] },\n      \"createdAtDate\": { \"$ifNull\": [ \"$createdAtDate\", { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } } ] },\n            \"moduleName\": { \"$ifNull\": [ \"$moduleName\", \"{{ $json.moduleName }}\" ] },\n      \"moduleStage\": { \"$ifNull\": [ \"$moduleStage\", {{ $json.moduleStage }} ] },\n      \"moduleExecutionId\": { \"$ifNull\": [ \"$moduleExecutionId\", \"{{ $json.moduleExecutionId }}\" ] },\n      \"n8nModuleExecutionId\": { \"$ifNull\": [ \"$n8nModuleExecutionId\", {{ $json.n8nModuleExecutionId ? '\"' + $json.n8nModuleExecutionId + '\"' : 'null' }} ] },\n      \"updatedAt\": \"$$NOW\",\n      \"updatedAtDate\": { \"$dateTrunc\": { \"date\": \"$$NOW\", \"unit\": \"day\" } },\n      \"updatedBy\": \"{{ $workflow.name }}\"\n    }\n  },\n  { \"$merge\": {\n      \"into\": \"Datafastprocessmetrics\",\n      \"on\": \"processName\",\n      \"whenMatched\": \"replace\",\n      \"whenNotMatched\": \"insert\"\n    }\n  }\n]"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -560,
+        -120
+      ],
+      "id": "77f40ed8-567d-4ccb-ab46-de254088dd00",
+      "name": "MongoDB_RetryMetrics",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "maxItems": 1
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        -1760,
+        -120
+      ],
+      "id": "a3889be5-2be6-42b1-afab-2abbb0691d8b",
+      "name": "Limit_Bypass1"
+    },
+    {
+      "parameters": {
+        "content": "## dataFAST\n`beta 0.0.4` · id `FljVOsGWSXoI2y0x`\n\n**Ejecutor de un proceso para una fecha.** Expande las operaciones\ndel proceso en `Datafastoperationlogs`, resuelve dependencias por\netapas y despacha lotes al splitter.\n\nDoc completa: `workflows/docs/dataFAST_doc.md`",
+        "height": 240,
+        "width": 560,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -4400,
+        -1160
+      ],
+      "id": "d0c5b7e1-03d1-4a9c-8b3d-000000001807",
+      "name": "Doc_Identidad"
+    },
+    {
+      "parameters": {
+        "content": "## Contrato del webhook de activacion\n\n### `POST /webhook/datafast-entry`\n\nEntrada **unica** para ejecuciones nuevas y reintentos.\n`Code_RouteEntryMode` decide con esta regla:\n\n`isRetry = (mode === \"RETRY_FULL\" || mode === \"RETRY_GROUP\") && !!processCustomId`. Si `mode` es RETRY y falta `processCustomId`, responde 400 (no se crea ejecucion NEW).\n\n### Modo NEW — todos los campos son opcionales\n\n| Campo | Default |\n|---|---|\n| `processName` | `Demo_Ingesta_Ventas_Diarias` |\n| `operationDate` | ahora (ISO) |\n| `triggeredBy` | `manual_datafast` |\n| `moduleName` | `STANDALONE` |\n| `moduleStage` | `1` |\n| `moduleExecutionId` | `STANDALONE` |\n| `n8nModuleExecutionId` | `null` |\n| `sequenceExecutionId` | `null` |\n| `n8nSequenceExecutionId` | `null` |\n| `customParameters` | `{}` |\n\n### Modo RETRY — validado; si se rechaza responde HTTP 422 con `{status:\"rejected\", reason}` (R-API1)\n\n| Campo | Regla |\n|---|---|\n| `processCustomId` | **obligatorio** |\n| `mode` | `RETRY_FULL` o `RETRY_GROUP` |\n| `operations[]` | **obligatorio** si `RETRY_GROUP` |\n| `triggeredBy` | default `manual_retry` |",
+        "height": 480,
+        "width": 720,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -3800,
+        -1160
+      ],
+      "id": "d0c5b7e2-07a2-4a9c-8b3d-00000000300e",
+      "name": "Doc_ContratoWebhook"
+    },
+    {
+      "parameters": {
+        "content": "## Logica de llamados\n\n### Quien lo invoca\n- **dataFAST_ModuleOrchestrator** → `HTTP_CallProcessExecutor`\n  (un POST por proceso de la etapa, en paralelo)\n- **dataFAST_sequential_dates_controller** → `HTTP_DispatchTarget`\n  cuando `targetType = PROCESS`\n- Manual, con un POST a `/webhook/datafast-entry` (ver «Cómo probar» en `workflows/docs/dataFAST_doc.md`)\n\n### A quien invoca\n- **dataFAST_splitter** → `HTTP_SendToSplitter`,\n  `/webhook-splitter`, un POST por lote de operaciones listas\n- El splitter reenvia a un endpoint **por proceso**: construye\n  la URL como `/webhook/{processName}`. Ese ejecutor es quien\n  cambia `status` en `Datafastoperationlogs`\n\n### Correlacion que viaja\n`processCustomId` identifica esta corrida.\n`moduleExecutionId` la liga al modulo.\n`sequenceExecutionId` la liga al rango de fechas.\n\nLos tres se escriben en **cada** documento de\n`Datafastoperationlogs` desde `Code_PreExpandLogs`.\n\n### Responde\nACK inmediato. **No** espera a terminar: quien\nnecesite el resultado hace polling contra\n`Datafastprocessmetrics`.",
+        "height": 480,
+        "width": 660,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -3040,
+        -1160
+      ],
+      "id": "d0c5b7e3-0b73-4a9c-8b3d-000000004815",
+      "name": "Doc_LogicaLlamados"
+    },
+    {
+      "parameters": {
+        "content": "## Versionado de la plantilla\n\n| Version | Que cambio |\n|---|---|\n| `beta 0.0.4` | `Code_InitParams` acepta `sequenceExecutionId` / `n8nSequenceExecutionId`; `Code_PreExpandLogs` los escribe en cada log |\n| `beta 0.0.3` | ACK inmediato: deja de bloquear hasta terminar |\n| `beta 0.0.2` | Modo RETRY (`RETRY_FULL` / `RETRY_GROUP`) e historial de reintentos |\n| `beta 0.0.1` | Version inicial |\n\nEl changelog completo, con el detalle de cada nodo tocado,\nvive en `workflows/docs/dataFAST_doc.md`.\n\n> Al editar este workflow en n8n, **exportar de vuelta al repo**.\n> El repo ya perdio ediciones una vez por una reexportacion\n> que sobrescribio cambios locales.",
+        "height": 480,
+        "width": 640,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -2340,
+        -1160
+      ],
+      "id": "d0c5b7e4-0f44-4a9c-8b3d-00000000601c",
+      "name": "Doc_Versionado"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"rejected\", reason: String($json.error?.message ?? $json.error ?? \"rechazado\") }) }}",
+        "options": {
+          "responseCode": "={{ /No existen operaciones|No existe blueprint/.test(String($json.error?.message ?? $json.error ?? \"\")) ? 404 : (/agotados|no se relanza/i.test(String($json.error?.message ?? $json.error ?? \"\")) ? 409 : 400) }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        -2000,
+        300
+      ],
+      "id": "a1f0c9e2-5b7d-4c3a-9e1f-4e7ec7ed0001",
+      "name": "Respond_Rejected",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"error\", reason: \"Error interno al acceder a la base de datos. El reintento no se aplico; vuelve a intentarlo.\" }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        -2000,
+        480
+      ],
+      "id": "a1f0c9e2-5b7d-4c3a-9e1f-4e7ec7ed0002",
+      "name": "Respond_Error"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code_RouteEntryMode": {
+      "main": [
+        [
+          {
+            "node": "If_EntryModeRouter",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_EntryModeRouter": {
+      "main": [
+        [
+          {
+            "node": "Code_InitParams",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code_ParseRetryRequest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_InitParams": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_ReadDatafastprocess",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_ReadDatafastprocess": {
+      "main": [
+        [
+          {
+            "node": "Code_PreExpandLogs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PreExpandLogs": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_InsertPending",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_InsertPending": {
+      "main": [
+        [
+          {
+            "node": "Limit_Bypass",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit_Bypass": {
+      "main": [
+        [
+          {
+            "node": "Respond_New",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond_New": {
+      "main": [
+        [
+          {
+            "node": "Set_Mode_New",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_FetchOpLogs": {
+      "main": [
+        [
+          {
+            "node": "Code_EvaluateDependencies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_EvaluateDependencies": {
+      "main": [
+        [
+          {
+            "node": "Switch_ActionRouter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch_ActionRouter": {
+      "main": [
+        [
+          {
+            "node": "HTTP_SendToSplitter",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait_PollingDelay",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MongoDB_UpdateMetricsSuccess",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MongoDB_UpdateMetricsFailed_Logical",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP_SendToSplitter": {
+      "main": [
+        [
+          {
+            "node": "Code_CheckDispatchFailures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait_PollingDelay": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchOpLogs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_InitMetrics": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchOpLogs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set_Mode_New": {
+      "main": [
+        [
+          {
+            "node": "Code_ResolveContext",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_ParseRetryRequest": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchForRetry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_FetchForRetry": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchMetricForRetry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_ValidateAndPrepareReset": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_ApplyReset",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_ApplyReset": {
+      "main": [
+        [
+          {
+            "node": "Limit_Bypass1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond_Retry": {
+      "main": [
+        [
+          {
+            "node": "Set_Mode_Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set_Mode_Retry": {
+      "main": [
+        [
+          {
+            "node": "Code_ResolveContext",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_ResolveContext": {
+      "main": [
+        [
+          {
+            "node": "IF_Is_New_Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF_Is_New_Execution": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_InitMetrics",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MongoDB_RetryMetrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_RetryMetrics": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchOpLogs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit_Bypass1": {
+      "main": [
+        [
+          {
+            "node": "Respond_Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook_dataFAST_Entry": {
+      "main": [
+        [
+          {
+            "node": "Code_RouteEntryMode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_FetchMetricForRetry": {
+      "main": [
+        [
+          {
+            "node": "Code_ValidateAndPrepareReset",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_CheckDispatchFailures": {
+      "main": [
+        [
+          {
+            "node": "Wait_PollingDelay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "AbgAI4dfkto9XyCU"
+  },
+  "versionId": "bf8c9866-2400-4c6c-9a24-350d9ffd616e",
+  "meta": {
+    "instanceId": "7b9f51c8c39f06d251205ec27e32f910984f59469ae5a191564680e513534c03"
+  },
+  "id": "FljVOsGWSXoI2y0x",
+  "tags": [
+    {
+      "createdAt": "2025-04-29T20:34:37.044Z",
+      "updatedAt": "2025-04-29T20:34:37.044Z",
+      "id": "5IBlTsg4IEUD5w5i",
+      "name": "Development"
+    }
+  ]
+}

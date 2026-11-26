@@ -1,0 +1,480 @@
+{
+  "name": "dataFAST_operations",
+  "nodes": [
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2120,
+        460
+      ],
+      "id": "f51202d5-ab7d-4f34-972a-2b64f07063ee",
+      "name": "process",
+      "webhookId": "19a1fd90-aa0e-42f2-9032-28b8c3f66118"
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2120,
+        940
+      ],
+      "id": "69f45fd2-53fe-4283-83be-5e387e5e262d",
+      "name": "process4",
+      "webhookId": "19a1fd90-aa0e-42f2-9032-28b8c3f66118"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook-process",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        760
+      ],
+      "id": "aae22667-2ef6-4977-97f9-96e45e9ed5fd",
+      "name": "Webhook_ReceiveSingleOp",
+      "webhookId": "7a086a96-c303-431d-95e4-e440feee9a38"
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $input.first().json.body;\nconst now = new Date().toISOString();\nconst nowDate = now.split('T')[0];\n\nreturn {\n  json: {\n    _id: config._id,\n    operationConfig: config,\n    status: \"RUNNING\",\n    startTimestamp: now, // Inyectamos el inicio real aquí\n    updatedAt: now,\n    updatedAtDate: nowDate,\n    updatedBy: \"dataFAST_operations\",\n    n8nExecutionId: $execution.id   // solo viaja en el item: lo persiste el splitter (MongoDB_UpdateChildId), no MongoDB_UpdateToRunning\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1460,
+        760
+      ],
+      "id": "2c264941-b8a2-4bd8-855c-ff9a5b4e78da",
+      "name": "Code_PrepareRunning"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \n  \"n8nExecutionId\": \"{{ $execution.id }}\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1240,
+        760
+      ],
+      "id": "09aa8633-92c5-4f33-980b-59a93e5c83f5",
+      "name": "Respond_ReturnExecutionId",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "=_id",
+        "fields": "=status,updatedAt,updatedAtDate,updatedBy,startTimestamp",
+        "options": {
+          "dateFields": "=updatedAt,updatedAtDate,startTimestamp",
+          "useDotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        760
+      ],
+      "id": "db442bb4-5849-4760-a543-df7def75056d",
+      "name": "MongoDB_UpdateToRunning",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
+                    "rightValue": "op1_descarga_ventas_fisicas",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "8d30f568-51de-4327-97b7-fcd8324ea797"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "op1_descarga_ventas_fisicas"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8a0503b7-db81-4657-8934-33bd430bb403",
+                    "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
+                    "rightValue": "op2_descarga_ventas_online",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "op2_descarga_ventas_online"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f275bbcd-6ba1-4800-bace-90296e453c45",
+                    "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
+                    "rightValue": "op3_transformacion_consolidada",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "op3_transformacion_consolidada"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8b402c29-ce76-454d-b747-676267c8fe37",
+                    "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
+                    "rightValue": "op4_calculo_kpis",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "op4_calculo_kpis"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1860,
+        720
+      ],
+      "id": "6fc85f90-9549-4cbd-86bc-29bac6e4c2d1",
+      "name": "Switch_RouteOperation"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recuperación segura de contexto\nconst startIso = $('Code_PrepareRunning').first().json.startTimestamp;\nconst configId = $('Code_PrepareRunning').first().json._id;\n\nconst startTime = new Date(startIso).getTime();\nconst endTime = new Date().getTime();\nconst endIso = new Date(endTime).toISOString();\nconst endDate = endIso.split('T')[0];\n\nconst durationSeconds = (endTime - startTime) / 1000;\n\nreturn {\n  json: {\n    _id: configId,\n    status: \"COMPLETED\",\n    endTimestamp: endIso,\n    durationSeconds: durationSeconds,\n    updatedAt: endIso,\n    updatedAtDate: endDate,\n    updatedBy: \"dataFAST_operations\",\n    lastUserId: \"dataFAST\",\n    lastUserName: \"dataFAST\"\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2360,
+        760
+      ],
+      "id": "4a586184-b0a9-45af-a691-95baaa694843",
+      "name": "Code_CalculateDuration"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "_id",
+        "fields": "status,endTimestamp,durationSeconds,updatedAt,updatedAtDate,updatedBy,lastUserId,lastUserName",
+        "options": {
+          "dateFields": "endTimestamp,updatedAt,updatedAtDate"
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2580,
+        760
+      ],
+      "id": "099f06ed-15a6-4fbd-bd4a-95df0fef4014",
+      "name": "MongoDB_UpdateToCompleted",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2120,
+        600
+      ],
+      "id": "4117eda0-0d26-43ed-931b-5f6048ed4357",
+      "name": "process5",
+      "webhookId": "19a1fd90-aa0e-42f2-9032-28b8c3f66118"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Code_PrepareRunning').first().json;\nconst now = new Date().toISOString();\nconst nowDate = now.split('T')[0];\n\nreturn {\n  json: {\n    _id: cfg._id,\n    status: \"FAILED\",\n    errorMessage: \"operationName sin ruta en el ejecutor: \" + cfg.operationConfig.operationName,\n    updatedAt: now,\n    updatedAtDate: nowDate,\n    updatedBy: \"dataFAST_operations\"\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2120,
+        1120
+      ],
+      "id": "65d62961-fee8-4d58-84e9-336ce6ac4005",
+      "name": "Code_UnroutedFailure"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "_id",
+        "fields": "status,errorMessage,updatedAt,updatedAtDate,updatedBy",
+        "options": {
+          "dateFields": "updatedAt,updatedAtDate"
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2320,
+        1120
+      ],
+      "id": "61d0e6fd-017e-40ab-864d-68cad659c102",
+      "name": "MongoDB_MarkUnrouted",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "process": {
+      "main": [
+        [
+          {
+            "node": "Code_CalculateDuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "process4": {
+      "main": [
+        [
+          {
+            "node": "Code_CalculateDuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook_ReceiveSingleOp": {
+      "main": [
+        [
+          {
+            "node": "Respond_ReturnExecutionId",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareRunning": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateToRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond_ReturnExecutionId": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_UpdateToRunning": {
+      "main": [
+        [
+          {
+            "node": "Switch_RouteOperation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch_RouteOperation": {
+      "main": [
+        [
+          {
+            "node": "process",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "process5",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code_CalculateDuration",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "process4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code_UnroutedFailure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_CalculateDuration": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateToCompleted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "process5": {
+      "main": [
+        [
+          {
+            "node": "Code_CalculateDuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_UnroutedFailure": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_MarkUnrouted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "AbgAI4dfkto9XyCU"
+  },
+  "versionId": "1c8f806e-3cf0-4547-bd0e-b001cdcd1b9e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7b9f51c8c39f06d251205ec27e32f910984f59469ae5a191564680e513534c03"
+  },
+  "id": "3T9k5PJfn5kBk2QW",
+  "tags": [
+    {
+      "createdAt": "2025-04-29T20:34:37.044Z",
+      "updatedAt": "2025-04-29T20:34:37.044Z",
+      "id": "5IBlTsg4IEUD5w5i",
+      "name": "Development"
+    }
+  ]
+}

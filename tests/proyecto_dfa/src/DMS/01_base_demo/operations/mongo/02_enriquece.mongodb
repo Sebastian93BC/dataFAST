@@ -1,0 +1,5 @@
+// Operación de ejemplo: depende de 01_normaliza.
+db.getCollection("base_demo").aggregate([
+  { $set: { amountUsd: { $divide: ["$amount", 36.5] } } },
+  { $merge: { into: "base_demo", on: "_id", whenMatched: "merge", whenNotMatched: "discard" } }
+]);

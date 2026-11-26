@@ -1,0 +1,246 @@
+[
+  {
+    "processName": "Demo_Ingesta_Ventas_Diarias",
+    "processType": "DailyExecution",
+    "moduleName": "ModuloETL",
+    "moduleStage": {
+      "$numberInt": "1"
+    },
+    "version": {
+      "$numberInt": "1"
+    },
+    "createAt": {
+      "$date": "2026-06-25T00:00:00.000Z"
+    },
+    "updateAt": {
+      "$date": "2026-10-13T17:19:38.291Z"
+    },
+    "createBy": "sidis_dataFAST",
+    "updateBy": "sidis_dataFAST",
+    "operations": [
+      {
+        "operationName": "op1_descarga_ventas_fisicas",
+        "operationType": "code",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "3"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op2_descarga_ventas_online",
+        "operationType": "code",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "3"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op3_transformacion_consolidada",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "2"
+        },
+        "dependencies": [
+          "op1_descarga_ventas_fisicas",
+          "op2_descarga_ventas_online"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "1"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op4_calculo_kpis",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "3"
+        },
+        "dependencies": [
+          "op3_transformacion_consolidada"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "1"
+        },
+        "isActive": true
+      }
+    ],
+    "processDescription": "Proceso diario de extracción, limpieza y cálculo de KPIs de ventas de tiendas físicas y online con descargas paralelas."
+  },
+  {
+    "processName": "Demo_ETL_DWH_Global",
+    "processType": "Batch",
+    "moduleName": "Analytics",
+    "moduleStage": {
+      "$numberInt": "1"
+    },
+    "version": {
+      "$numberInt": "1"
+    },
+    "createAt": {
+      "$date": "2026-06-25T00:00:00.000Z"
+    },
+    "updateAt": {
+      "$date": "2026-10-13T17:19:38.291Z"
+    },
+    "createBy": "admin_datos",
+    "updateBy": "admin_datos",
+    "operations": [
+      {
+        "operationName": "op1_ingesta_crm",
+        "operationType": "code",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "3"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op2_ingesta_erp_ventas",
+        "operationType": "code",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "4"
+        },
+        "retryAttempts": {
+          "$numberInt": "5"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op3_ingesta_erp_inventario",
+        "operationType": "code",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "4"
+        },
+        "retryAttempts": {
+          "$numberInt": "5"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op4_limpieza_clientes",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "2"
+        },
+        "dependencies": [
+          "op1_ingesta_crm"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "2"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op5_transformacion_ventas",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "2"
+        },
+        "dependencies": [
+          "op2_ingesta_erp_ventas"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "4"
+        },
+        "retryAttempts": {
+          "$numberInt": "3"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op6_cruce_inventario_ventas",
+        "operationType": "code",
+        "processStage": {
+          "$numberInt": "3"
+        },
+        "dependencies": [
+          "op5_transformacion_ventas",
+          "op3_ingesta_erp_inventario"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "1"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op7_calculo_kpis_globales",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "4"
+        },
+        "dependencies": [
+          "op6_cruce_inventario_ventas",
+          "op4_limpieza_clientes"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "1"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "op8_modelo_predictivo_ml",
+        "operationType": "code",
+        "processStage": {
+          "$numberInt": "5"
+        },
+        "dependencies": [
+          "op7_calculo_kpis_globales"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      }
+    ],
+    "collectionName": "RawDataCollection",
+    "batchSize": {
+      "$numberInt": "1000"
+    }
+  }
+]

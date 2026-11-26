@@ -1,0 +1,584 @@
+{
+  "name": "dataFAST_ModuleOrchestrator",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "module-orchestrator",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1420,
+        -300
+      ],
+      "id": "3062fd2a-aa92-450e-a322-e6e13d89b39b",
+      "name": "Webhook_ModuleOrchestrator",
+      "webhookId": "9b8c7d6e-5f4a-3b2c-1d0e-a9b8c7d6e5f4"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generador UUID v4 nativo\nfunction generateUUID() {\n  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {\n    const r = Math.random() * 16 | 0;\n    const v = c === 'x' ? r : (r & 0x3 | 0x8);\n    return v.toString(16);\n  });\n}\n\n// Extrae el body si viene desde Webhook o el json raíz si es Trigger Manual\nconst rawInput = $input.first()?.json;\nconst inputData = (rawInput && rawInput.body) ? rawInput.body : (rawInput || {});\n\nconst moduleName = inputData.moduleName || \"Analytics\";\nconst mode = inputData.mode || \"FULL\"; // FULL, RETRY_FAILED, RETRY_ALL\nlet moduleExecutionId = inputData.moduleExecutionId;\n\nif (mode === \"FULL\" || mode === \"RETRY_ALL\" || !moduleExecutionId) {\n  moduleExecutionId = generateUUID();\n}\n\n// F0: se acepta tambien operationSpecificDate (nombre que usan la interfaz y el workflow de control)\nconst operationDate = inputData.operationDate || inputData.operationSpecificDate || new Date().toISOString();\nconst triggeredBy = inputData.triggeredBy || \"manual_datafast\";\nconst customParameters = inputData.customParameters || {};\n// Trazabilidad de secuencia: null cuando el modulo se dispara directo,\n// no desde dataFAST_sequential_dates_controller.\nconst sequenceExecutionId = inputData.sequenceExecutionId || null;\nconst n8nSequenceExecutionId = inputData.n8nSequenceExecutionId || null;\n\nreturn [{\n  json: {\n    moduleName: moduleName,\n    operationDate: operationDate,\n    mode: mode,\n    moduleExecutionId: moduleExecutionId,\n    n8nModuleExecutionId: $execution.id,\n    triggeredBy: triggeredBy,\n    sequenceExecutionId: sequenceExecutionId,\n    n8nSequenceExecutionId: n8nSequenceExecutionId,\n    customParameters: customParameters\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1180,
+        -120
+      ],
+      "id": "c16ca9df-d719-490c-a5a9-1346e17a514e",
+      "name": "Code_InitParams",
+      "notes": "Genera moduleExecutionId UUID v4 y captura n8nModuleExecutionId $execution.id"
+    },
+    {
+      "parameters": {
+        "collection": "Datafastprocess",
+        "options": {},
+        "query": "={ \"moduleName\": {{ JSON.stringify($json.moduleName) }} }"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -940,
+        -120
+      ],
+      "id": "23aa4605-ff23-469a-81a4-bd0f3a7bd0da",
+      "name": "MongoDB_ReadModuleProcesses",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const processes = $input.all().map(item => item.json);\nconst initParams = $('Code_InitParams').first().json;\n\nif (!processes || processes.length === 0 || !processes[0].processName) {\n  return [{\n    json: {\n      error: true,\n      statusCode: 404,\n      message: `No se encontraron procesos registrados en Datafastprocess para el módulo '${initParams.moduleName}'`,\n      moduleName: initParams.moduleName,\n      moduleExecutionId: initParams.moduleExecutionId,\n      n8nModuleExecutionId: initParams.n8nModuleExecutionId\n    }\n  }];\n}\n\n// Validación estricta: todo proceso del módulo DEBE tener webhookUrl definido en Datafastprocess\nconst missingUrlProcesses = processes.filter(p => !p.webhookUrl || typeof p.webhookUrl !== 'string' || !p.webhookUrl.trim());\nif (missingUrlProcesses.length > 0) {\n  const names = missingUrlProcesses.map(p => `'${p.processName}'`).join(', ');\n  return [{\n    json: {\n      error: true,\n      statusCode: 400,\n      message: `Error de configuración: Los siguientes procesos del módulo '${initParams.moduleName}' no tienen 'webhookUrl' definida en Datafastprocess: ${names}. Configure webhookUrl en el registro del proceso para poder ejecutarlo.`,\n      moduleName: initParams.moduleName,\n      moduleExecutionId: initParams.moduleExecutionId,\n      n8nModuleExecutionId: initParams.n8nModuleExecutionId\n    }\n  }];\n}\n\n// Agrupa procesos por moduleStage en orden ascendente (1, 2, 3...)\nconst stageMap = {};\nfor (const proc of processes) {\n  const rawStage = (proc.moduleStage && typeof proc.moduleStage === 'object' && proc.moduleStage.$numberInt !== undefined) ? proc.moduleStage.$numberInt : proc.moduleStage;\n  const stage = Number(rawStage) || 1;\n  if (!stageMap[stage]) {\n    stageMap[stage] = [];\n  }\n  stageMap[stage].push({\n    processName: proc.processName,\n    processType: proc.processType || \"DailyExecution\",\n    webhookUrl: proc.webhookUrl.trim(),\n    moduleStage: stage,\n    operationsCount: proc.operations ? proc.operations.length : 0\n  });\n}\n\nconst sortedStageNumbers = Object.keys(stageMap)\n  .map(Number)\n  .sort((a, b) => a - b);\n\nconst stages = sortedStageNumbers.map(stageNum => ({\n  stage: stageNum,\n  processes: stageMap[stageNum]\n}));\n\n// Retorna un elemento por cada etapa para iteración secuencial por etapas\nreturn stages.map(stg => ({\n  json: {\n    error: false,\n    stage: stg.stage,\n    processes: stg.processes,\n    moduleName: initParams.moduleName,\n    operationDate: initParams.operationDate,\n    mode: initParams.mode,\n    moduleExecutionId: initParams.moduleExecutionId,\n    n8nModuleExecutionId: initParams.n8nModuleExecutionId,\n    triggeredBy: initParams.triggeredBy,\n    sequenceExecutionId: initParams.sequenceExecutionId || null,\n    n8nSequenceExecutionId: initParams.n8nSequenceExecutionId || null,\n    customParameters: initParams.customParameters,\n    totalStages: stages.length,\n    totalProcesses: processes.length,\n    stages: stages\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -700,
+        -120
+      ],
+      "id": "bbe2d320-0757-40f7-bc7c-0ecb3a415be5",
+      "name": "Code_GroupAndFilterStages",
+      "notes": "Agrupa procesos por moduleStage ASC y valida existencia"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.error }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -120
+      ],
+      "id": "e486e8ad-f422-4b81-a688-0adc34edb2c3",
+      "name": "If_ModuleHasProcesses"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({\n  status: \"FAILED\",\n  error: $json.message,\n  moduleName: $json.moduleName,\n  moduleExecutionId: $json.moduleExecutionId,\n  n8nModuleExecutionId: $json.n8nModuleExecutionId,\n  timestamp: $now.toISO()\n}) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode || 400 }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        -220,
+        -280
+      ],
+      "id": "c9e151fd-59a0-49df-b66b-4504d35d0d3b",
+      "name": "Respond_ErrorNotFound"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({\n  status: \"accepted\",\n  moduleName: $('Code_InitParams').first().json.moduleName,\n  moduleExecutionId: $('Code_InitParams').first().json.moduleExecutionId,\n  n8nModuleExecutionId: $('Code_InitParams').first().json.n8nModuleExecutionId,\n  operationDate: $('Code_InitParams').first().json.operationDate,\n  timestamp: $now.toISO()\n}) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        -220,
+        -100
+      ],
+      "id": "770c544a-c11c-4763-b407-d4aa67486f51",
+      "name": "Respond_ModuleAccepted",
+      "alwaysOutputData": true,
+      "notes": "ACK inmediato antes de iniciar el loop de etapas; el resultado final se conoce vía polling contra Datafastprocessmetrics por moduleExecutionId"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        20,
+        -100
+      ],
+      "id": "464c8172-3601-48ec-a757-d124e045aaa8",
+      "name": "Loop_SplitStages"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extrae los procesos de la etapa actual (soporta entrada directa por etapa o container con array stages)\nconst rawItem = $input.first()?.json || {};\nconst initParams = $('Code_InitParams').first()?.json || {};\n\nlet currentStage = 1;\nlet processesInStage = [];\n\nif (rawItem.processes && Array.isArray(rawItem.processes)) {\n  currentStage = rawItem.stage || 1;\n  processesInStage = rawItem.processes;\n} else if (rawItem.stages && Array.isArray(rawItem.stages) && rawItem.stages.length > 0) {\n  const stageObj = rawItem.stages[0];\n  currentStage = stageObj.stage || 1;\n  processesInStage = stageObj.processes || [];\n}\n\nconst stageDispatchedAt = new Date().toISOString();\n\nreturn processesInStage.map(proc => ({\n  json: {\n    processName: proc.processName,\n    processType: proc.processType || \"DailyExecution\",\n    webhookUrl: proc.webhookUrl,\n    moduleName: initParams.moduleName || rawItem.moduleName,\n    moduleStage: currentStage,\n    stageDispatchedAt: stageDispatchedAt,\n    moduleExecutionId: initParams.moduleExecutionId || rawItem.moduleExecutionId,\n    n8nModuleExecutionId: initParams.n8nModuleExecutionId || rawItem.n8nModuleExecutionId,\n    operationDate: initParams.operationDate || rawItem.operationDate,\n    triggeredBy: initParams.triggeredBy || rawItem.triggeredBy,\n    sequenceExecutionId: initParams.sequenceExecutionId || rawItem.sequenceExecutionId || null,\n    n8nSequenceExecutionId: initParams.n8nSequenceExecutionId || rawItem.n8nSequenceExecutionId || null,\n    customParameters: initParams.customParameters || rawItem.customParameters || {}\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        -80
+      ],
+      "id": "49c75b39-fbb3-4a19-92ff-99e3c753097d",
+      "name": "Code_PrepareStageDispatch"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.webhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  processName: $json.processName,\n  processType: $json.processType,\n  operationDate: $json.operationDate,\n  triggeredBy: $json.triggeredBy,\n  moduleName: $json.moduleName,\n  moduleStage: $json.moduleStage,\n  moduleExecutionId: $json.moduleExecutionId,\n  n8nModuleExecutionId: $json.n8nModuleExecutionId,\n  sequenceExecutionId: $json.sequenceExecutionId,\n  n8nSequenceExecutionId: $json.n8nSequenceExecutionId,\n  customParameters: $json.customParameters\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        -80
+      ],
+      "id": "2d1c2cf3-0fd2-4cca-be59-4a31a55cf95d",
+      "name": "HTTP_CallProcessExecutor",
+      "notes": "Despacha en paralelo los procesos de la etapa N a sus respectivos lanzadores según el webhookUrl definido en Datafastprocess. R-NET1 (B1): sin reintento (una llamada NEW duplicada crearia otra corrida del proceso); si falla, la etapa sigue y se decide por las metricas: si el proceso arranco aparece su metrica, si no, R-MOD1 falla la etapa a los 5 min.",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "amount": 60
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        980,
+        -80
+      ],
+      "id": "46bbe138-33ef-4288-8dc8-78f841d05317",
+      "name": "Wait_StageExecution",
+      "webhookId": "6c7d8e9f-0a1b-2c3d-4e5f-6a7b8c9d0e1f"
+    },
+    {
+      "parameters": {
+        "collection": "Datafastprocessmetrics",
+        "options": {},
+        "query": "={ \"moduleExecutionId\": {{ JSON.stringify($('Code_InitParams').first().json.moduleExecutionId) }} }"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        1220,
+        -80
+      ],
+      "id": "d8f60038-ae4e-4daa-b148-d49a25ccd00b",
+      "name": "MongoDB_VerifyStageStatus",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Evalua la etapa a partir de las metricas de sus procesos (R-MOD1).\n// Sin metricas tras STAGE_TIMEOUT_MS desde el despacho, el proceso se da por fallido.\nconst STAGE_TIMEOUT_MS = 5 * 60 * 1000;\n\nconst initParams = $('Code_InitParams').first().json;\nconst dispatch = $('Code_PrepareStageDispatch').all().map(i => i.json);\nconst dispatchedNames = dispatch.map(p => p.processName);\nconst dispatchedAt = Date.parse(dispatch[0]?.stageDispatchedAt) || Date.now();\n\n// VerifyStageStatus usa alwaysOutputData: sin documentos llega un item vacio; se descarta.\nconst metricsList = $input.all().map(item => item.json).filter(m => m && m.processName);\nconst found = new Set(metricsList.map(m => m.processName));\nconst missing = dispatchedNames.filter(name => !found.has(name));\nconst timedOut = missing.length > 0 && (Date.now() - dispatchedAt) > STAGE_TIMEOUT_MS;\n\nlet hasErrors = false;\nlet isStillRunning = false;\nconst failedProcesses = [];\nconst completedProcesses = [];\n\nif (missing.length > 0 && !timedOut) {\n  isStillRunning = true;\n}\nif (timedOut) {\n  hasErrors = true;\n  failedProcesses.push(...missing);\n}\n\nfor (const m of metricsList) {\n  if (m.currentStatus === \"FAILED\") {\n    hasErrors = true;\n    failedProcesses.push(m.processName);\n  } else if (m.currentStatus === \"SUCCESS\") {\n    completedProcesses.push(m.processName);\n  } else if (m.currentStatus === \"RUNNING\" || m.currentStatus === \"PENDING\") {\n    isStillRunning = true;\n  }\n}\n\nreturn [{\n  json: {\n    stageCompleted: !hasErrors && !isStillRunning,\n    isStillRunning: isStillRunning,\n    hasErrors: hasErrors,\n    failedProcesses: failedProcesses,\n    completedProcesses: completedProcesses,\n    missingMetrics: missing,\n    moduleName: initParams.moduleName,\n    moduleExecutionId: initParams.moduleExecutionId,\n    n8nModuleExecutionId: initParams.n8nModuleExecutionId\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1460,
+        -80
+      ],
+      "id": "36a67095-d380-4311-a118-1c1e661d873f",
+      "name": "Code_EvaluateStage"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.hasErrors }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        -60
+      ],
+      "id": "452def5e-6439-433a-8d71-2d6a7a451900",
+      "name": "If_StageFailed"
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ \"El modulo \" + $json.moduleName + \" (moduleExecutionId \" + $json.moduleExecutionId + \") termino en FAILED. Procesos fallidos \" + JSON.stringify($json.failedProcesses || []) + \". Procesos completados \" + JSON.stringify($json.completedProcesses || []) + \".\" }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        -180
+      ],
+      "id": "c5e60fb2-2438-44b8-8fc3-cb75e9d69f47",
+      "name": "Error_ModuleFailed",
+      "notes": "Termina la ejecucion del modulo en error (A5, beta 0.0.11) para que el workflow de errores global avise. Respond_ModuleAccepted ya respondio al llamador, asi que no hay efecto de red. El ErrorHandler no sella nada en Mongo para esta ejecucion (el id no coincide con ningun log) y envia el aviso."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.isStillRunning }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1700,
+        -80
+      ],
+      "id": "07349193-6426-475d-a481-aa3b38d71271",
+      "name": "If_IsStillRunning"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [$input.first()];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        -80
+      ],
+      "id": "a7786c5f-2fa6-4cce-949e-621bf60f11f1",
+      "name": "Code_ThrottlePolling",
+      "notes": "Evita multiplicidad de queries al polling"
+    },
+    {
+      "parameters": {
+        "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n## Activación\n**targetType: [PROCESS](https://app.sidis.ai/sidis/workflow/workflow/FljVOsGWSXoI2y0x)\n\n",
+        "height": 360,
+        "width": 220
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        440,
+        -100
+      ],
+      "typeVersion": 1,
+      "id": "64406a94-d3e6-4c00-aafc-aa3ebea86ff7",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## dataFAST_ModuleOrchestrator\n`beta 0.0.4` · id `XcjnET2Ta8tt4rRg`\n\n**Ejecuta todos los procesos de un modulo para UNA fecha,\npor etapas.** Agrupa por `moduleStage` ascendente: despacha\nla etapa N en paralelo y espera a que cierre antes de la N+1.\n\nDoc completa: `workflows/docs/dataFAST_ModuleOrchestrator_doc.md`",
+        "height": 240,
+        "width": 560,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1460,
+        -1000
+      ],
+      "id": "d0c5b7e1-5025-4a9c-8b3d-00000001f893",
+      "name": "Doc_Identidad"
+    },
+    {
+      "parameters": {
+        "content": "## Contrato del webhook de activacion\n\n### `POST /webhook/module-orchestrator`\n\n**Sin validacion**: todos los campos tienen default, asi que un\nPOST con body vacio ejecuta el modulo `Analytics` con la fecha\nde hoy. Conviene ser explicito.\n\n| Campo | Default |\n|---|---|\n| `moduleName` | `Analytics` |\n| `mode` | `FULL` (tambien `RETRY_FAILED`, `RETRY_ALL`) |\n| `moduleExecutionId` | se **regenera** si `mode` es `FULL` / `RETRY_ALL` o si viene vacio |\n| `operationDate` | ahora (ISO) |\n| `triggeredBy` | `manual_datafast` |\n| `sequenceExecutionId` | `null` |\n| `n8nSequenceExecutionId` | `null` |\n| `customParameters` | `{}` |\n\n### Respuestas\n`200 accepted` con `moduleExecutionId` · `404 FAILED` si el modulo\nno tiene procesos en `Datafastprocess`\n\n> `mode` no se valida contra la lista. Un valor no reconocido\n> cae en la rama de `moduleExecutionId` preservado.",
+        "height": 480,
+        "width": 720,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -860,
+        -1000
+      ],
+      "id": "d0c5b7e2-53f6-4a9c-8b3d-00000002109a",
+      "name": "Doc_ContratoWebhook"
+    },
+    {
+      "parameters": {
+        "content": "## Logica de llamados\n\n### Quien lo invoca\n- **dataFAST_sequential_dates_controller** → `HTTP_DispatchTarget`\n  cuando `targetType = MODULE` (una llamada por fecha)\n- Manual, con un POST a `/webhook/module-orchestrator` (ver «Cómo probar» en `workflows/docs/dataFAST_ModuleOrchestrator_doc.md`)\n\n### A quien invoca\n- **dataFAST** → `HTTP_CallProcessExecutor`,\n  `/datafast-entry`, un POST por proceso de la etapa\n\n### Orden de ejecucion\nLos procesos se agrupan por `moduleStage` ascendente en\n`Code_GroupAndFilterStages`. Dentro de una etapa van en\nparalelo; entre etapas, estrictamente secuencial.\n\n`Loop_SplitStages` no avanza hasta que **todos** los procesos\nde la etapa figuran terminales en `Datafastprocessmetrics`.\n\n### Correlacion que viaja\nGenera `moduleExecutionId` y lo propaga a cada proceso.\nReenvia sin tocar `sequenceExecutionId` /\n`n8nSequenceExecutionId` cuando vienen del controller\nde fechas; quedan en `null` si se dispara directo.\n\n### Responde\nACK inmediato tras validar que el modulo existe.",
+        "height": 480,
+        "width": 660,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -100,
+        -1000
+      ],
+      "id": "d0c5b7e3-57c7-4a9c-8b3d-0000000228a1",
+      "name": "Doc_LogicaLlamados"
+    },
+    {
+      "parameters": {
+        "content": "## Versionado de la plantilla\n\n| Version | Que cambio |\n|---|---|\n| `beta 0.0.4` | Propaga `sequenceExecutionId` / `n8nSequenceExecutionId` por `Code_InitParams` → `Code_GroupAndFilterStages` → `Code_PrepareStageDispatch` → `HTTP_CallProcessExecutor` |\n| `beta 0.0.3` | ACK inmediato antes de arrancar el loop de etapas |\n| `beta 0.0.2` | Polling por etapa contra `Datafastprocessmetrics` |\n| `beta 0.0.1` | Version inicial |\n\nEl changelog completo vive en\n`workflows/docs/dataFAST_ModuleOrchestrator_doc.md`.\n\n> [!WARNING]\n> El polling de etapa usa `Wait_StageExecution` con un valor\n> **fijo** de 60 s y no tiene tope de intentos. A diferencia\n> del controller de fechas, aqui no hay watchdog de progreso:\n> si un proceso se cuelga, esta etapa espera indefinidamente.",
+        "height": 480,
+        "width": 640,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        600,
+        -1000
+      ],
+      "id": "d0c5b7e4-5b98-4a9c-8b3d-0000000240a8",
+      "name": "Doc_Versionado"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook_ModuleOrchestrator": {
+      "main": [
+        [
+          {
+            "node": "Code_InitParams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_InitParams": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_ReadModuleProcesses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_ReadModuleProcesses": {
+      "main": [
+        [
+          {
+            "node": "Code_GroupAndFilterStages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_GroupAndFilterStages": {
+      "main": [
+        [
+          {
+            "node": "If_ModuleHasProcesses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_ModuleHasProcesses": {
+      "main": [
+        [
+          {
+            "node": "Respond_ErrorNotFound",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_ModuleAccepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond_ModuleAccepted": {
+      "main": [
+        [
+          {
+            "node": "Loop_SplitStages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop_SplitStages": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Code_PrepareStageDispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareStageDispatch": {
+      "main": [
+        [
+          {
+            "node": "HTTP_CallProcessExecutor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP_CallProcessExecutor": {
+      "main": [
+        [
+          {
+            "node": "Code_ThrottlePolling",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait_StageExecution": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_VerifyStageStatus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_VerifyStageStatus": {
+      "main": [
+        [
+          {
+            "node": "Code_EvaluateStage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_StageFailed": {
+      "main": [
+        [
+          {
+            "node": "Error_ModuleFailed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop_SplitStages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_EvaluateStage": {
+      "main": [
+        [
+          {
+            "node": "If_IsStillRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_IsStillRunning": {
+      "main": [
+        [
+          {
+            "node": "Wait_StageExecution",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If_StageFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_ThrottlePolling": {
+      "main": [
+        [
+          {
+            "node": "Wait_StageExecution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "AbgAI4dfkto9XyCU"
+  },
+  "versionId": "eb5ab2e9-ab49-404a-933f-123f28c2b267",
+  "meta": {
+    "instanceId": "7b9f51c8c39f06d251205ec27e32f910984f59469ae5a191564680e513534c03"
+  },
+  "id": "XcjnET2Ta8tt4rRg",
+  "tags": [
+    {
+      "createdAt": "2025-04-29T20:34:37.044Z",
+      "updatedAt": "2025-04-29T20:34:37.044Z",
+      "id": "5IBlTsg4IEUD5w5i",
+      "name": "Development"
+    }
+  ]
+}

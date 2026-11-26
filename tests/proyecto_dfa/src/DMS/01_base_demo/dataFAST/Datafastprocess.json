@@ -1,0 +1,51 @@
+[
+  {
+    "processName": "01_base_demo",
+    "processType": "DailyExecution",
+    "moduleName": "DMS",
+    "moduleStage": {
+      "$numberInt": "1"
+    },
+    "version": {
+      "$numberInt": "1"
+    },
+    "createBy": "dataFAST_build_project",
+    "updateBy": "dataFAST_build_project",
+    "operations": [
+      {
+        "operationName": "01_normaliza",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "0"
+        },
+        "isActive": true
+      },
+      {
+        "operationName": "02_enriquece",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "2"
+        },
+        "dependencies": [
+          "01_normaliza"
+        ],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "1"
+        },
+        "isActive": true
+      }
+    ],
+    "collectionName": "raw_demo",
+    "processDescription": "Proceso de ejemplo del banco de pruebas de INTEGRACION-DFA"
+  }
+]

@@ -1,0 +1,2 @@
+operationName,operationType,processStage,dependencies,parallelBatchCount,retryAttempts,isActive,processType,moduleStage,version,processDescription
+01_resume,aggregation,1,,1,0,true,DailyExecution,2,1,Resumen diario de ejemplo

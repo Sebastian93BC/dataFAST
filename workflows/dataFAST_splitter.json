@@ -1,0 +1,539 @@
+{
+  "name": "dataFAST_splitter",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webhook-splitter",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -740,
+        400
+      ],
+      "id": "c98170cb-414d-4721-a2aa-85e8e932b1e5",
+      "name": "Webhook_ReceiveBatch",
+      "webhookId": "c37c531f-736b-4901-ae83-6955ebea2e34"
+    },
+    {
+      "parameters": {
+        "maxItems": 1
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        -140,
+        300
+      ],
+      "id": "c02596b3-0996-4547-9d80-97bad9a0f36c",
+      "name": "Limit_SingleResponse"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"success\", message: \"Batch received and QUEUED\", received: $('Code_FormatForQueued').all().length, claimed: $('MongoDB_FetchClaimed').all().filter((i) => i.json.operationConfig).length }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        60,
+        300
+      ],
+      "id": "7fd8507d-5237-44aa-9178-10e69ee17bd9",
+      "name": "Respond_ReleaseOrchestrator",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"rejected\", reason: String($json.error?.message ?? $json.error ?? \"rechazado\") }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        60,
+        500
+      ],
+      "id": "b2e1d0f3-6c8e-4d4b-8f20-5f8fd8fe0001",
+      "name": "Respond_Rejected"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        480,
+        380
+      ],
+      "id": "3033b31a-e9c3-4b32-8876-59c6fb91ea91",
+      "name": "Loop_SplitInBatches"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://localhost:5678/webhook/{{ $json.operationConfig.processName }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.operationConfig }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        400
+      ],
+      "id": "5e546cb8-e358-425f-a9c1-087354e1a586",
+      "name": "HTTP_CallExecutor",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// B1 paso 3 (R-NET1): el despacho de esta operacion fallo. Se sella solo ella y el bucle sigue con las demas.\nconst op = $('Loop_SplitInBatches').item.json.operationConfig;\nconst e = $json.error;\nconst msg = typeof e === 'string' ? e : ((e && (e.message || e.description)) || JSON.stringify(e) || 'error desconocido');\nreturn { json: {\n  processCustomId: op.processCustomId,\n  operationName: op.operationName,\n  parallelizationValue: op.parallelizationValue ?? null,\n  errorMessage: 'Fallo al despachar el ejecutor (HTTP_CallExecutor) ' + String(msg).slice(0, 300)\n} };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        640
+      ],
+      "id": "b2e1d0f3-6c8e-4d4b-8f20-5f8fd8fe0004",
+      "name": "Code_PrepareDispatchFailure"
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastoperationlogs",
+        "query": "={{ JSON.stringify([\n  { $match: { processCustomId: $json.processCustomId, operationName: $json.operationName, parallelizationValue: $json.parallelizationValue, status: 'QUEUED' } },\n  { $set: { status: 'FAILED', errorMessage: { $literal: $json.errorMessage }, n8nNodeNameOnError: 'HTTP_CallExecutor', endTimestamp: '$$NOW', updatedAt: '$$NOW', updatedAtDate: { $dateTrunc: { date: '$$NOW', unit: 'day' } }, updatedBy: $workflow.name,\n    errorHistory: { $concatArrays: [ { $ifNull: ['$errorHistory', []] }, [ { retryCount: { $ifNull: ['$retryCount', 0] }, previousStatus: 'QUEUED', errorMessage: { $literal: $json.errorMessage }, n8nNodeNameOnError: 'HTTP_CallExecutor', n8nExecutionId: String($execution.id), failedAt: '$$NOW' } ] ] } } },\n  { $merge: { into: 'Datafastoperationlogs', on: '_id', whenMatched: 'merge', whenNotMatched: 'discard' } }\n]) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        1300,
+        640
+      ],
+      "id": "b2e1d0f3-6c8e-4d4b-8f20-5f8fd8fe0005",
+      "name": "MongoDB_MarkDispatchFailed",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "alwaysOutputData": true,
+      "notes": "Sella FAILED solo si el log sigue QUEUED (si el ejecutor ya paso a RUNNING, no se toca). alwaysOutputData para que el bucle continue."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2984419d-8e92-4eff-bd58-84aa359e4198",
+              "name": "_id",
+              "value": "={{ $('Loop_SplitInBatches').item.json.operationConfig._id }}",
+              "type": "string"
+            },
+            {
+              "id": "0f93c4d6-254a-4144-8c6b-bd5f9d452fc3",
+              "name": "n8nExecutionId",
+              "value": "={{ $json.n8nExecutionId }}",
+              "type": "string"
+            },
+            {
+              "id": "b4e46e44-968a-4a7e-b63d-896bce98448d",
+              "name": "=updatedAt",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "trz-updatedAtDate",
+              "name": "updatedAtDate",
+              "value": "={{ $now.toUTC().toFormat('yyyy-MM-dd') }}",
+              "type": "string"
+            },
+            {
+              "id": "trz-updatedBy",
+              "name": "updatedBy",
+              "value": "={{ $workflow.name }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1080,
+        400
+      ],
+      "id": "a49668d3-5516-41f0-9990-6b4370bcbc61",
+      "name": "Set_PrepareExecutionId"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "=_id",
+        "fields": "=n8nExecutionId,updatedAt,updatedAtDate,updatedBy",
+        "options": {
+          "dateFields": "=updatedAt,updatedAtDate",
+          "useDotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        1300,
+        400
+      ],
+      "id": "fdf22539-0fc0-472d-8fcc-e09312cc7e30",
+      "name": "MongoDB_UpdateChildId",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extraemos el array enviado por el Orquestador\n// R-SPL1: se valida la entrada antes de marcar nada. Un payload incompleto se rechaza con\n// 400 por Respond_Rejected (salida de error de este nodo), en vez de responder 200 vacio.\nconst body = $input.first().json.body;\nconst operations = body && body.operationsToExecute;\nif (!Array.isArray(operations) || operations.length === 0) {\n  throw new Error(\"operationsToExecute es obligatorio y debe ser un array con al menos una operacion\");\n}\nif (operations.some((op) => !op || typeof op !== \"object\" || !op._id)) {\n  throw new Error(\"Cada operacion de operationsToExecute debe ser un objeto con _id\");\n}\nconst parentExecId = $execution.id;\nconst now = new Date().toISOString();\nconst nowDate = now.split(\"T\")[0];\n\n// Devolvemos un array de objetos, donde cada uno será un 'Item' en n8n\nreturn operations.map(op => {\n  return {\n    json: {\n      _id: op._id,                     // ID original del registro\n      operationConfig: op,             // Guardamos toda la config para despacharla luego\n      status: \"QUEUED\",             // Estado objetivo\n      n8nParentExecutionId: parentExecId,\n      updatedAt: now,\n      updatedAtDate: nowDate,\n      updatedBy: \"dataFAST_splitter\"\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -500,
+        400
+      ],
+      "id": "26e6a36f-e921-481c-a01f-dd47e763af09",
+      "name": "Code_FormatForQueued",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        400
+      ],
+      "id": "d992e7b0-b0ea-48e6-b263-28c1e6e786d3",
+      "name": "Wait",
+      "webhookId": "408dcad3-27f6-4f79-8394-9c3cb45e4305"
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch",
+        "useDataOfInput": 2
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.1,
+      "position": [
+        240,
+        380
+      ],
+      "id": "1b1051f5-65f5-4abd-a24b-a8673286d00d",
+      "name": "Merge_LoopEntry"
+    },
+    {
+      "parameters": {
+        "content": "## workflow \n[dataFAST_operations](https://app.sidis.ai/sidis/workflow/workflow/3T9k5PJfn5kBk2QW)",
+        "height": 80,
+        "width": 600
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        900,
+        300
+      ],
+      "typeVersion": 1,
+      "id": "52d63902-9890-4dd4-aee9-bb158d62f6ea",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastoperationlogs",
+        "query": "={{ JSON.stringify([\n  { $match: { processCustomId: $json.operationConfig.processCustomId, operationName: $json.operationConfig.operationName, parallelizationValue: $json.operationConfig.parallelizationValue ?? null, status: 'PENDING' } },\n  { $set: { status: 'QUEUED', n8nParentExecutionId: $json.n8nParentExecutionId, updatedAt: '$$NOW', updatedAtDate: { $dateTrunc: { date: '$$NOW', unit: 'day' } }, updatedBy: $workflow.name, operationConfig: { $literal: $json.operationConfig } } },\n  { $merge: { into: 'Datafastoperationlogs', on: '_id', whenMatched: 'merge', whenNotMatched: 'discard' } }\n]) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -300,
+        400
+      ],
+      "id": "6e50957b-9442-4ac8-890d-ea609f3e9bfb",
+      "name": "MongoDB_UpdateToQueued",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "alwaysOutputData": true,
+      "notes": "B1 pasos 3 y 4 (R-NET1): solo reclama (PENDING -> QUEUED) los logs que siguen PENDING. Un lote reenviado (corte de red) no re-marca ni re-despacha lo que ya esta QUEUED/RUNNING/COMPLETED. El bucle despacha solo lo que este splitter reclamo (MongoDB_FetchClaimed)."
+    },
+    {
+      "parameters": {
+        "collection": "Datafastoperationlogs",
+        "options": {},
+        "query": "={ \"n8nParentExecutionId\": {{ JSON.stringify($execution.id) }}, \"status\": \"QUEUED\" }"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -120,
+        400
+      ],
+      "id": "b2e1d0f3-6c8e-4d4b-8f20-5f8fd8fe0002",
+      "name": "MongoDB_FetchClaimed",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "notes": "Lee los logs que ESTE splitter reclamo (n8nParentExecutionId = su execution id, QUEUED). Se ejecuta una sola vez por lote (executeOnce)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Descarta el item vacio de alwaysOutputData: si este splitter no reclamo nada (lote reenviado), el bucle no despacha.\nreturn $input.all().filter((i) => i.json && i.json.operationConfig);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        20,
+        520
+      ],
+      "id": "b2e1d0f3-6c8e-4d4b-8f20-5f8fd8fe0003",
+      "name": "Code_KeepClaimed"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook_ReceiveBatch": {
+      "main": [
+        [
+          {
+            "node": "Code_FormatForQueued",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit_SingleResponse": {
+      "main": [
+        [
+          {
+            "node": "Respond_ReleaseOrchestrator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond_ReleaseOrchestrator": {
+      "main": [
+        [
+          {
+            "node": "Merge_LoopEntry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop_SplitInBatches": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP_CallExecutor": {
+      "main": [
+        [
+          {
+            "node": "Set_PrepareExecutionId",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code_PrepareDispatchFailure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set_PrepareExecutionId": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateChildId",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_UpdateChildId": {
+      "main": [
+        [
+          {
+            "node": "Loop_SplitInBatches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_FormatForQueued": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateToQueued",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "HTTP_CallExecutor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge_LoopEntry": {
+      "main": [
+        [
+          {
+            "node": "Loop_SplitInBatches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_UpdateToQueued": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchClaimed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_FetchClaimed": {
+      "main": [
+        [
+          {
+            "node": "Limit_SingleResponse",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code_KeepClaimed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_KeepClaimed": {
+      "main": [
+        [
+          {
+            "node": "Merge_LoopEntry",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Code_PrepareDispatchFailure": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_MarkDispatchFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_MarkDispatchFailed": {
+      "main": [
+        [
+          {
+            "node": "Loop_SplitInBatches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "AbgAI4dfkto9XyCU"
+  },
+  "versionId": "cdcfd0f8-7630-428e-abbc-d8b190cb848d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7b9f51c8c39f06d251205ec27e32f910984f59469ae5a191564680e513534c03"
+  },
+  "id": "x9tG1iDuSnmx5kM6",
+  "tags": [
+    {
+      "createdAt": "2025-04-29T20:34:37.044Z",
+      "updatedAt": "2025-04-29T20:34:37.044Z",
+      "id": "5IBlTsg4IEUD5w5i",
+      "name": "Development"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./.github/scripts/inject-context.sh"
+      }
+    ],
+    "on_complete": [
+      {
+        "type": "command",
+        "command": "./.github/scripts/save-session-output.sh"
+      }
+    ]
+  }
+}

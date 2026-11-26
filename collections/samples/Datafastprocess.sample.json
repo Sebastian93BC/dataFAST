@@ -1,0 +1,234 @@
+[{
+  "_id": {
+    "$oid": "6a39b8ce10169590885ddcb5"
+  },
+  "processName": "Demo_Ingesta_Ventas_Diarias",
+  "processType": "DailyExecution",
+  "moduleName": "ModuloETL",
+  "moduleStage": 1,
+  "processDescription": "Proceso diario de extracción, limpieza y cálculo de KPIs de ventas de tiendas físicas y online con descargas paralelas.",
+  "operations": [
+    {
+      "operationName": "op1_descarga_ventas_fisicas",
+      "operationType": "code",
+      "processStage": 1,
+      "dependencies": [],
+      "parallelBatchCount": 1,
+      "retryAttempts": 3,
+      "isActive": true
+    },
+    {
+      "operationName": "op2_descarga_ventas_online",
+      "operationType": "code",
+      "processStage": 1,
+      "dependencies": [],
+      "parallelBatchCount": 1,
+      "retryAttempts": 3,
+      "isActive": true
+    },
+    {
+      "operationName": "op3_transformacion_consolidada",
+      "operationType": "aggregation",
+      "processStage": 2,
+      "dependencies": [
+        "op1_descarga_ventas_fisicas",
+        "op2_descarga_ventas_online"
+      ],
+      "parallelBatchCount": 1,
+      "retryAttempts": 1,
+      "isActive": true
+    },
+    {
+      "operationName": "op4_calculo_kpis",
+      "operationType": "aggregation",
+      "processStage": 3,
+      "dependencies": [
+        "op3_transformacion_consolidada"
+      ],
+      "parallelBatchCount": 1,
+      "retryAttempts": 1,
+      "isActive": true
+    }
+  ],
+  "createAt": {
+    "$date": "2026-06-25T00:00:00.000Z"
+  },
+  "createBy": "dataFAST",
+  "updateAt": {
+    "$date": "2026-07-07T20:37:59.329Z"
+  },
+  "version": 1,
+  "updateBy": "dataFAST"
+},
+{
+  "_id": {
+    "$oid": "6a3d9837215d4a9c2966647b"
+  },
+  "processName": "Demo_ETL_DWH_Global",
+  "createAt": {
+    "$date": "2026-06-25T00:00:00.000Z"
+  },
+  "createBy": "admin_datos",
+  "moduleName": "Analytics",
+  "moduleStage": 1,
+  "operations": [
+    {
+      "operationName": "op1_ingesta_crm",
+      "operationType": "code",
+      "processStage": 1,
+      "dependencies": [],
+      "parallelBatchCount": 1,
+      "retryAttempts": 3,
+      "isActive": true
+    },
+    {
+      "operationName": "op2_ingesta_erp_ventas",
+      "operationType": "code",
+      "processStage": 1,
+      "dependencies": [],
+      "parallelBatchCount": 4,
+      "retryAttempts": 5,
+      "isActive": true
+    },
+    {
+      "operationName": "op3_ingesta_erp_inventario",
+      "operationType": "code",
+      "processStage": 1,
+      "dependencies": [],
+      "parallelBatchCount": 4,
+      "retryAttempts": 5,
+      "isActive": true
+    },
+    {
+      "operationName": "op4_limpieza_clientes",
+      "operationType": "aggregation",
+      "processStage": 2,
+      "dependencies": [
+        "op1_ingesta_crm"
+      ],
+      "parallelBatchCount": 1,
+      "retryAttempts": 2,
+      "isActive": true
+    },
+    {
+      "operationName": "op5_transformacion_ventas",
+      "operationType": "aggregation",
+      "processStage": 2,
+      "dependencies": [
+        "op2_ingesta_erp_ventas"
+      ],
+      "parallelBatchCount": 4,
+      "retryAttempts": 3,
+      "isActive": true
+    },
+    {
+      "operationName": "op6_cruce_inventario_ventas",
+      "operationType": "code",
+      "processStage": 3,
+      "dependencies": [
+        "op5_transformacion_ventas",
+        "op3_ingesta_erp_inventario"
+      ],
+      "parallelBatchCount": 1,
+      "retryAttempts": 1,
+      "isActive": true
+    },
+    {
+      "operationName": "op7_calculo_kpis_globales",
+      "operationType": "aggregation",
+      "processStage": 4,
+      "dependencies": [
+        "op6_cruce_inventario_ventas",
+        "op4_limpieza_clientes"
+      ],
+      "parallelBatchCount": 1,
+      "retryAttempts": 1,
+      "isActive": true
+    },
+    {
+      "operationName": "op8_modelo_predictivo_ml",
+      "operationType": "code",
+      "processStage": 5,
+      "dependencies": [
+        "op7_calculo_kpis_globales"
+      ],
+      "parallelBatchCount": 1,
+      "retryAttempts": 0,
+      "isActive": true
+    }
+  ],
+  "collectionName": "RawDataCollection",
+  "batchSize": {
+    "$numberInt": "1000"
+  },
+  "processType": "Batch",
+  "updateAt": {
+    "$date": "2026-07-10T15:03:29.354Z"
+  },
+  "version": 1,
+  "updateBy": "admin_datos"
+},
+{
+  "_id": {
+    "$oid": "6a4e1029883b1a20994f71a0"
+  },
+  "processName": "SampleBatchProcess",
+  "processType": "BatchExecution",
+  "collectionName": "RawDataCollection",
+  "batchSize": {
+    "$numberInt": "1000"
+  },
+  "moduleName": "ModuloBatchDemo",
+  "moduleStage": 1,
+  "processDescription": "Proceso de muestra para la arquitectura de procesamiento por lotes desacoplados (dataFAST_batch).",
+  "operations": [
+    {
+      "operationName": "batch_worker_execution",
+      "operationType": "batch",
+      "processStage": 1,
+      "dependencies": [],
+      "parallelBatchCount": 1,
+      "retryAttempts": 3,
+      "isActive": true
+    }
+  ],
+  "createAt": {
+    "$date": "2026-08-05T00:00:00.000Z"
+  },
+  "createBy": "dataFAST",
+  "updateAt": {
+    "$date": "2026-08-05T00:00:00.000Z"
+  },
+  "updateBy": "dataFAST",
+  "version": 1
+},
+{
+  "_id": {
+    "$oid": "6a5f2140994c2b31aa5082b1"
+  },
+  "processName": "SampleLittleProcess",
+  "processType": "Little",
+  "moduleName": "ModuloLittleDemo",
+  "moduleStage": 1,
+  "processDescription": "Proceso de muestra para el patrón de ejecución ligero (dataFAST little): una sola operación con trazabilidad completa en Datafastoperationlogs y Datafastprocessmetrics.",
+  "operations": [
+    {
+      "operationName": "SampleLittleProcess",
+      "operationType": "code",
+      "processStage": 1,
+      "dependencies": [],
+      "parallelBatchCount": 1,
+      "retryAttempts": 0,
+      "isActive": true
+    }
+  ],
+  "createAt": {
+    "$date": "2026-08-21T00:00:00.000Z"
+  },
+  "createBy": "dataFAST",
+  "updateAt": {
+    "$date": "2026-08-21T00:00:00.000Z"
+  },
+  "updateBy": "dataFAST",
+  "version": 1
+}]

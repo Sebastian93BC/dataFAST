@@ -1,0 +1,282 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "createdAt",
+      "dependencies",
+      "isSubOperation",
+      "n8nProcessExecutionId",
+      "operationName",
+      "operationSpecificDate",
+      "parallelizationValue",
+      "processCustomId",
+      "processName",
+      "status",
+      "triggeredBy",
+      "updatedAt"
+    ],
+    "properties": {
+      "_id": {
+        "bsonType": "objectId"
+      },
+      "moduleName": {
+        "bsonType": "string"
+      },
+      "moduleStage": {
+        "bsonType": "number"
+      },
+      "moduleExecutionId": {
+        "bsonType": "string"
+      },
+      "n8nModuleExecutionId": {
+        "bsonType": [
+          "string",
+          "null"
+        ]
+      },
+      "sequenceExecutionId": {
+        "bsonType": [
+          "string",
+          "null"
+        ]
+      },
+      "n8nSequenceExecutionId": {
+        "bsonType": [
+          "string",
+          "null"
+        ]
+      },
+      "createdAt": {
+        "bsonType": "date"
+      },
+      "dependencies": {
+        "bsonType": "array",
+        "items": {
+          "bsonType": "string"
+        }
+      },
+      "durationSeconds": {
+        "bsonType": [
+          "number",
+          "null"
+        ]
+      },
+      "endTimestamp": {
+        "bsonType": [
+          "date",
+          "null"
+        ]
+      },
+      "errorMessage": {
+        "bsonType": [
+          "string",
+          "null"
+        ]
+      },
+      "errorStacktrace": {
+        "bsonType": [
+          "string",
+          "null"
+        ]
+      },
+      "isSubOperation": {
+        "bsonType": "bool"
+      },
+      "n8nExecutionId": {
+        "bsonType": [
+          "string",
+          "null"
+        ]
+      },
+      "n8nNodeNameOnError": {
+        "bsonType": [
+          "string",
+          "null"
+        ]
+      },
+      "n8nParentExecutionId": {
+        "bsonType": "string"
+      },
+      "n8nProcessExecutionId": {
+        "bsonType": "string"
+      },
+      "operationConfig": {
+        "bsonType": "object",
+        "properties": {
+          "_id": {
+            "bsonType": "string"
+          },
+          "moduleName": {
+            "bsonType": "string"
+          },
+          "moduleStage": {
+            "bsonType": "number"
+          },
+          "moduleExecutionId": {
+            "bsonType": "string"
+          },
+          "n8nModuleExecutionId": {
+            "bsonType": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "bsonType": "string"
+          },
+          "dependencies": {
+            "bsonType": "array",
+            "items": {
+              "bsonType": "string"
+            }
+          },
+          "isSubOperation": {
+            "bsonType": "bool"
+          },
+          "n8nProcessExecutionId": {
+            "bsonType": "string"
+          },
+          "operationName": {
+            "bsonType": "string"
+          },
+          "operationSpecificDate": {
+            "bsonType": "string"
+          },
+          "parallelizationValue": {
+            "bsonType": [
+              "number",
+              "null"
+            ]
+          },
+          "processCustomId": {
+            "bsonType": "string"
+          },
+          "processName": {
+            "bsonType": "string"
+          },
+          "status": {
+            "bsonType": "string"
+          },
+          "triggeredBy": {
+            "bsonType": "string"
+          },
+          "updatedAt": {
+            "bsonType": "string"
+          }
+        },
+        "required": [
+          "_id",
+          "createdAt",
+          "dependencies",
+          "isSubOperation",
+          "n8nProcessExecutionId",
+          "operationName",
+          "operationSpecificDate",
+          "parallelizationValue",
+          "processCustomId",
+          "processName",
+          "status",
+          "triggeredBy"
+        ]
+      },
+      "operationName": {
+        "bsonType": "string"
+      },
+      "operationSpecificDate": {
+        "bsonType": "string"
+      },
+      "parallelizationValue": {
+        "bsonType": [
+          "null",
+          "number"
+        ]
+      },
+      "processCustomId": {
+        "bsonType": "string"
+      },
+      "processName": {
+        "bsonType": "string"
+      },
+      "startTimestamp": {
+        "bsonType": [
+          "date",
+          "null"
+        ]
+      },
+      "status": {
+        "bsonType": "string"
+      },
+      "triggeredBy": {
+        "bsonType": "string"
+      },
+      "updatedAt": {
+        "bsonType": "date"
+      },
+      "retryAttempts": {
+        "bsonType": "number"
+      },
+      "retryCount": {
+        "bsonType": "number"
+      },
+      "isSelected": {
+        "bsonType": "bool"
+      },
+      "errorHistory": {
+        "bsonType": "array",
+        "items": {
+          "bsonType": "object",
+          "properties": {
+            "retryCount": {
+              "bsonType": "number"
+            },
+            "previousStatus": {
+              "bsonType": "string"
+            },
+            "errorMessage": {
+              "bsonType": [
+                "string",
+                "null"
+              ]
+            },
+            "errorStacktrace": {
+              "bsonType": [
+                "string",
+                "null"
+              ]
+            },
+            "n8nNodeNameOnError": {
+              "bsonType": [
+                "string",
+                "null"
+              ]
+            },
+            "n8nExecutionId": {
+              "bsonType": [
+                "string",
+                "null"
+              ]
+            },
+            "failedAt": {
+              "bsonType": [
+                "date",
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "retryCount",
+            "previousStatus"
+          ]
+        }
+      },
+      "executionHistory": {
+        "bsonType": "array",
+        "items": {
+          "bsonType": "string"
+        }
+      }
+    }
+  }
+}

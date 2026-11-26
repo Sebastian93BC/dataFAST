@@ -1,0 +1,940 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "content": "# dataFAST_control: panel de control del proyecto\n\nEste workflow es la **pantalla de control**: cada fila (carril) dice **cuando** y **que** se ejecuta. Hay uno por proyecto y se crea copiando esta plantilla.\n\n## Como funciona\nUn **carril** = un disparador (cron, webhook o manual) + su nodo `Def_<carril>` (la definicion en JSON). Todos los carriles pasan por `Config` y por una **cadena compartida** (a la derecha) que valida, resuelve la fecha, evita solapamientos, lanza el modulo o proceso, registra el resultado y avisa si falla.\n\n```\n[disparador] -> [Def_<carril>] -> [Config] -> cadena compartida -> modulo / proceso\n```\n\n## Anadir una ejecucion (5 pasos)\n1. Copia un disparador de ejemplo (`Cron_...` o `Webhook_...`) y su `Def_...` (seleccionalos, Ctrl+C, Ctrl+V).\n2. Renombra ambos con el nombre del carril (sin espacios). El nombre del `Def_` debe ser `Def_` + el mismo nombre en `\"lane\"`.\n3. Ajusta el disparador: la hora del cron, o el `path` del webhook (`control-<carril>`).\n4. Edita el JSON del `Def_`: destino y fecha (ver la nota **Esquema de la definicion**).\n5. Conecta el `Def_` a `Config`, guarda y **activa el workflow**. Prueba antes con el carril Manual (Execute workflow).\n\n## Reglas\n- Los carriles **no despachan nada por si mismos**: nunca pongas URLs en un carril. La URL base esta en `Config`.\n- Un cron usa la **zona horaria del workflow** (Settings). Debe coincidir con `Config.timezone`, que es la que resuelve «hoy» y «ayer».\n- Cada corrida queda registrada en los logs con `triggeredBy = control:<carril>`.\n- Si el destino sigue en curso y el carril tiene `overlap: SKIP`, el disparo se **salta** (resultado `SKIPPED_OVERLAP`).\n- Si no se puede lanzar (destino inexistente, servicio caido, definicion invalida en un cron) se avisa por el ErrorHandler.\n- El despacho **no se reintenta** (R-NET1): repetirlo crearia otra corrida.\n- Un carril por ejecucion: no conectes un mismo disparador a varios `Def_`.",
+        "height": 980,
+        "width": 760,
+        "color": 4
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000001",
+      "name": "Nota_LEEME",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1500,
+        -1180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# Esquema de la definicion (nodo `Def_<carril>`)\n\n```json\n{\n  \"lane\": \"MKT_cada_6h\",          // nombre del carril (= nombre del nodo sin \"Def_\")\n  \"channel\": \"CRON\",              // CRON | WEBHOOK | MANUAL (segun el disparador)\n  \"targetType\": \"MODULE\",         // PROCESS | MODULE\n  \"moduleName\": \"MKT\",            // si es MODULE\n  \"processName\": \"01_enrichment\", // si es PROCESS\n  \"dateMode\": \"TODAY\",            // TODAY | YESTERDAY | FIXED | RANGE\n  \"fixedDate\": \"2026-11-20\",      // solo FIXED (YYYY-MM-DD)\n  \"startOffsetDays\": -7,          // solo RANGE: dias respecto a hoy\n  \"endOffsetDays\": -1,            // solo RANGE\n  \"overlap\": \"SKIP\",              // SKIP (defecto) | ALLOW\n  \"customParameters\": {}          // objeto que recibe el modulo o proceso\n}\n```\n\n## Campos\n| Campo | Obligatorio | Efecto |\n| :--- | :--- | :--- |\n| `lane` | si | Identifica el carril en logs y avisos. |\n| `channel` | si | `CRON`, `WEBHOOK` (responde al llamador) o `MANUAL`. |\n| `targetType` | si | `MODULE` lanza el modulo entero; `PROCESS` un proceso suelto (usa el `webhookUrl` de su blueprint). |\n| `moduleName` / `processName` | segun tipo | Debe existir en `Datafastprocess`; si no, resultado `NOT_FOUND` y aviso. |\n| `dateMode` | no (`TODAY`) | `TODAY`/`YESTERDAY` en la zona de `Config`; `FIXED` usa `fixedDate`; `RANGE` pasa por el controlador de fechas, una fecha cada vez. |\n| `overlap` | no (`Config.defaultOverlap`) | `SKIP`: no lanza si el destino tiene una corrida `RUNNING` (se ignora si lleva mas de `Config.maxRunningHours`). `ALLOW`: lanza igual. |\n| `customParameters` | no | Se entrega tal cual al destino. |\n\n## Carril webhook\n`POST <base>/webhook/control-<carril>` con cuerpo vacio o `{ \"date\": \"2026-11-20\" }`. La fecha enviada **sustituye** a `dateMode` (no vale en carriles `RANGE`); lo demas lo fija el carril. Responde con el resultado y el codigo HTTP: `200` lanzado o saltado, `400` definicion o fecha invalida, `404` destino inexistente, `502` fallo al lanzar. Mantén la linea `requestDate` del ejemplo.\n\n## Resultado de cada disparo\n`DISPATCHED`, `SKIPPED_OVERLAP`, `INVALID`, `NOT_FOUND`, `DISPATCH_FAILED`. Se ve en la ejecucion (salida de `Code_RecordResult`) con la respuesta del destino y su id de corrida.\n\n## Ejemplos incluidos\n- `ejemplo_proceso_diario`: proceso a las 7:00, fecha de hoy.\n- `ejemplo_modulo_cada_6h`: modulo cada 6 horas.\n- `ejemplo_rango_semanal`: modulo, los lunes a las 6:00, del dia -7 al -1.\n- `ejemplo_modulo_webhook`: modulo por webhook, con fecha opcional.\n- `prueba_manual`: proceso de ayer, para probar a mano.\nLos nombres `EJEMPLO_...` no existen: sustituyelos por los reales antes de activar.",
+        "height": 980,
+        "width": 760,
+        "color": 6
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000002",
+      "name": "Nota_Esquema_Def",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -1180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Cadena compartida (no se edita por carril)\n1. `Code_BuildDispatch`: valida la definicion y resuelve la fecha.\n2. `MongoDB_ReadBlueprint`: comprueba que el destino existe y trae su `webhookUrl`.\n3. `MongoDB_CheckRunning`: busca una corrida `RUNNING` (solapamiento).\n4. `Code_ResolveRoute`: decide DISPATCH / SKIP / error y arma URL y cuerpo.\n5. `HTTP_Dispatch`: POST sin reintento.\n6. `Code_RecordResult` -> `If_NeedsAlert` -> ErrorHandler (fail-fast).\n7. `Respond_Result`: solo en carriles webhook.\n\nCambios de comportamiento comun (por ejemplo otra politica de solapamiento) se hacen aqui una sola vez.",
+        "height": 360,
+        "width": 620,
+        "color": 7
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000003",
+      "name": "Nota_Cadena",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000004",
+      "name": "Cron_ejemplo_proceso_diario",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1400,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"lane\": \"ejemplo_proceso_diario\",\n  \"channel\": \"CRON\",\n  \"targetType\": \"PROCESS\",\n  \"processName\": \"EJEMPLO_proceso\",\n  \"dateMode\": \"TODAY\",\n  \"overlap\": \"SKIP\",\n  \"customParameters\": {}\n}",
+        "options": {}
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000005",
+      "name": "Def_ejemplo_proceso_diario",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1100,
+        -100
+      ],
+      "notes": "DEFINICION DEL CARRIL. Edita solo este JSON (ver nota 'Esquema de la definicion'). No cambies lane ni channel."
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000006",
+      "name": "Cron_ejemplo_modulo_cada_6h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1400,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"lane\": \"ejemplo_modulo_cada_6h\",\n  \"channel\": \"CRON\",\n  \"targetType\": \"MODULE\",\n  \"moduleName\": \"EJEMPLO_MODULO\",\n  \"dateMode\": \"TODAY\",\n  \"overlap\": \"SKIP\",\n  \"customParameters\": {}\n}",
+        "options": {}
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000007",
+      "name": "Def_ejemplo_modulo_cada_6h",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1100,
+        120
+      ],
+      "notes": "DEFINICION DEL CARRIL. Edita solo este JSON (ver nota 'Esquema de la definicion'). No cambies lane ni channel."
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000008",
+      "name": "Cron_ejemplo_rango_semanal",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1400,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"lane\": \"ejemplo_rango_semanal\",\n  \"channel\": \"CRON\",\n  \"targetType\": \"MODULE\",\n  \"moduleName\": \"EJEMPLO_MODULO\",\n  \"dateMode\": \"RANGE\",\n  \"startOffsetDays\": -7,\n  \"endOffsetDays\": -1,\n  \"overlap\": \"SKIP\",\n  \"customParameters\": {}\n}",
+        "options": {}
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000009",
+      "name": "Def_ejemplo_rango_semanal",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1100,
+        340
+      ],
+      "notes": "DEFINICION DEL CARRIL. Edita solo este JSON (ver nota 'Esquema de la definicion'). No cambies lane ni channel."
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "control-ejemplo-modulo",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000010",
+      "name": "Webhook_ejemplo_modulo",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1400,
+        560
+      ],
+      "webhookId": "c0a7e100-0000-4000-9000-000000000001"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"lane\": \"ejemplo_modulo_webhook\",\n  \"channel\": \"WEBHOOK\",\n  \"targetType\": \"MODULE\",\n  \"moduleName\": \"EJEMPLO_MODULO\",\n  \"dateMode\": \"TODAY\",\n  \"overlap\": \"SKIP\",\n  \"customParameters\": {},\n  \"requestDate\": {{ JSON.stringify($json.body?.date ?? null) }}\n}",
+        "options": {}
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000011",
+      "name": "Def_ejemplo_modulo_webhook",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1100,
+        560
+      ],
+      "notes": "DEFINICION DEL CARRIL. Edita solo este JSON (ver nota 'Esquema de la definicion'). No cambies lane ni channel. La linea requestDate permite que el llamador envie { \"date\": \"YYYY-MM-DD\" }; no la quites en un carril webhook."
+    },
+    {
+      "parameters": {},
+      "id": "c0a7e100-0000-4000-8000-000000000012",
+      "name": "Manual_prueba",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1400,
+        780
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={\n  \"lane\": \"prueba_manual\",\n  \"channel\": \"MANUAL\",\n  \"targetType\": \"PROCESS\",\n  \"processName\": \"EJEMPLO_proceso\",\n  \"dateMode\": \"YESTERDAY\",\n  \"overlap\": \"ALLOW\",\n  \"customParameters\": {}\n}",
+        "options": {}
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000013",
+      "name": "Def_prueba_manual",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1100,
+        780
+      ],
+      "notes": "DEFINICION DEL CARRIL. Edita solo este JSON (ver nota 'Esquema de la definicion'). No cambies lane ni channel."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c0a7e100-0000-4000-8000-000000000014",
+              "name": "baseUrl",
+              "value": "https://app.sidis.ai/sidis/workflow/webhook",
+              "type": "string"
+            },
+            {
+              "id": "c0a7e100-0000-4000-8000-000000000015",
+              "name": "timezone",
+              "value": "America/Bogota",
+              "type": "string"
+            },
+            {
+              "id": "c0a7e100-0000-4000-8000-000000000016",
+              "name": "defaultOverlap",
+              "value": "SKIP",
+              "type": "string"
+            },
+            {
+              "id": "c0a7e100-0000-4000-8000-000000000017",
+              "name": "maxRunningHours",
+              "value": 12,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000018",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -700,
+        -100
+      ],
+      "notes": "CONFIGURACION UNICA del proyecto: URL base de los webhooks, zona horaria, solapamiento por defecto y horas tras las que una corrida RUNNING se considera colgada."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Valida la definicion del carril, resuelve la fecha en la zona horaria de Config y prepara las consultas a Mongo.\n// Nunca lanza: si algo no es valido marca `invalid` y Code_ResolveRoute lo convierte en el resultado INVALID.\nconst d = $input.first().json;\nconst errors = [];\nconst ID_RE = /^[A-Za-z0-9_.:\\-]{1,100}$/;      // los nombres acaban en consultas Mongo y en URLs (N2)\nconst DATE_RE = /^\\d{4}-\\d{2}-\\d{2}$/;\n\nconst isRealDate = (s) => {\n  if (typeof s !== \"string\" || !DATE_RE.test(s)) return false;\n  const t = new Date(s + \"T00:00:00.000Z\");\n  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === s;\n};\nconst addDays = (s, n) => {\n  const [y, m, dd] = s.split(\"-\").map(Number);\n  return new Date(Date.UTC(y, m - 1, dd + n)).toISOString().slice(0, 10);\n};\n\n// --- Carril\nconst lane = d.lane;\nif (typeof lane !== \"string\" || !ID_RE.test(lane)) errors.push(\"lane no es valido (letras, numeros y _ . - : ; maximo 100).\");\nconst channel = [\"CRON\", \"WEBHOOK\", \"MANUAL\"].includes(d.channel) ? d.channel : \"MANUAL\";\n\n// --- Configuracion\nconst baseUrl = typeof d.baseUrl === \"string\" ? d.baseUrl.trim().replace(/\\/+$/, \"\") : \"\";\nif (!/^https?:\\/\\/[^\\s]+$/.test(baseUrl)) errors.push(\"Config.baseUrl debe ser una URL http(s) sin espacios.\");\nlet timezone = typeof d.timezone === \"string\" ? d.timezone.trim() : \"\";\ntry { new Intl.DateTimeFormat(\"en-CA\", { timeZone: timezone }); } catch (e) { errors.push(\"Config.timezone no es una zona horaria valida.\"); timezone = \"UTC\"; }\nconst maxRunningHours = Number(d.maxRunningHours) > 0 ? Number(d.maxRunningHours) : 12;\n\n// --- Destino\nconst targetType = String(d.targetType || \"\").toUpperCase();\nif (targetType !== \"PROCESS\" && targetType !== \"MODULE\") errors.push(\"targetType debe ser PROCESS o MODULE.\");\nconst nameField = targetType === \"MODULE\" ? \"moduleName\" : \"processName\";\nconst targetName = d[nameField];\nif (targetType && (typeof targetName !== \"string\" || !ID_RE.test(targetName))) errors.push(nameField + \" es obligatorio y no es valido (letras, numeros y _ . - : ; maximo 100).\");\n\n// --- Solapamiento y parametros\nconst overlap = String(d.overlap || d.defaultOverlap || \"SKIP\").toUpperCase();\nif (overlap !== \"SKIP\" && overlap !== \"ALLOW\") errors.push(\"overlap debe ser SKIP o ALLOW.\");\nlet customParameters = d.customParameters === undefined || d.customParameters === null ? {} : d.customParameters;\nif (typeof customParameters !== \"object\" || Array.isArray(customParameters) || JSON.stringify(customParameters).length > 20000) errors.push(\"customParameters debe ser un objeto JSON de menos de 20000 caracteres.\");\n\n// --- Fecha\nconst dateMode = String(d.dateMode || \"TODAY\").toUpperCase();\nconst requestDate = d.requestDate === undefined || d.requestDate === null || d.requestDate === \"\" ? null : d.requestDate;\nif (![\"TODAY\", \"YESTERDAY\", \"FIXED\", \"RANGE\"].includes(dateMode)) errors.push(\"dateMode debe ser TODAY, YESTERDAY, FIXED o RANGE.\");\nif (requestDate !== null && !isRealDate(requestDate)) errors.push(\"date debe tener formato YYYY-MM-DD y ser una fecha real.\");\nif (requestDate !== null && dateMode === \"RANGE\") errors.push(\"este carril es de rango y no admite 'date'.\");\n\nlet today = null, date = null, startDate = null, endDate = null;\nif (errors.length === 0) {\n  today = new Intl.DateTimeFormat(\"en-CA\", { timeZone: timezone, year: \"numeric\", month: \"2-digit\", day: \"2-digit\" }).format(new Date());\n  if (dateMode === \"RANGE\") {\n    const so = Number(d.startOffsetDays), eo = Number(d.endOffsetDays);\n    if (!Number.isInteger(so) || !Number.isInteger(eo) || Math.abs(so) > 3660 || Math.abs(eo) > 3660) errors.push(\"startOffsetDays y endOffsetDays deben ser enteros (maximo 3660 dias).\");\n    else if (so > eo) errors.push(\"startOffsetDays no puede ser mayor que endOffsetDays.\");\n    else { startDate = addDays(today, so); endDate = addDays(today, eo); }\n  } else if (requestDate !== null) date = requestDate;\n  else if (dateMode === \"FIXED\") { if (!isRealDate(d.fixedDate)) errors.push(\"dateMode FIXED requiere fixedDate con formato YYYY-MM-DD.\"); else date = d.fixedDate; }\n  else date = dateMode === \"YESTERDAY\" ? addDays(today, -1) : today;\n}\n\nconst invalid = errors.length > 0;\nconst q = (o) => JSON.stringify(o);\nconst blueprintQuery = invalid ? q({ processName: \"__invalid__\" }) : q(targetType === \"MODULE\" ? { moduleName: targetName } : { processName: targetName });\nconst overlapQuery = invalid ? q({ processName: \"__invalid__\" }) : q(targetType === \"MODULE\" ? { moduleName: targetName, currentStatus: \"RUNNING\" } : { processName: targetName, currentStatus: \"RUNNING\" });\n\nreturn [{ json: {\n  lane: lane || null, channel, invalid, errors,\n  targetType, targetName: targetName || null, moduleName: targetType === \"MODULE\" ? targetName : null, processName: targetType === \"PROCESS\" ? targetName : null,\n  dateMode, date, startDate, endDate, overlap, maxRunningHours, customParameters,\n  baseUrl, triggeredBy: \"control:\" + (lane || \"desconocido\"),\n  blueprintQuery, overlapQuery\n} }];"
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000019",
+      "name": "Code_BuildDispatch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -380,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "collection": "Datafastprocess",
+        "options": {
+          "limit": 1,
+          "projection": "{\"_id\": 0, \"processName\": 1, \"moduleName\": 1, \"processType\": 1, \"webhookUrl\": 1}"
+        },
+        "query": "={{ $json.blueprintQuery }}"
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000020",
+      "name": "MongoDB_ReadBlueprint",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        -100,
+        -100
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "collection": "Datafastprocessmetrics",
+        "options": {
+          "limit": 1,
+          "sort": "{\"currentStartTimestamp\": -1}",
+          "projection": "{\"_id\": 0, \"processName\": 1, \"moduleName\": 1, \"currentProcessCustomId\": 1, \"currentStartTimestamp\": 1}"
+        },
+        "query": "={{ $('Code_BuildDispatch').first().json.overlapQuery }}"
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000021",
+      "name": "MongoDB_CheckRunning",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        180,
+        -100
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decide la accion a partir de la definicion (Code_BuildDispatch), el blueprint y la metrica en curso.\nconst b = $('Code_BuildDispatch').first().json;\nconst bp = $('MongoDB_ReadBlueprint').first()?.json || {};\nconst run = $input.first()?.json || {};\nconst base = { ...b, action: \"REJECT\", status: \"INVALID\", httpStatus: 400, error: null, dispatchUrl: null, dispatchBody: null, staleRunning: false, runningProcessCustomId: null };\n\nif (b.invalid) return [{ json: { ...base, error: b.errors.join(\" \") } }];\n\nconst found = b.targetType === \"MODULE\" ? !!bp.moduleName : !!bp.processName;\nif (!found) {\n  return [{ json: { ...base, status: \"NOT_FOUND\", httpStatus: 404, error: (b.targetType === \"MODULE\" ? \"No existe el modulo '\" : \"No existe el proceso '\") + b.targetName + \"' en Datafastprocess.\" } }];\n}\n\n// Solapamiento: la ultima metrica RUNNING del destino. Si empezo hace mas de maxRunningHours se considera colgada y no bloquea.\nlet running = !!run.currentProcessCustomId, stale = false;\nif (running) {\n  const started = Date.parse(run.currentStartTimestamp);\n  stale = Number.isFinite(started) && (Date.now() - started) > b.maxRunningHours * 3600 * 1000;\n}\nif (b.overlap === \"SKIP\" && running && !stale) {\n  return [{ json: { ...base, action: \"SKIP\", status: \"SKIPPED_OVERLAP\", httpStatus: 200, runningProcessCustomId: run.currentProcessCustomId } }];\n}\n\n// Destino y cuerpo (mismos contratos que usa sequential_dates_controller)\nlet url, body;\nif (b.dateMode === \"RANGE\") {\n  url = b.baseUrl + \"/sequential-dates-controller\";\n  body = { targetType: b.targetType, startDate: b.startDate, endDate: b.endDate, mode: \"FULL\", triggeredBy: b.triggeredBy, customParameters: b.customParameters };\n  body[b.targetType === \"MODULE\" ? \"moduleName\" : \"processName\"] = b.targetName;\n} else if (b.targetType === \"MODULE\") {\n  url = b.baseUrl + \"/module-orchestrator\";\n  body = { moduleName: b.targetName, operationDate: b.date, mode: \"FULL\", moduleExecutionId: null, triggeredBy: b.triggeredBy, customParameters: b.customParameters };\n} else {\n  const wh = typeof bp.webhookUrl === \"string\" && bp.webhookUrl.trim() ? bp.webhookUrl.trim() : null;\n  url = wh || (b.baseUrl + \"/datafast-entry\");\n  body = { processName: b.targetName, operationDate: b.date, operationSpecificDate: b.date, triggeredBy: b.triggeredBy, moduleName: \"STANDALONE\", moduleStage: 1, moduleExecutionId: \"STANDALONE\", n8nModuleExecutionId: null, customParameters: b.customParameters };\n}\nreturn [{ json: { ...base, action: \"DISPATCH\", status: \"PENDING_DISPATCH\", httpStatus: 200, dispatchUrl: url, dispatchBody: body, staleRunning: running && stale, runningProcessCustomId: stale ? run.currentProcessCustomId : null } }];"
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000022",
+      "name": "Code_ResolveRoute",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c0a7e100-0000-4000-8000-000000000023",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "DISPATCH",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000024",
+      "name": "If_ShouldDispatch",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        740,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.dispatchUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.dispatchBody) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000025",
+      "name": "HTTP_Dispatch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1020,
+        -220
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "SIN reintento a proposito (R-NET1): una llamada repetida crearia otra corrida. Si falla, Code_RecordResult lo registra y avisa."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Resultado uniforme del carril. Decide si hay que avisar (needsAlert) y el codigo HTTP para los carriles webhook.\nconst r = $('Code_ResolveRoute').first().json;\nconst out = $input.first()?.json || {};\nlet status = r.status, error = r.error, httpResponse = null, httpStatus = r.httpStatus;\n\nif (r.action === \"DISPATCH\") {\n  if (out.error) {                       // HTTP_Dispatch con onError continueRegularOutput\n    status = \"DISPATCH_FAILED\"; httpStatus = 502;\n    error = \"Fallo al despachar a \" + r.dispatchUrl + \": \" + (typeof out.error === \"string\" ? out.error : (out.error.message || JSON.stringify(out.error)));\n  } else {\n    status = \"DISPATCHED\"; httpResponse = out;\n  }\n}\n\n// Avisar: fallos de despacho y destino inexistente siempre; definicion invalida solo si la lanzo un cron (un error de configuracion).\n// Una peticion webhook o manual invalida ya recibe/ve el 400.\nconst needsAlert = status === \"DISPATCH_FAILED\" || status === \"NOT_FOUND\" || (status === \"INVALID\" && r.channel === \"CRON\");\n\nreturn [{ json: {\n  lane: r.lane, channel: r.channel, status, ok: status === \"DISPATCHED\" || status === \"SKIPPED_OVERLAP\", httpStatus,\n  targetType: r.targetType, moduleName: r.moduleName, processName: r.processName,\n  date: r.date, startDate: r.startDate, endDate: r.endDate, overlap: r.overlap,\n  dispatchUrl: r.dispatchUrl, triggeredBy: r.triggeredBy,\n  runningProcessCustomId: r.runningProcessCustomId, staleRunning: r.staleRunning,\n  httpResponse, error, needsAlert,\n  controlExecutionId: $execution.id, timestamp: new Date().toISOString()\n} }];"
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000026",
+      "name": "Code_RecordResult",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c0a7e100-0000-4000-8000-000000000027",
+              "leftValue": "={{ $json.needsAlert }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000028",
+      "name": "If_NeedsAlert",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1580,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Aviso por la entrada fail-fast del ErrorHandler (source \"control\").\nconst r = $input.first().json;\nconst what = r.targetType === \"MODULE\" ? \"modulo \" + r.moduleName : \"proceso \" + r.processName;\nconst when = r.startDate ? \"rango \" + r.startDate + \" a \" + r.endDate : \"fecha \" + (r.date || \"sin resolver\");\nreturn [{ json: {\n  source: \"control\",\n  targetType: r.targetType || null,\n  moduleName: r.moduleName || null,\n  processName: r.processName || null,\n  operationSpecificDate: r.date || r.startDate || null,\n  moduleExecutionId: null,\n  processCustomId: null,\n  sequenceExecutionId: null,\n  n8nSequenceExecutionId: r.controlExecutionId,\n  errorMessage: \"[Control] carril '\" + r.lane + \"' (\" + r.channel + \") no pudo lanzar el \" + what + \", \" + when + \" (\" + r.status + \"). \" + (r.error || \"\"),\n  failedDateIndex: 0,\n  totalDates: 1,\n  timestamp: r.timestamp\n} }];"
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000029",
+      "name": "Code_BuildAlertPayload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1860,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "AbgAI4dfkto9XyCU",
+          "cachedResultName": "dataFAST_ErrorHandler"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "targetType",
+              "displayName": "targetType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "moduleName",
+              "displayName": "moduleName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "processName",
+              "displayName": "processName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "operationSpecificDate",
+              "displayName": "operationSpecificDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "moduleExecutionId",
+              "displayName": "moduleExecutionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "processCustomId",
+              "displayName": "processCustomId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sequenceExecutionId",
+              "displayName": "sequenceExecutionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "n8nSequenceExecutionId",
+              "displayName": "n8nSequenceExecutionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "errorMessage",
+              "displayName": "errorMessage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "failedDateIndex",
+              "displayName": "failedDateIndex",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "totalDates",
+              "displayName": "totalDates",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000030",
+      "name": "ExecuteWorkflow_TriggerAlert",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2140,
+        -220
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Entrada fail-fast del ErrorHandler (la misma que usa el controlador de fechas). Si el aviso falla, no tumba el workflow."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c0a7e100-0000-4000-8000-000000000031",
+              "leftValue": "={{ $('Code_RecordResult').first().json.channel }}",
+              "rightValue": "WEBHOOK",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000032",
+      "name": "If_IsWebhookLane",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Code_RecordResult').first().json) }}",
+        "options": {
+          "responseCode": "={{ $('Code_RecordResult').first().json.httpStatus }}"
+        }
+      },
+      "id": "c0a7e100-0000-4000-8000-000000000033",
+      "name": "Respond_Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2700,
+        -220
+      ]
+    }
+  ],
+  "connections": {
+    "Cron_ejemplo_proceso_diario": {
+      "main": [
+        [
+          {
+            "node": "Def_ejemplo_proceso_diario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cron_ejemplo_modulo_cada_6h": {
+      "main": [
+        [
+          {
+            "node": "Def_ejemplo_modulo_cada_6h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cron_ejemplo_rango_semanal": {
+      "main": [
+        [
+          {
+            "node": "Def_ejemplo_rango_semanal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook_ejemplo_modulo": {
+      "main": [
+        [
+          {
+            "node": "Def_ejemplo_modulo_webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual_prueba": {
+      "main": [
+        [
+          {
+            "node": "Def_prueba_manual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Def_ejemplo_proceso_diario": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Def_ejemplo_modulo_cada_6h": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Def_ejemplo_rango_semanal": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Def_ejemplo_modulo_webhook": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Def_prueba_manual": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Code_BuildDispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_BuildDispatch": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_ReadBlueprint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_ReadBlueprint": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_CheckRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_CheckRunning": {
+      "main": [
+        [
+          {
+            "node": "Code_ResolveRoute",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_ResolveRoute": {
+      "main": [
+        [
+          {
+            "node": "If_ShouldDispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_ShouldDispatch": {
+      "main": [
+        [
+          {
+            "node": "HTTP_Dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code_RecordResult",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP_Dispatch": {
+      "main": [
+        [
+          {
+            "node": "Code_RecordResult",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_RecordResult": {
+      "main": [
+        [
+          {
+            "node": "If_NeedsAlert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_NeedsAlert": {
+      "main": [
+        [
+          {
+            "node": "Code_BuildAlertPayload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If_IsWebhookLane",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_BuildAlertPayload": {
+      "main": [
+        [
+          {
+            "node": "ExecuteWorkflow_TriggerAlert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ExecuteWorkflow_TriggerAlert": {
+      "main": [
+        [
+          {
+            "node": "If_IsWebhookLane",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_IsWebhookLane": {
+      "main": [
+        [
+          {
+            "node": "Respond_Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "7b9f51c8c39f06d251205ec27e32f910984f59469ae5a191564680e513534c03"
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "AbgAI4dfkto9XyCU"
+  }
+}

@@ -1,0 +1,471 @@
+#!/usr/bin/env python3
+"""
+deploy.py — despliega dataFAST en el ambiente de la rama actual de un proyecto (plan INTEGRACION-DFA, fase 1).
+
+Lo llama `dfa deploy` desde la raíz del proyecto, con el submódulo en .modules/dataFAST:
+
+    python3 .modules/dataFAST/deploy/deploy.py --project . [--branch RAMA] [--dry-run]
+        [--only general|process|mongo] [--skip-mongo] [--skip-check] [--result ARCHIVO]
+
+Orden (sección 4.5 del plan):
+  0. Comprueba que lo generado está al día (build_project.js --check).
+  1. Colecciones de dataFAST: apply_validators.js (crea las que faltan; collMod e índices en las demás). Nunca drop().
+  2. Datafastprocess: upsert por processName de cada src/<módulo>/<proceso>/dataFAST/Datafastprocess.json,
+     con la webhookUrl del ambiente; createAt solo al insertar. Nunca borra un documento.
+  3. Workflows generales desde este repo (el submódulo): el ErrorHandler primero.
+  4. Workflows de cada proceso y el panel de control del proyecto (dataFAST/control.json, si existe).
+  5. Activación de los que tienen webhook o disparador por tiempo.
+  6. Registro: dataFAST/.deploy/<rama>/deploy-result.json (D9), que `dfa deploy` lleva a plans/.
+
+Parámetros (D2). Secretos SOLO como variables de entorno (los pasa `dfa`); si aparecen en el .env, se aborta:
+    N8N_API_KEY            API key del n8n del ambiente
+    DATAFAST_MONGO_URI     cadena de conexión de la base del ambiente (solo para los pasos 1 y 2)
+No secretos: variable de entorno o, si no está, el .env del proyecto con prefijo por rama
+(LOCAL__, DEVELOPMENT__, QUALITY__, PRODUCTION__; una variable con prefijo reemplaza a la sin prefijo):
+    N8N_API_URL            URL de la API de ese n8n (con su prefijo de ruta si lo tiene), p. ej. http://localhost:5678
+    N8N_BASE_URL           URL interna para las llamadas entre workflows (esquema y host:puerto, sin ruta)
+    N8N_MONGO_CRED_NAME    nombre de la credencial MongoDB en ese n8n
+    N8N_API_CRED_NAME      nombre de la credencial n8nApi (la usan el ErrorHandler y el controlador de fechas)
+    N8N_GMAIL_CRED_NAME    nombre de la credencial gmailOAuth2 (opcional; el despliegue deja los nodos de correo desactivados)
+    N8N_<TIPO>_CRED_ID     ID de esa credencial: solo si la API de esa versión de n8n no permite listarlas (D11)
+    DATAFAST_MONGO_DB      base a usar si no es la de la URI (alias: MONGODB_DATABASE)
+
+Las copias parcheadas se escriben en dataFAST/.deploy/<rama>/, que debe estar ignorada por git.
+Ningún valor secreto se imprime ni se escribe en disco.
+"""
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import patch  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[1]  # raíz de dataFAST (el submódulo)
+SECRET_VARS = ("N8N_API_KEY", "DATAFAST_MONGO_URI", "MONGODB_URI")
+CRED_TYPES = {"mongoDb": "MONGO", "n8nApi": "API", "gmailOAuth2": "GMAIL"}
+
+# Generales: (archivo en este repo, nombre con el que se despliega). El ErrorHandler va primero.
+GENERALS = [
+    ("workflows/dataFAST_ErrorHandler.json", None),
+    ("workflows/dataFAST.json", None),
+    ("workflows/dataFAST_ModuleOrchestrator.json", None),
+    ("workflows/dataFAST_splitter.json", None),
+    ("workflows/dataFAST_operations.json", None),
+    ("workflows/dataFAST_sequential_dates_controller.json", None),
+    ("workflows/templates/template_datafast_collection_management.json", "dataFAST_collection_management"),
+]
+
+# Ruta del lanzador de cada processType, para la webhookUrl del blueprint. Batch y Little usan por ahora
+# las rutas fijas de sus plantillas; tendrán ruta propia por proceso con I4 (fase 2).
+LAUNCHER_PATHS = {
+    "DailyExecution": "datafast-entry",
+    "SequentialDates": "datafast-entry",
+    "Batch": "batch-controller",
+    "Little": "datafast-little",
+    "CollectionManagement": "datafast-collection-management",
+}
+
+
+class DeployError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- configuración
+
+def read_env_pairs(path):
+    env = {}
+    if not path.exists():
+        return env
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = re.match(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)", line)
+        if not m:
+            continue
+        k, v = m.group(1), m.group(2).strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1]
+        env[k] = v
+    return env
+
+
+def branch_prefix(branch):
+    return re.sub(r"[^A-Z0-9]", "_", branch.upper()) + "__"
+
+
+def load_env(path, branch):
+    """Valores no secretos del .env para la rama. Mismo esquema que SUICHE7B: si el .env tiene valores
+    por rama, la rama actual debe definir todos los que define cualquier otra (nunca se mezclan ambientes)."""
+    raw = read_env_pairs(path)
+    leaked = sorted({k.split("__", 1)[-1] for k in raw} & set(SECRET_VARS))
+    if leaked:
+        raise DeployError(f"el .env del proyecto contiene secretos ({', '.join(leaked)}). Van en el llavero y "
+                          f"los pasa dfa como variables de entorno: quítalos del .env.")
+    prefixed = {}
+    for k, v in raw.items():
+        m = re.match(r"^([A-Z0-9_]+?)__([A-Za-z][A-Za-z0-9_]*)$", k)
+        if m:
+            prefixed.setdefault(m.group(1) + "__", {})[m.group(2)] = v
+    env = {k: v for k, v in raw.items() if not any(k.startswith(p) for p in prefixed)}
+    if prefixed:
+        prefix = branch_prefix(branch)
+        mine = prefixed.get(prefix)
+        if not mine:
+            known = ", ".join(sorted(p[:-2] for p in prefixed))
+            raise DeployError(f"el .env no tiene valores para la rama '{branch}' (prefijo {prefix}; hay: {known}).")
+        missing = sorted(set().union(*prefixed.values()) - set(mine))
+        if missing:
+            raise DeployError(f"faltan en el .env para la rama '{branch}': " + ", ".join(prefix + k for k in missing))
+        env.update(mine)
+    return env
+
+
+def git(cwd, *args):
+    try:
+        return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+
+
+class Config:
+    def __init__(self, project, branch, dry_run):
+        self.project = project
+        self.branch = branch or git(project, "rev-parse", "--abbrev-ref", "HEAD")
+        if not self.branch or self.branch == "HEAD":
+            raise DeployError("no se pudo saber la rama del proyecto: pásala con --branch.")
+        self.local = self.branch == "local"
+        self.dry_run = dry_run
+        file_env = load_env(project / ".env", self.branch)
+        self.get = lambda k, default="": os.environ.get(k) or file_env.get(k, default)
+        self.api_url = self.get("N8N_API_URL").rstrip("/")
+        self.base_url = self.get("N8N_BASE_URL").rstrip("/")
+        self.api_key = os.environ.get("N8N_API_KEY", "")
+        self.mongo_uri = os.environ.get("DATAFAST_MONGO_URI") or os.environ.get("MONGODB_URI", "")
+        self.mongo_db = self.get("DATAFAST_MONGO_DB") or self.get("MONGODB_DATABASE")
+        self.out_dir = project / "dataFAST" / ".deploy" / self.branch
+
+    def require(self, *names):
+        missing = [n for n in names if not getattr(self, n)]
+        labels = {"api_url": "N8N_API_URL", "base_url": "N8N_BASE_URL", "api_key": "N8N_API_KEY (variable de entorno)",
+                  "mongo_uri": "DATAFAST_MONGO_URI (variable de entorno)"}
+        if missing:
+            raise DeployError("faltan: " + ", ".join(labels[n] for n in missing))
+        if "base_url" in names and not re.match(r"^https?://[^/\s]+$", self.base_url):
+            raise DeployError(f"N8N_BASE_URL debe ser solo esquema y host:puerto, sin ruta: {self.base_url}")
+
+
+# ---------------------------------------------------------------- n8n
+
+class N8nApi:
+    def __init__(self, api_url, api_key):
+        self.base = api_url + "/api/v1"
+        self.key = api_key
+
+    def call(self, method, path, body=None):
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(self.base + path, data=data, method=method,
+                                     headers={"X-N8N-API-KEY": self.key, "Content-Type": "application/json",
+                                              "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                raw = resp.read()
+                return resp.status, (json.loads(raw) if raw else {})
+        except urllib.error.HTTPError as e:
+            raw = e.read()
+            try:
+                return e.code, json.loads(raw)
+            except ValueError:
+                return e.code, {"message": raw.decode(errors="replace")[:300]}
+        except urllib.error.URLError as e:
+            raise DeployError(f"no se pudo conectar con {self.base}: {e.reason}")
+
+    def list_all(self, path):
+        items, cursor = [], None
+        while True:
+            q = "?limit=250" + (f"&cursor={urllib.parse.quote(cursor)}" if cursor else "")
+            status, body = self.call("GET", path + q)
+            if status != 200:
+                return status, items
+            items += body.get("data", [])
+            cursor = body.get("nextCursor")
+            if not cursor:
+                return 200, items
+
+
+def resolve_credentials(cfg, api, needed, warnings):
+    """Referencias {tipo: {id, name}} por nombre en ese n8n (D11); si la API no lista credenciales, el ID del .env."""
+    names = {t: cfg.get(f"N8N_{CRED_TYPES[t]}_CRED_NAME") for t in needed if t in CRED_TYPES}
+    status, creds = api.list_all("/credentials") if api else (0, [])
+    listed = status == 200
+    if api and not listed:
+        warnings.append(f"la API de este n8n no lista credenciales (HTTP {status}): se usan los N8N_<TIPO>_CRED_ID del .env")
+    refs, missing = {}, []
+    for ctype, name in names.items():
+        var = CRED_TYPES[ctype]
+        if not name:
+            if ctype == "gmailOAuth2":
+                warnings.append("sin N8N_GMAIL_CRED_NAME: los nodos de correo quedan con la credencial de ejemplo")
+                continue
+            missing.append(f"N8N_{var}_CRED_NAME")
+            continue
+        if listed:
+            match = [c for c in creds if c.get("name") == name and c.get("type") == ctype]
+            if len(match) == 1:
+                refs[ctype] = {"id": match[0]["id"], "name": name}
+                continue
+            if len(match) > 1:
+                raise DeployError(f"hay {len(match)} credenciales '{name}' de tipo {ctype} en ese n8n: deja una.")
+        cid = cfg.get(f"N8N_{var}_CRED_ID")
+        if cid:
+            refs[ctype] = {"id": cid, "name": name}
+        elif api is None:  # dry-run sin API: se muestra el nombre, el ID se resuelve al desplegar
+            refs[ctype] = {"id": "<por resolver>", "name": name}
+        else:
+            missing.append(f"la credencial '{name}' ({ctype}) no existe en ese n8n" if listed else f"N8N_{var}_CRED_ID")
+    if missing:
+        raise DeployError("credenciales sin resolver: " + "; ".join(missing))
+    return refs
+
+
+# ---------------------------------------------------------------- artefactos
+
+def load_json(path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError) as e:
+        raise DeployError(f"no se pudo leer {path}: {e}")
+
+
+def collect_workflows(cfg, only):
+    """[(origen relativo, nombre, workflow)] en orden de despliegue."""
+    items = []
+    if only in (None, "general"):
+        for rel, name in GENERALS:
+            wf = load_json(REPO / rel)
+            wf["name"] = name or wf.get("name")
+            items.append((f"dataFAST/{rel}", wf["name"], wf))
+    if only in (None, "process"):
+        for f in sorted((cfg.project / "src").glob("*/*/dataFAST/workflows/*.json")):
+            wf = load_json(f)
+            wf["name"] = wf.get("name") or f.stem
+            items.append((str(f.relative_to(cfg.project)), wf["name"], wf))
+        control = cfg.project / "dataFAST" / "control.json"
+        if control.exists():
+            wf = load_json(control)
+            wf["name"] = wf.get("name") or f"{cfg.project.name}_control"
+            items.append(("dataFAST/control.json", wf["name"], wf))
+    names = [n for _, n, _ in items]
+    dup = sorted({n for n in names if names.count(n) > 1})
+    if dup:
+        raise DeployError("nombres de workflow repetidos (el despliegue es por nombre exacto): " + ", ".join(dup))
+    return items
+
+
+def seed_documents(cfg):
+    docs = []
+    for f in sorted((cfg.project / "src").glob("*/*/dataFAST/Datafastprocess.json")):
+        for doc in load_json(f):
+            route = LAUNCHER_PATHS.get(doc.get("processType"), LAUNCHER_PATHS["DailyExecution"])
+            doc["webhookUrl"] = f"{cfg.base_url}/webhook/{route}"
+            docs.append(doc)
+    return docs
+
+
+def ensure_ignored(cfg):
+    """Las copias llevan IDs del ambiente: dataFAST/.deploy/ no se versiona."""
+    if git(cfg.project, "rev-parse", "--is-inside-work-tree") != "true":
+        return
+    probe = cfg.out_dir / "deploy-result.json"
+    if subprocess.run(["git", "-C", str(cfg.project), "check-ignore", "-q", str(probe)]).returncode != 0:
+        raise DeployError(f"{probe.parent.relative_to(cfg.project)} no está ignorada por git: añade "
+                          f"'dataFAST/.deploy/' al .gitignore del proyecto antes de desplegar.")
+
+
+# ---------------------------------------------------------------- MongoDB
+
+def mongosh(cfg, script, extra_eval=""):
+    db_eval = f"db = db.getSiblingDB({json.dumps(cfg.mongo_db)}); " if cfg.mongo_db else ""
+    cmd = ["mongosh", cfg.mongo_uri, "--quiet", "--eval", db_eval + extra_eval + "void 0", "--file", str(script)]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True)
+    except OSError:
+        raise DeployError("mongosh no está instalado o no está en el PATH.")
+    out = (r.stdout + r.stderr).replace(cfg.mongo_uri, "<DATAFAST_MONGO_URI>")
+    if r.returncode != 0:
+        raise DeployError(f"mongosh falló con {script.name}:\n{out[-2000:]}")
+    return out
+
+
+def deploy_mongo(cfg, result):
+    docs = seed_documents(cfg)
+    result["mongo"] = {"validators": "apply_validators.js", "datafastprocess": [d["processName"] for d in docs]}
+    print(f"\n--- MongoDB {'(dry-run) ' if cfg.dry_run else ''}---")
+    print("  colecciones: apply_validators.js (crea las que faltan, nunca drop())")
+    for d in docs:
+        print(f"  Datafastprocess upsert: {d['processName']}  webhookUrl={d['webhookUrl']}")
+    if cfg.dry_run:
+        return
+    cfg.require("mongo_uri")
+    print(mongosh(cfg, REPO / "collections" / "scripts" / "apply_validators.js").strip())
+    with tempfile.NamedTemporaryFile("w", suffix=".json", dir=cfg.out_dir, delete=False) as tmp:
+        json.dump(docs, tmp)
+    try:
+        out = mongosh(cfg, Path(__file__).with_name("seed_datafastprocess.js"), f"const SEED_FILE = {json.dumps(tmp.name)}; ")
+    finally:
+        os.unlink(tmp.name)
+    print(out.strip())
+
+
+# ---------------------------------------------------------------- workflows
+
+def deploy_workflows(cfg, only, result, warnings):
+    items = collect_workflows(cfg, only)
+    api = None if cfg.dry_run else N8nApi(cfg.api_url, cfg.api_key)
+    ids_by_name = {}
+    if api:
+        status, existing = api.list_all("/workflows")
+        if status != 200:
+            raise DeployError(f"la API de n8n respondió HTTP {status} al listar workflows: revisa N8N_API_URL y N8N_API_KEY.")
+        for w in existing:
+            if w.get("name") in ids_by_name:
+                raise DeployError(f"hay dos workflows '{w['name']}' en ese n8n: deja uno antes de desplegar.")
+            ids_by_name[w.get("name")] = w.get("id")
+
+    needed = sorted({t for _, _, wf in items for t in patch.credential_types(wf)})
+    credentials = resolve_credentials(cfg, api, needed, warnings)
+    error_id = ids_by_name.get(patch.ERROR_HANDLER_NAME)
+
+    wf_dir = cfg.out_dir / "workflows"
+    wf_dir.mkdir(parents=True, exist_ok=True)
+    print(f"\n--- n8n {'(dry-run) ' if cfg.dry_run else ''}{cfg.api_url} ---")
+
+    def patched(wf):
+        return patch.patch_for_environment(
+            wf, base_url=cfg.base_url, credentials=credentials,
+            error_workflow_id=error_id or "<ID del ErrorHandler>", ids_by_name=ids_by_name, local=cfg.local)
+
+    def send(name, copy_, existing_id):
+        method, path = ("PUT", f"/workflows/{existing_id}") if existing_id else ("POST", "/workflows")
+        status, body = api.call(method, path, patch.for_api(copy_))
+        if status not in (200, 201) or not body.get("id"):
+            raise DeployError(f"{name}: {method} devolvió HTTP {status}: {body.get('message', body)}")
+        # Un PUT deja el workflow inactivo: se reactiva siempre que tenga disparadores
+        active, err = False, None
+        if patch.needs_activation(copy_):
+            st, ab = api.call("POST", f"/workflows/{body['id']}/activate")
+            active = st == 200 and bool(ab.get("active", True))
+            err = None if active else f"HTTP {st}: {ab.get('message', '')}"[:300]
+        return body["id"], active, err
+
+    pending = []  # workflows que llaman a otro que todavía no estaba en ese n8n
+    for source, name, wf in items:
+        if not cfg.dry_run and not error_id and name != patch.ERROR_HANDLER_NAME and "errorWorkflow" in wf.get("settings", {}):
+            raise DeployError(f"{name}: el ErrorHandler no está en ese n8n. Despliega primero los generales (sin --only process).")
+        copy_, changes, warns = patched(wf)
+        missing = [w for w in warns if "no está en ese n8n" in w]
+        warnings += [w for w in warns if w not in missing]
+        (wf_dir / f"{name}.json").write_text(json.dumps(copy_, indent=2, ensure_ascii=False) + "\n")
+        entry = {"name": name, "source": source, "changes": len(changes)}
+        if cfg.dry_run:
+            entry.update(action="dry-run", id=ids_by_name.get(name), activate=patch.needs_activation(copy_))
+            print(f"  [dry-run] {name}  ({len(changes)} cambios, {'PUT' if name in ids_by_name else 'POST'}, activar={entry['activate']})")
+            result["workflows"].append(entry)
+            continue
+        existing_id = ids_by_name.get(name)
+        wid, active, err = send(name, copy_, existing_id)
+        ids_by_name[name] = wid
+        if name == patch.ERROR_HANDLER_NAME:
+            error_id = wid
+        entry.update(action="actualizado" if existing_id else "creado", id=wid, active=active)
+        if err:
+            entry["activationError"] = err
+            warnings.append(f"{name}: no se pudo activar ({err})")
+        if missing:
+            pending.append((name, wf, entry))
+        print(f"  [OK] {name} → {entry['action']}  id={wid}  activo={active}")
+        result["workflows"].append(entry)
+
+    # Segunda pasada: los que llamaban a un workflow creado después en esta misma ejecución
+    for name, wf, entry in pending:
+        copy_, _, warns = patched(wf)
+        warnings += warns
+        (wf_dir / f"{name}.json").write_text(json.dumps(copy_, indent=2, ensure_ascii=False) + "\n")
+        _, entry["active"], _ = send(name, copy_, ids_by_name[name])
+        print(f"  [OK] {name} → referencias resueltas")
+    if cfg.dry_run:
+        warnings += [w for _, _, wf in items for w in patched(wf)[2] if "no está en ese n8n" in w and not
+                     any(n == w.split("'")[1] for _, n, _ in items)]
+
+
+# ---------------------------------------------------------------- principal
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Despliega dataFAST en el ambiente de la rama del proyecto.")
+    ap.add_argument("--project", default=".", help="raíz del proyecto (por defecto, la carpeta actual)")
+    ap.add_argument("--branch", help="rama/ambiente (por defecto, la rama actual del proyecto)")
+    ap.add_argument("--dry-run", action="store_true", help="muestra lo que haría; no llama a n8n ni a MongoDB")
+    ap.add_argument("--only", choices=["general", "process", "mongo"])
+    ap.add_argument("--skip-mongo", action="store_true", help="no toca MongoDB (pasos 1 y 2)")
+    ap.add_argument("--skip-check", action="store_true", help="no comprueba que lo generado esté al día")
+    ap.add_argument("--result", help="copia del registro del despliegue en esta ruta")
+    args = ap.parse_args(argv)
+
+    started = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    try:
+        cfg = Config(Path(args.project).resolve(), args.branch, args.dry_run)
+        cfg.require("base_url") if args.dry_run else cfg.require("api_url", "base_url", "api_key")
+        ensure_ignored(cfg)
+        cfg.out_dir.mkdir(parents=True, exist_ok=True)
+        commit = git(REPO, "rev-parse", "HEAD")
+        dirty = bool(git(REPO, "status", "--porcelain"))
+        print("==================================================")
+        print(f"  dataFAST — despliegue  rama={cfg.branch}{'  (local)' if cfg.local else ''}")
+        print(f"  n8n: {cfg.api_url or '-'}   URL interna: {cfg.base_url}")
+        print(f"  dataFAST {commit[:12] or '?'}{' (con cambios sin commit)' if dirty else ''}")
+        if cfg.dry_run:
+            print("  MODO DRY-RUN: no se llama a n8n ni a MongoDB")
+        print("==================================================")
+
+        if not args.skip_check:
+            r = subprocess.run(["node", str(REPO / "collections" / "scripts" / "build_project.js"),
+                                "--project", str(cfg.project), "--check"], capture_output=True, text=True)
+            print((r.stdout + r.stderr).strip())
+            if r.returncode != 0:
+                raise DeployError("lo generado no está al día con sus blueprints (ver arriba).")
+
+        result = {"tool": "dataFAST", "datafastCommit": commit, "datafastDirty": dirty, "branch": cfg.branch,
+                  "n8nApiUrl": cfg.api_url, "baseUrl": cfg.base_url, "dryRun": cfg.dry_run,
+                  "startedAt": started, "workflows": [], "warnings": []}
+        warnings = result["warnings"]
+        if args.only in (None, "mongo") and not args.skip_mongo:
+            deploy_mongo(cfg, result)
+        if args.only != "mongo":
+            deploy_workflows(cfg, args.only, result, warnings)
+        result["finishedAt"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    except DeployError as e:
+        print(f"\nERROR: {e}", file=sys.stderr)
+        return 1
+
+    text = json.dumps(result, indent=2, ensure_ascii=False) + "\n"
+    (cfg.out_dir / "deploy-result.json").write_text(text)
+    if args.result:
+        Path(args.result).write_text(text)
+    for w in warnings:
+        print(f"  AVISO: {w}")
+    print(f"\nRegistro: {(cfg.out_dir / 'deploy-result.json').relative_to(cfg.project)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

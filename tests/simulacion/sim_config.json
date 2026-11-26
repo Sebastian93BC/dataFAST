@@ -1,0 +1,371 @@
+{
+  "_comment": [
+    "Catalogo de procesos simulados (plan VALIDACION-SIMULACION). Sin secretos: se versiona.",
+    "Cada proceso clona la topologia de un proceso real de proyectos/<project>/Datafastprocess.json",
+    "(operaciones, dependencias, etapas, tipo y nombres de operacion) y escala su paralelismo.",
+    "behaviors: comportamiento por operacion. wait (defecto) | sinruta | crash | agg.",
+    "  wait    : espera N segundos (determinista por nombre, entre waitSeconds.min y max) y termina COMPLETED.",
+    "  sinruta : se quita su rama del Switch del ejecutor; termina FAILED logico (Code_UnroutedFailure).",
+    "  crash   : un nodo Code lanza un error con comillas y salto de linea (ErrorHandler nivel 1).",
+    "  agg     : agregacion real con $merge sobre datos sinteticos (ver syntheticData) aplicando el",
+    "            estandar de guides/trazabilidad_metadatos.md (createdAt solo al crear, blame_<op>, ...).",
+    "executor: false -> no se genera ejecutor (procesos de plantilla o sin ejecutor a proposito).",
+    "module: { name, stage } -> moduleName / moduleStage del blueprint (por defecto defaults.moduleName, etapa 1).",
+    "webhookUrl: se calcula segun processType con defaults.webhookPaths sobre N8N_WEBHOOK_URL (lo usa dataFAST_ModuleOrchestrator)."
+  ],
+  "defaults": {
+    "moduleName": "zz_sim",
+    "parallelScale": {
+      "100": 5,
+      "10": 3,
+      "4": 2
+    },
+    "waitSeconds": {
+      "min": 2,
+      "max": 8
+    },
+    "defaultBehavior": "wait",
+    "webhookPaths": {
+      "DailyExecution": "datafast-entry",
+      "Batch": "batch-controller",
+      "CollectionManagement": "datafast-collection-management",
+      "Little": "datafast-little"
+    }
+  },
+  "syntheticData": {
+    "zz_sim_data_trx": {
+      "count": 2000,
+      "_comment": "origen de las operaciones agg; campos seq (0..count-1) y amount"
+    },
+    "zz_sim_data_webhook": {
+      "count": 500,
+      "_comment": "origen de la plantilla batch; sin processCustomId ni batchStatus"
+    },
+    "zz_sim_data_webhook_m": {
+      "count": 300,
+      "_comment": "origen de la plantilla batch dentro del modulo zz_sim_MKT"
+    }
+  },
+  "processes": [
+    {
+      "name": "zz_sim_ventas_diarias",
+      "source": {
+        "project": "_ejemplo",
+        "processName": "Demo_Ingesta_Ventas_Diarias"
+      },
+      "addOperations": [
+        {
+          "operationName": "op5_publicacion_inactiva",
+          "operationType": "code",
+          "processStage": 4,
+          "dependencies": [
+            "op4_calculo_kpis"
+          ],
+          "parallelBatchCount": 1,
+          "retryAttempts": 0,
+          "isActive": false
+        }
+      ],
+      "scenarios": [
+        "S01",
+        "S04"
+      ]
+    },
+    {
+      "name": "zz_sim_trx_daily_format",
+      "source": {
+        "project": "Banco de Venezuela",
+        "processName": "daily_format"
+      },
+      "scenarios": [
+        "S01b"
+      ]
+    },
+    {
+      "name": "zz_sim_trx_enrichment",
+      "source": {
+        "project": "Banco de Venezuela",
+        "processName": "data_enrichment"
+      },
+      "defaultBehavior": "agg",
+      "agg": {
+        "source": "zz_sim_data_trx",
+        "target": "zz_sim_data_trx_enrichment"
+      },
+      "scenarios": [
+        "S10"
+      ]
+    },
+    {
+      "name": "zz_sim_trx_enrichment_carga",
+      "source": {
+        "project": "Banco de Venezuela",
+        "processName": "data_enrichment"
+      },
+      "parallelScale": "real",
+      "_comment": "Escenario de carga S13 (opcional): paralelismo real (100), unos 600 despachos por corrida.",
+      "scenarios": [
+        "S13"
+      ]
+    },
+    {
+      "name": "zz_sim_trx_grouping",
+      "source": {
+        "project": "Banco de Venezuela",
+        "processName": "final_collection_grouping"
+      },
+      "defaultBehavior": "agg",
+      "agg": {
+        "source": "zz_sim_data_trx",
+        "target": "zz_sim_data_trx_grouping"
+      },
+      "scenarios": [
+        "S01c"
+      ]
+    },
+    {
+      "name": "zz_sim_mkt_email_result",
+      "source": {
+        "project": "seniat",
+        "processName": "02_updateEmailResult"
+      },
+      "behaviors": {
+        "01_updated_graylist_people": "sinruta"
+      },
+      "scenarios": [
+        "S02",
+        "S03",
+        "S10"
+      ]
+    },
+    {
+      "name": "zz_sim_mkt_profile360",
+      "source": {
+        "project": "seniat",
+        "processName": "01_enrichment_profile360"
+      },
+      "behaviors": {
+        "07_banking_people": "crash"
+      },
+      "scenarios": [
+        "S05"
+      ]
+    },
+    {
+      "name": "zz_sim_mkt_webhook_batch",
+      "source": {
+        "project": "seniat",
+        "processName": "01_processwebhook"
+      },
+      "template": "batch",
+      "executor": false,
+      "overrides": {
+        "collectionName": "zz_sim_data_webhook",
+        "batchSize": 50
+      },
+      "scenarios": [
+        "S11"
+      ]
+    },
+    {
+      "name": "zz_sim_mkt_gestion",
+      "source": {
+        "project": "seniat",
+        "processName": "03_gestion"
+      },
+      "template": "collection_management",
+      "executor": false,
+      "scenarios": [
+        "S12"
+      ]
+    },
+    {
+      "name": "zz_sim_sin_ejecutor",
+      "blueprint": {
+        "processType": "DailyExecution",
+        "operations": [
+          {
+            "operationName": "op1_sin_ejecutor",
+            "operationType": "code",
+            "processStage": 1,
+            "dependencies": [],
+            "parallelBatchCount": 1,
+            "retryAttempts": 0,
+            "isActive": true
+          }
+        ]
+      },
+      "executor": false,
+      "_comment": "Sin workflow ejecutor a proposito: el splitter recibe 404 (ErrorHandler nivel 2).",
+      "scenarios": [
+        "S06"
+      ]
+    },
+    {
+      "name": "zz_sim_trx_m_daily_format",
+      "source": {
+        "project": "Banco de Venezuela",
+        "processName": "daily_format"
+      },
+      "module": {
+        "name": "zz_sim_TRX",
+        "stage": 1
+      },
+      "scenarios": [
+        "S14",
+        "S17"
+      ]
+    },
+    {
+      "name": "zz_sim_trx_m_enrichment",
+      "source": {
+        "project": "Banco de Venezuela",
+        "processName": "data_enrichment"
+      },
+      "module": {
+        "name": "zz_sim_TRX",
+        "stage": 2
+      },
+      "scenarios": [
+        "S14",
+        "S17"
+      ]
+    },
+    {
+      "name": "zz_sim_trx_m_grouping",
+      "source": {
+        "project": "Banco de Venezuela",
+        "processName": "final_collection_grouping"
+      },
+      "module": {
+        "name": "zz_sim_TRX",
+        "stage": 3
+      },
+      "scenarios": [
+        "S14",
+        "S17"
+      ]
+    },
+    {
+      "name": "zz_sim_trxf_daily_format",
+      "source": {
+        "project": "Banco de Venezuela",
+        "processName": "daily_format"
+      },
+      "module": {
+        "name": "zz_sim_TRX_falla",
+        "stage": 1
+      },
+      "scenarios": [
+        "S16",
+        "S17"
+      ]
+    },
+    {
+      "name": "zz_sim_trxf_enrichment",
+      "source": {
+        "project": "Banco de Venezuela",
+        "processName": "data_enrichment"
+      },
+      "module": {
+        "name": "zz_sim_TRX_falla",
+        "stage": 2
+      },
+      "behaviors": {
+        "op20_s21": "sinruta"
+      },
+      "scenarios": [
+        "S16",
+        "S17"
+      ]
+    },
+    {
+      "name": "zz_sim_trxf_grouping",
+      "source": {
+        "project": "Banco de Venezuela",
+        "processName": "final_collection_grouping"
+      },
+      "module": {
+        "name": "zz_sim_TRX_falla",
+        "stage": 3
+      },
+      "scenarios": [
+        "S16",
+        "S17"
+      ]
+    },
+    {
+      "name": "zz_sim_mkt_m_webhook_batch",
+      "source": {
+        "project": "seniat",
+        "processName": "01_processwebhook"
+      },
+      "module": {
+        "name": "zz_sim_MKT",
+        "stage": 1
+      },
+      "template": "batch",
+      "executor": false,
+      "overrides": {
+        "collectionName": "zz_sim_data_webhook_m",
+        "batchSize": 50
+      },
+      "scenarios": [
+        "S15"
+      ]
+    },
+    {
+      "name": "zz_sim_mkt_m_email_result",
+      "source": {
+        "project": "seniat",
+        "processName": "02_updateEmailResult"
+      },
+      "module": {
+        "name": "zz_sim_MKT",
+        "stage": 2
+      },
+      "scenarios": [
+        "S15"
+      ]
+    },
+    {
+      "name": "zz_sim_mkt_m_gestion",
+      "source": {
+        "project": "seniat",
+        "processName": "03_gestion"
+      },
+      "module": {
+        "name": "zz_sim_MKT",
+        "stage": 3
+      },
+      "template": "collection_management",
+      "executor": false,
+      "scenarios": [
+        "S15"
+      ]
+    },
+    {
+      "name": "zz_sim_little",
+      "blueprint": {
+        "processType": "Little",
+        "operations": [
+          {
+            "operationName": "zz_sim_little",
+            "operationType": "code",
+            "processStage": 1,
+            "dependencies": [],
+            "parallelBatchCount": 1,
+            "retryAttempts": 0,
+            "isActive": true
+          }
+        ]
+      },
+      "template": "little",
+      "executor": false,
+      "_comment": "Plantilla little lanzada por su webhook (datafast-little).",
+      "scenarios": [
+        "S18"
+      ]
+    }
+  ]
+}

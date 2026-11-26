@@ -1,0 +1,6 @@
+// Operación de ejemplo (forma de desarrollo, la que corre en Compass). Solo lectura de muestra.
+db.getCollection("raw_demo").aggregate([
+  { $match: { day: "2026-03-01" } },
+  { $project: { _id: 1, amount: 1, day: 1 } },
+  { $merge: { into: "base_demo", on: "_id", whenMatched: "replace", whenNotMatched: "insert" } }
+]);

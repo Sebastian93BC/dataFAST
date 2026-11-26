@@ -1,0 +1,82 @@
+{
+  "_comment": [
+    "Semantica de los campos, mantenida a mano. Los $jsonSchema solo llevan tipos,",
+    "asi que sin este archivo el diccionario seria una lista de bsonType.",
+    "generate_data_dictionary.js lo cruza con collections/schemas/ y sobrevive a",
+    "cada regeneracion. Al añadir un campo al schema, describirlo aqui tambien.",
+    "Las claves bajo _shared aplican a todas las colecciones salvo override."
+  ],
+
+  "_shared": {
+    "_id": "Identificador interno de MongoDB.",
+    "moduleName": "Modulo de negocio al que pertenece. 'STANDALONE' si la ejecucion no vino de un modulo.",
+    "moduleStage": "Etapa del modulo. Los procesos se ejecutan por etapa ascendente; dentro de una etapa van en paralelo.",
+    "moduleExecutionId": "UUID v4 que agrupa todos los procesos de una misma corrida de modulo. 'STANDALONE' si se ejecuto suelto. Lo genera dataFAST_ModuleOrchestrator.",
+    "n8nModuleExecutionId": "Id de ejecucion de n8n del orquestador de modulo. Para saltar al log de la ejecucion en la UI.",
+    "sequenceExecutionId": "UUID v4 que agrupa TODAS las fechas de una corrida del controller secuencial. null si la ejecucion no vino de el. Permite recuperar un rango completo con una sola query.",
+    "n8nSequenceExecutionId": "Id de ejecucion de n8n del controller secuencial de fechas.",
+    "processName": "Nombre del proceso. Clave funcional: unica en Datafastprocess y en Datafastprocessmetrics.",
+    "createdAt": "Fecha de creacion del documento.",
+    "updatedAt": "Fecha de la ultima modificacion.",
+    "triggeredBy": "Quien disparo la ejecucion: usuario, 'manual_datafast', 'manual_test' o un identificador de cron."
+  },
+
+  "Datafastprocess": {
+    "createAt": "Fecha de alta del blueprint.",
+    "createBy": "Usuario que dio de alta el blueprint.",
+    "updateAt": "Fecha de la ultima modificacion del blueprint.",
+    "updateBy": "Usuario que modifico el blueprint por ultima vez.",
+    "processDescription": "Descripcion funcional del proceso.",
+    "collectionName": "Coleccion origen (RawData) sobre la que opera el proceso. Obligatoria cuando processType es batch.",
+    "batchSize": "Maximo de documentos por lote. Obligatorio cuando processType es batch.",
+    "processType": "Clasificacion del proceso: Batch, Analytics, etc.",
+    "version": "Version del blueprint. Se incrementa al cambiar la definicion de operaciones.",
+    "webhookUrl": "URL del webhook lanzador del proceso. Requerido para ejecuciones orquestadas vía dataFAST_ModuleOrchestrator.",
+    "operations": "Definicion ordenada de las operaciones del proceso: nombre, tipo, etapa, dependencias, paralelizacion y reintentos. Es la plantilla que dataFAST expande en Datafastoperationlogs."
+  },
+
+  "Datafastoperationlogs": {
+    "processCustomId": "UUID v4 de UNA corrida concreta del proceso. Distingue una ejecucion de otra del mismo processName.",
+    "operationName": "Nombre de la operacion dentro del proceso, tal como figura en el blueprint.",
+    "operationSpecificDate": "Fecha de negocio que procesa esta operacion (la del rango del controller), no la fecha de ejecucion.",
+    "status": "Estado de la maquina de estados: PENDING, QUEUED, RUNNING, COMPLETED, FAILED, SKIPPED. Terminales: COMPLETED, SKIPPED, FAILED.",
+    "dependencies": "Operaciones que deben estar COMPLETED o SKIPPED antes de que esta pueda ejecutarse.",
+    "isSubOperation": "true cuando la operacion se dividio en lotes paralelos (parallelBatchCount > 1).",
+    "parallelizationValue": "Indice del lote cuando isSubOperation es true; null si la operacion no se particiona.",
+    "startTimestamp": "Instante en que la operacion paso a RUNNING.",
+    "endTimestamp": "Instante en que la operacion alcanzo un estado terminal.",
+    "durationSeconds": "Duracion de la operacion. Alimenta la auto-calibracion del watchdog del controller de fechas.",
+    "errorMessage": "Mensaje del ultimo fallo.",
+    "errorStacktrace": "Traza del ultimo fallo.",
+    "errorHistory": "Historico de fallos con su numero de reintento, estado previo, nodo y momento.",
+    "executionHistory": "Historico de intentos de ejecucion de la operacion.",
+    "retryAttempts": "Reintentos permitidos por el blueprint para esta operacion.",
+    "retryCount": "Reintentos ya consumidos.",
+    "isSelected": "Marca si la operacion forma parte del lote seleccionado en un reintento parcial (RETRY_GROUP). Los logs antiguos sin este campo se tratan como seleccionados.",
+    "operationConfig": "Copia de la configuracion con la que se lanzo la operacion, para auditoria.",
+    "n8nExecutionId": "Id de ejecucion de n8n de la operacion.",
+    "n8nParentExecutionId": "Id de ejecucion de n8n del padre que la invoco.",
+    "n8nProcessExecutionId": "Id de ejecucion de n8n del proceso (dataFAST) que la expandio.",
+    "n8nNodeNameOnError": "Nodo de n8n donde se produjo el fallo."
+  },
+
+  "Datafastprocessmetrics": {
+    "currentStatus": "Estado de la corrida en curso o de la ultima: RUNNING, SUCCESS o FAILED. Es la senal de completitud que consulta el polling.",
+    "currentProcessCustomId": "processCustomId de la corrida en curso o de la ultima.",
+    "currentStartTimestamp": "Inicio de la corrida en curso o de la ultima.",
+    "endTimestamp": "Fin de la ultima corrida terminada. null mientras el proceso no ha terminado ninguna corrida (1a corrida) o durante un reintento.",
+    "createdAtDate": "Fecha de creacion truncada a dia, para agregaciones.",
+    "updatedAtDate": "Fecha de actualizacion truncada a dia, para agregaciones.",
+    "updatedBy": "Workflow que escribio el documento por ultima vez.",
+    "totalExecutionsCount": "Ejecuciones acumuladas del proceso.",
+    "totalSuccessCount": "Ejecuciones acumuladas terminadas en SUCCESS.",
+    "totalFailedCount": "Ejecuciones acumuladas terminadas en FAILED.",
+    "totalRetriesCount": "Reintentos acumulados del proceso.",
+    "totalDurationSecondsSum": "Suma de las duraciones (segundos) de las corridas terminadas en SUCCESS. Las corridas FAILED no suman. Dividido por totalSuccessCount da averageDurationSeconds.",
+    "lastExecutionDurationSeconds": "Duracion en segundos de la ultima corrida terminada, tanto en exito como en fallo. null si el proceso aun no termino ninguna corrida con este campo.",
+    "averageDurationSeconds": "Duracion media historica en segundos de las corridas exitosas (totalDurationSecondsSum / totalSuccessCount). null si aun no hay exitos. Es la que usa el watchdog de sequential_dates_controller para calibrar su presupuesto de espera.",
+    "lastSuccessfulExecution": "Fin y fecha de negocio de la ultima ejecucion exitosa. null si el proceso aun no tiene ninguna corrida exitosa.",
+    "errorsHistory": "Historico de fallos del proceso con operacion, nodo, mensaje y momento.",
+    "retryHistory": "Historico de reintentos con su modo y las operaciones seleccionadas."
+  }
+}

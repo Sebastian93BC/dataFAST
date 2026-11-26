@@ -1,0 +1,31 @@
+# Secretos — nunca versionar
+.env
+.env.local
+
+# Node
+node_modules/
+
+# Archivos temporales de Office (locks de Excel abiertos)
+~$*.xlsx
+~$*.docx
+
+# macOS
+.DS_Store
+
+# Espacio de trabajo local (planes, notas, restos de otras herramientas): no se versiona
+plans/
+notas.txt
+lovable-interface/
+.antigravity-instructions.md
+
+# Simulacion (tests/simulacion): salidas regenerables y configuracion local
+tests/simulacion/sim/
+tests/simulacion/n8n/
+tests/simulacion/backup/
+tests/simulacion/dev.config.json
+
+# Copias parcheadas del despliegue del proyecto de prueba (deploy/deploy.py): no versionar
+tests/proyecto_dfa/dataFAST/.deploy/
+
+# Python
+__pycache__/

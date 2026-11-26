@@ -1,0 +1,1095 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "content": "Endpoint de entrada del controller\n`POST <URL pública de n8n>/webhook/datafast-collection-management`\n(la URL base depende de cada instancia: no se deja aquí ninguna URL interna).",
+        "height": 256,
+        "width": 512
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        768,
+        2000
+      ],
+      "typeVersion": 1,
+      "id": "d36012fe-2447-43aa-9d43-78cfe9a6eeaa",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "# SECCIÓN 1: CONTROLLER (Gestión de colecciones)\n\n1. Valida el payload y responde ACK inmediato con `processCustomId` y `n8nExecutionId`.\n2. Lee la política de retención en `Databasecollection` (`retentionPolicy: {unit, value}`, unit: hours|days|weeks|months, default days) y/o toma `manualOperations[]` del payload (el filtro manual tiene precedencia).\n3. Expande una operación por colección y, si `parallelCount` > 1, una sub-operación por `parallelizationValue` (0..N-1) filtrando por `parallelizationField`.\n4. Inserta los logs `PENDING` y lanza los workers **escalonados** con un bucle (`Loop_LaunchOperations`): `launchBatchSize` operaciones por ciclo (default 1) y `launchDelaySeconds` segundos entre ciclos (default 2), ambos opcionales en el payload. No hay dependencias entre operaciones.\n5. **Seguimiento** (como dataFAST): sondea cada 15 s los logs `delete_*`. Cierra `COMPLETED` si todos terminan bien o `FAILED` si alguno falla (sin timeout). Los despachos HTTP fallidos se sellan `FAILED`. Cierra el log del controller y `Datafastprocessmetrics`.",
+        "height": 330,
+        "width": 1040
+      },
+      "id": "b4c22307-4b20-4ec4-b71a-c9c80da0ee92",
+      "name": "Note_ControllerInfo",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1456,
+        1632
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "datafast-collection-management",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "2ab1a65a-c1d8-4527-9af9-d9cc6cf8eee7",
+      "name": "Webhook_CollectionMgmtController",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        2096
+      ],
+      "webhookId": "datafast-collection-management"
+    },
+    {
+      "parameters": {
+        "jsCode": "function generateUUID() {\n  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {\n    const r = Math.random() * 16 | 0;\n    const v = c === 'x' ? r : (r & 0x3 | 0x8);\n    return v.toString(16);\n  });\n}\nconst toInt = (v, d, min, max) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(Math.max(n, min), max) : d; };\nconst raw = $input.first().json;\nconst body = raw.body || raw || {};\nconst now = new Date().toISOString();\n\nconst collectionNames = Array.isArray(body.collectionNames) ? body.collectionNames.filter(c => typeof c === 'string' && c) : [];\nconst manualOperations = Array.isArray(body.manualOperations) ? body.manualOperations : [];\n\nlet validationError = null;\nfor (const m of manualOperations) {\n  if (!m || typeof m.targetCollection !== 'string' || !m.targetCollection) { validationError = 'manualOperations[].targetCollection es obligatorio'; break; }\n  if (!m.queryFilter || typeof m.queryFilter !== 'object' || Array.isArray(m.queryFilter) || Object.keys(m.queryFilter).length === 0) {\n    validationError = 'manualOperations[].queryFilter debe ser un objeto no vacio (un filtro vacio borraria toda la coleccion)'; break;\n  }\n}\n\n// Si no se indica nada, se procesan todas las colecciones con gestion de retencion activa.\nconst mode = (collectionNames.length === 0 && manualOperations.length > 0) ? 'MANUAL_ONLY'\n  : (collectionNames.length > 0 ? 'SELECTED' : 'ALL');\n\nconst sidisQuery = mode === 'MANUAL_ONLY'\n  ? { name: { $in: [] } }\n  : (mode === 'SELECTED'\n      ? { name: { $in: collectionNames } }\n      : { 'retentionManagement.managementStatus': true });\n\nreturn [{\n  json: {\n    valid: !validationError,\n    validationError,\n    processCustomId: body.processCustomId || generateUUID(),\n    processName: body.processName || 'collection_management',\n    mode,\n    collectionNames,\n    manualOperations,\n    DatabasecollectionQuery: JSON.stringify(sidisQuery),\n    operationSpecificDate: body.operationSpecificDate || now.substring(0, 10),\n    triggeredBy: body.triggeredBy || 'manual',\n    moduleName: body.moduleName || 'STANDALONE',\n    moduleStage: body.moduleStage !== undefined ? body.moduleStage : 1,\n    moduleExecutionId: body.moduleExecutionId || 'STANDALONE',\n    n8nModuleExecutionId: body.n8nModuleExecutionId || null,\n    sequenceExecutionId: body.sequenceExecutionId || null,\n    n8nSequenceExecutionId: body.n8nSequenceExecutionId || null,\n    // Lanzamiento escalonado de los workers: N operaciones por ciclo y X segundos entre ciclos\n    launchBatchSize: toInt(body.launchBatchSize, 1, 1, 50),\n    launchDelaySeconds: toInt(body.launchDelaySeconds, 2, 0, 60),\n    controllerExecutionId: String($execution.id),\n    startTimestamp: now\n  }\n}];"
+      },
+      "id": "ad38b7a8-cd05-4c2b-a1d5-9485a3f41e4d",
+      "name": "Code_ValidateAndInit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        2096
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "61395c4c-6970-4324-85b2-ecfe15e47cc6",
+      "name": "If_ValidPayload",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1904,
+        2096
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"ACCEPTED\", processCustomId: $json.processCustomId, n8nExecutionId: $execution.id, mode: $json.mode }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "cdfb33ab-5cae-43b2-95a1-1acf9aaa5633",
+      "name": "Respond_ControllerAck",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        2128,
+        2016
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"ERROR\", message: $json.validationError }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "6e703eb2-9231-4ed8-abe4-0500e538938c",
+      "name": "Respond_ErrorInvalidPayload",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        2128,
+        2240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Code_ValidateAndInit').first().json;\nconst now = ctx.startTimestamp;\nreturn [{ json: {\n  processCustomId: ctx.processCustomId,\n  processName: ctx.processName,\n  operationName: 'collection_management_controller',\n  parallelizationValue: null,\n  isSubOperation: false,\n  dependencies: [],\n  status: 'RUNNING',\n  n8nProcessExecutionId: ctx.controllerExecutionId,\n  n8nExecutionId: ctx.controllerExecutionId,\n  operationSpecificDate: ctx.operationSpecificDate,\n  triggeredBy: ctx.triggeredBy,\n  moduleName: ctx.moduleName,\n  moduleStage: ctx.moduleStage,\n  moduleExecutionId: ctx.moduleExecutionId,\n  n8nModuleExecutionId: ctx.n8nModuleExecutionId,\n  sequenceExecutionId: ctx.sequenceExecutionId,\n  n8nSequenceExecutionId: ctx.n8nSequenceExecutionId,\n  retryAttempts: 0,\n  retryCount: 0,\n  isSelected: true,\n  errorHistory: [],\n  executionHistory: [],\n  startTimestamp: now,\n  createdAt: now,\n  createdAtDate: now.split(\"T\")[0],\n  updatedAt: now,\n  updatedAtDate: now.split(\"T\")[0],\n  updatedBy: $workflow.name\n} }];"
+      },
+      "id": "5ffd2ffe-8cfe-43fc-a935-f2d08eae0530",
+      "name": "Code_PrepareControllerLog",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2336,
+        2016
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "collection": "Datafastoperationlogs",
+        "fields": "={{ $json.keys().filter((key) => ['id','_id'].indexOf(key) === -1).join(',') }}",
+        "options": {
+          "dateFields": "createdAt,createdAtDate,updatedAt,updatedAtDate,startTimestamp"
+        }
+      },
+      "id": "e7fd74c3-1723-4074-aa46-e146ddbb9efc",
+      "name": "MongoDB_InsertControllerLog",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2560,
+        2016
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "ePj53IWsR5g1oT8h",
+          "name": "SENIAT ERP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "collection": "Datafastprocess",
+        "options": {},
+        "query": "={{ JSON.stringify({ processName: $('Code_ValidateAndInit').first().json.processName }) }}"
+      },
+      "id": "c1f93821-4d32-4e89-b88a-98ad0192f1b4",
+      "name": "MongoDB_FetchDatafastprocess",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2880,
+        2016
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "ePj53IWsR5g1oT8h",
+          "name": "SENIAT ERP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "collection": "Databasecollection",
+        "options": {},
+        "query": "={{ $('Code_ValidateAndInit').first().json.DatabasecollectionQuery }}"
+      },
+      "id": "1f07f613-8117-4f56-9157-79e30dc53998",
+      "name": "MongoDB_FetchDatabasecollection",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2976,
+        2016
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "ePj53IWsR5g1oT8h",
+          "name": "SENIAT ERP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Code_ValidateAndInit').first().json;\nconst docs = $input.all().map(i => i.json).filter(d => d && d.name);\nconst nowMs = Date.now();\nconst nowIso = new Date(nowMs).toISOString();\nconst MS = { hours: 3600000, days: 86400000, weeks: 7 * 86400000 };\n\n// Intentar leer operaciones del blueprint en Datafastprocess si existen\nlet processOps = [];\ntry {\n  const proc = $('MongoDB_FetchDatafastprocess').first()?.json;\n  if (proc && Array.isArray(proc.operations)) {\n    processOps = proc.operations;\n  }\n} catch (e) {\n  processOps = [];\n}\n\nfunction resolvePolicy(doc) {\n  const rm = doc.retentionManagement || {};\n  // Si managementStatus es explicitamente false y no hay retentionPolicy, se omite\n  if (rm.managementStatus === false && !doc.retentionPolicy) return null;\n\n  // Campo de fecha: retentionManagement.field -> fallback doc.dateField -> default 'file_date'\n  const dateField = (typeof rm.field === 'string' && rm.field.trim())\n    ? rm.field.trim()\n    : (doc.dateField || 'file_date');\n\n  // Dias de retencion: retentionManagement.days -> fallback doc.retentionPolicy -> default 731\n  let days = 731;\n  if (rm.days !== undefined && rm.days !== null && !isNaN(Number(rm.days)) && Number(rm.days) > 0) {\n    days = Number(rm.days);\n  } else if (doc.retentionPolicy && !isNaN(Number(doc.retentionPolicy.value)) && Number(doc.retentionPolicy.value) > 0) {\n    days = Number(doc.retentionPolicy.value);\n  }\n\n  // Buscar coincidencia en Datafastprocess (por collectionName, sufijo de nombre o inclusion)\n  const colLower = doc.name.toLowerCase();\n  const matchedOp = processOps.find(op => op.collectionName && op.collectionName.toLowerCase() === colLower)\n    || processOps.find(op => op.operationName && op.operationName.toLowerCase().endsWith('_' + colLower))\n    || processOps.find(op => op.operationName && op.operationName.toLowerCase().includes(colLower));\n\n  // Si la operacion existe en Datafastprocess y esta inactiva, omitir\n  if (matchedOp && matchedOp.isActive === false) return null;\n\n  // Paralelizacion: Datafastprocess (parallelBatchCount) > Databasecollection > default 1\n  let pCount = 1;\n  if (matchedOp && matchedOp.parallelBatchCount !== undefined && !isNaN(Number(matchedOp.parallelBatchCount))) {\n    pCount = Number(matchedOp.parallelBatchCount);\n  } else if (rm.parallelCount !== undefined || rm.parallelBatchCount !== undefined) {\n    pCount = Number(rm.parallelCount || rm.parallelBatchCount);\n  } else if (doc.parallelCount !== undefined) {\n    pCount = Number(doc.parallelCount);\n  }\n\n  // Campo de paralelismo: 'parallelizationValue' por defecto\n  const pField = (matchedOp && matchedOp.parallelizationField)\n    || rm.parallelizationField\n    || doc.parallelizationField\n    || 'parallelizationValue';\n\n  return {\n    unit: 'days',\n    value: days,\n    dateField: dateField,\n    parallelCount: pCount > 1 ? Math.floor(pCount) : 1,\n    parallelizationField: pField\n  };\n}\n\nconst specs = []; // {targetCollection, dateField, baseFilter, parallelizationField, parallelCount, source, ...}\nconst manualByCol = new Set(ctx.manualOperations.map(m => m.targetCollection));\n\nfor (const doc of docs) {\n  if (manualByCol.has(doc.name)) continue; // el filtro manual tiene precedencia\n  const policy = resolvePolicy(doc);\n  if (!policy) continue;\n  const cutoff = new Date(nowMs - policy.value * MS[policy.unit]);\n  const cutoffDay = cutoff.toISOString().substring(0, 10); // Truncado al dia (YYYY-MM-DD)\n  const dateField = policy.dateField;\n\n  // Filtro seguro: asegura que el campo exista y no sea null antes de evaluar $expr (evita borrar toda la coleccion si falta el campo)\n  const baseFilter = {\n    [dateField]: { $exists: true, $ne: null },\n    $expr: { $lte: ['$' + dateField, { $toDate: cutoffDay }] }\n  };\n\n  specs.push({\n    targetCollection: doc.name,\n    dateField: dateField,\n    baseFilter: baseFilter,\n    parallelizationField: policy.parallelizationField,\n    parallelCount: policy.parallelCount,\n    retentionPolicy: { unit: 'days', value: policy.value },\n    cutoffDate: cutoffDay,\n    source: 'SIDISCOLLECTION'\n  });\n}\n\nfor (const m of ctx.manualOperations) {\n  specs.push({\n    targetCollection: m.targetCollection,\n    dateField: m.dateField || null,\n    baseFilter: m.queryFilter,\n    parallelizationField: m.parallelizationField || 'parallelizationValue',\n    parallelCount: Number(m.parallelCount) > 1 ? Math.floor(Number(m.parallelCount)) : 1,\n    retentionPolicy: null,\n    cutoffDate: null,\n    source: 'MANUAL'\n  });\n}\n\nconst items = [];\nfor (const s of specs) {\n  const parallel = s.parallelCount > 1;\n  const count = parallel ? s.parallelCount : 1;\n  for (let i = 0; i < count; i++) {\n    // Para particiones paralelas, evalua explicitamente la existencia del campo y el valor { $exists: true, $eq: i }\n    const queryFilter = parallel\n      ? { ...s.baseFilter, [s.parallelizationField]: { $exists: true, $eq: i } }\n      : s.baseFilter;\n    items.push({ json: {\n      processCustomId: ctx.processCustomId,\n      processName: ctx.processName,\n      operationName: 'delete_' + s.targetCollection,\n      parallelizationValue: parallel ? i : null,\n      isSubOperation: parallel,\n      dependencies: [],\n      status: 'PENDING',\n      n8nProcessExecutionId: ctx.controllerExecutionId,\n      n8nParentExecutionId: ctx.controllerExecutionId,\n      operationSpecificDate: ctx.operationSpecificDate,\n      triggeredBy: ctx.triggeredBy,\n      moduleName: ctx.moduleName,\n      moduleStage: ctx.moduleStage,\n      moduleExecutionId: ctx.moduleExecutionId,\n      n8nModuleExecutionId: ctx.n8nModuleExecutionId,\n      sequenceExecutionId: ctx.sequenceExecutionId,\n      n8nSequenceExecutionId: ctx.n8nSequenceExecutionId,\n      targetCollection: s.targetCollection,\n      dateField: s.dateField,\n      deleteMode: parallel ? 'DATE_PARALLEL' : (s.source === 'MANUAL' ? 'MANUAL' : 'DATE'),\n      source: s.source,\n      parallelizationField: parallel ? s.parallelizationField : null,\n      queryFilterJson: JSON.stringify(queryFilter),\n      retentionPolicy: s.retentionPolicy,\n      cutoffDate: s.cutoffDate,\n      retryAttempts: 0,\n      retryCount: 0,\n      isSelected: true,\n      errorHistory: [],\n      executionHistory: [],\n      createdAt: nowIso,\n      createdAtDate: nowIso.split(\"T\")[0],\n      updatedAt: nowIso,\n      updatedAtDate: nowIso.split(\"T\")[0],\n      updatedBy: $workflow.name\n    } });\n  }\n}\nif (items.length === 0) return [{ json: { noOps: true, processCustomId: ctx.processCustomId } }];\nreturn items;"
+      },
+      "id": "8c631274-4192-4e3f-b70e-c97a7c609412",
+      "name": "Code_BuildOperations",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3200,
+        2016
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.noOps === true }}"
+            }
+          ]
+        }
+      },
+      "id": "572a98a2-3843-479d-b526-00e5a568bbe7",
+      "name": "If_HasOperations",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        3424,
+        2016
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "collection": "Datafastoperationlogs",
+        "fields": "={{ $json.keys().filter((key) => ['id','_id'].indexOf(key) === -1).join(',') }}",
+        "options": {
+          "dateFields": "createdAt,createdAtDate,updatedAt,updatedAtDate"
+        }
+      },
+      "id": "0e90bbca-f727-4da1-9a33-79edd39fdba3",
+      "name": "MongoDB_InsertPendingLogs",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        3648,
+        1936
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "ePj53IWsR5g1oT8h",
+          "name": "SENIAT ERP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/datafast-collection-management-worker",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "9e503510-ab9c-4be8-ad00-ad4f6778b13b",
+      "name": "HTTP_DispatchWorkerAsync",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4336,
+        2064
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Code_ValidateAndInit').first().json;\nconst e = $input.first().json;\nconst endMs = Date.now();\nreturn [{ json: {\n  processCustomId: ctx.processCustomId,\n  processName: ctx.processName,\n  operationSpecificDate: ctx.operationSpecificDate,\n  status: e.action === 3 ? 'COMPLETED' : 'FAILED',\n  operationsExpected: e.operationsExpected,\n  dispatchFailed: e.dispatchFailed,\n  completedCount: e.completedCount,\n  failedCount: e.failedCount,\n  deletedTotal: e.deletedTotal,\n  endTimestamp: new Date(endMs).toISOString(),\n  durationSeconds: (endMs - new Date(ctx.startTimestamp).getTime()) / 1000\n} }];"
+      },
+      "id": "0849f307-ba06-4f9e-b297-681e03cb3546",
+      "name": "Code_PrepareFinishController",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5744,
+        2208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastoperationlogs",
+        "query": "={{ JSON.stringify([\n  { $match: { processCustomId: $json.processCustomId, operationName: 'collection_management_controller', parallelizationValue: null } },\n  { $set: { status: $json.status, operationsExpected: $json.operationsExpected, dispatchFailed: $json.dispatchFailed, completedCount: $json.completedCount, failedCount: $json.failedCount, deletedTotal: $json.deletedTotal, endTimestamp: { $dateFromString: { dateString: $json.endTimestamp } }, durationSeconds: { $toDouble: $json.durationSeconds }, updatedAt: '$$NOW', updatedAtDate: { $dateTrunc: { date: '$$NOW', unit: 'day' } }, updatedBy: $workflow.name } },\n  { $merge: { into: 'Datafastoperationlogs', on: '_id', whenMatched: 'merge', whenNotMatched: 'discard' } }\n]) }}"
+      },
+      "id": "e10964e3-96df-461b-9a4b-b6282417e967",
+      "name": "MongoDB_FinishControllerLog",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        5968,
+        2208
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "ePj53IWsR5g1oT8h",
+          "name": "SENIAT ERP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "# SECCIÓN 2: WORKER (una operación o sub-operación)\n\n1. ACK inmediato con `$execution.id` (\"Pase de Testigo\").\n2. Marca el log `PENDING` -> `RUNNING` (clave: processCustomId + operationName + parallelizationValue) guardando `n8nExecutionId` para el ErrorHandler.\n3. **Único nodo MongoDB con operación `Delete`** con colección y filtro dinámicos (fecha o fecha + paralelización).\n4. Cierra el log `COMPLETED` con `deletedCount` y agrega la entrada a `deletionHistory` en `Databasecollection` (append atómico).\n\nConfigurar este workflow como Error Workflow = dataFAST_ErrorHandler.",
+        "height": 636,
+        "width": 1888,
+        "color": 4
+      },
+      "id": "3f33909e-359c-47a0-af7b-4e15ac66173a",
+      "name": "Note_WorkerInfo",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1504,
+        2496
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "datafast-collection-management-worker",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e14083e5-f4ab-4922-97a2-335f786d22b7",
+      "name": "Webhook_CollectionMgmtWorker",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1664,
+        2896
+      ],
+      "webhookId": "datafast-collection-management-worker"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"RUNNING\", n8nExecutionId: $execution.id, processCustomId: $json.body.processCustomId, operationName: $json.body.operationName, parallelizationValue: $json.body.parallelizationValue }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "7fb30d08-52c8-4276-8c96-d0da349cf326",
+      "name": "Respond_WorkerAck",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1888,
+        2896
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst p = raw.body || raw;\nconst now = new Date().toISOString();\nlet queryFilter = null;\ntry { queryFilter = JSON.parse(p.queryFilterJson); } catch (e) { queryFilter = null; }\nif (!p.targetCollection || typeof p.targetCollection !== 'string' || !queryFilter || typeof queryFilter !== 'object' || Object.keys(queryFilter).length === 0) {\n  throw new Error('Worker sin targetCollection/queryFilterJson valido: se aborta para no borrar toda la coleccion');\n}\n// Barrera de seguridad para borrados por fecha: validar que el campo exista en el filtro con $exists\nif (p.deleteMode === 'DATE' || p.deleteMode === 'DATE_PARALLEL') {\n  const dateField = p.dateField || 'file_date';\n  const fieldCheck = queryFilter[dateField];\n  if (!fieldCheck || fieldCheck.$exists !== true) {\n    throw new Error('Worker abortado por seguridad: queryFilterJson no contiene validacion {$exists: true} en \\'' + dateField + '\\' para ' + p.targetCollection);\n  }\n}\n// Barrera de seguridad para particiones paralelas: validar que el campo de particion exista en el filtro con $exists\nif (p.deleteMode === 'DATE_PARALLEL' && p.parallelizationField) {\n  const pCheck = queryFilter[p.parallelizationField];\n  if (!pCheck || pCheck.$exists !== true) {\n    throw new Error('Worker abortado por seguridad: queryFilterJson no contiene validacion {$exists: true} en el campo de paralelismo \\'' + p.parallelizationField + '\\' para ' + p.targetCollection);\n  }\n}\nreturn [{ json: {\n  processCustomId: p.processCustomId,\n  processName: p.processName,\n  operationName: p.operationName,\n  parallelizationValue: p.parallelizationValue === undefined ? null : p.parallelizationValue,\n  targetCollection: p.targetCollection,\n  dateField: p.dateField || null,\n  queryFilterJson: JSON.stringify(queryFilter),\n  deleteMode: p.deleteMode,\n  source: p.source,\n  retentionPolicy: p.retentionPolicy || null,\n  cutoffDate: p.cutoffDate || null,\n  n8nParentExecutionId: p.n8nParentExecutionId || null,\n  n8nExecutionId: String($execution.id),\n  startTimestamp: now\n} }];"
+      },
+      "id": "95ad235d-312e-4ba0-bdc2-50c5f7f85d50",
+      "name": "Code_PrepareWorkerRunning",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2096,
+        2896
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastoperationlogs",
+        "query": "={{ JSON.stringify([\n  { $match: { processCustomId: $json.processCustomId, operationName: $json.operationName, parallelizationValue: $json.parallelizationValue } },\n  { $set: { status: 'RUNNING', n8nExecutionId: $json.n8nExecutionId, n8nParentExecutionId: $json.n8nParentExecutionId || undefined, startTimestamp: { $dateFromString: { dateString: $json.startTimestamp } }, updatedAt: '$$NOW', updatedAtDate: { $dateTrunc: { date: '$$NOW', unit: 'day' } }, updatedBy: $workflow.name } },\n  { $merge: { into: 'Datafastoperationlogs', on: '_id', whenMatched: 'merge', whenNotMatched: 'discard' } }\n]) }}"
+      },
+      "id": "79107d35-43cc-4486-ab30-f635e1c955d2",
+      "name": "MongoDB_MarkRunning",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2320,
+        2896
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "ePj53IWsR5g1oT8h",
+          "name": "SENIAT ERP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "collection": "={{ $('Code_PrepareWorkerRunning').first().json.targetCollection }}",
+        "query": "={{ $('Code_PrepareWorkerRunning').first().json.queryFilterJson }}"
+      },
+      "id": "c86376ad-5fb2-466f-a0bb-8a2dc10bcc01",
+      "name": "MongoDB_ExecutePhysicalDelete",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2544,
+        2896
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "ePj53IWsR5g1oT8h",
+          "name": "SENIAT ERP"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const w = $('Code_PrepareWorkerRunning').first().json;\nconst res = $input.first().json || {};\nconst endMs = Date.now();\nreturn [{ json: {\n  ...w,\n  status: 'COMPLETED',\n  deletedCount: res.deletedCount || 0,\n  endTimestamp: new Date(endMs).toISOString(),\n  durationSeconds: (endMs - new Date(w.startTimestamp).getTime()) / 1000\n} }];"
+      },
+      "id": "5ff98725-f0ac-4d9e-85dd-e09aba5606ca",
+      "name": "Code_PrepareCompleted",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2768,
+        2896
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastoperationlogs",
+        "query": "={{ JSON.stringify([\n  { $match: { processCustomId: $json.processCustomId, operationName: $json.operationName, parallelizationValue: $json.parallelizationValue } },\n  { $set: { status: 'COMPLETED', deletedCount: $json.deletedCount, queryFilterJson: $json.queryFilterJson, endTimestamp: { $dateFromString: { dateString: $json.endTimestamp } }, durationSeconds: { $toDouble: $json.durationSeconds }, updatedAt: '$$NOW', updatedAtDate: { $dateTrunc: { date: '$$NOW', unit: 'day' } }, updatedBy: $workflow.name } },\n  { $merge: { into: 'Datafastoperationlogs', on: '_id', whenMatched: 'merge', whenNotMatched: 'discard' } }\n]) }}"
+      },
+      "id": "4b3fb541-e446-4c32-bccd-539af1d5900e",
+      "name": "MongoDB_MarkCompleted",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2976,
+        2896
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "ePj53IWsR5g1oT8h",
+          "name": "SENIAT ERP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Databasecollection",
+        "query": "={{ JSON.stringify([\n  { $match: { name: $('Code_PrepareCompleted').first().json.targetCollection } },\n  { $set: { entry: { $mergeObjects: [ { $literal: { processCustomId: $('Code_PrepareCompleted').first().json.processCustomId, operationName: $('Code_PrepareCompleted').first().json.operationName, parallelizationValue: $('Code_PrepareCompleted').first().json.parallelizationValue, deletedCount: $('Code_PrepareCompleted').first().json.deletedCount, cutoffDate: $('Code_PrepareCompleted').first().json.cutoffDate, queryFilterJson: $('Code_PrepareCompleted').first().json.queryFilterJson, workflowName: $workflow.name, executionId: String($execution.id), durationSeconds: $('Code_PrepareCompleted').first().json.durationSeconds } }, { timestamp: '$$NOW' } ] } } },\n  { $merge: { into: 'Databasecollection', on: '_id', whenMatched: [ { $set: { 'retentionManagement.lastRunAt': '$$NOW', deletionHistory: { $slice: [ { $concatArrays: [ { $ifNull: ['$deletionHistory', []] }, ['$$new.entry'] ] }, -100 ] } } } ], whenNotMatched: 'discard' } }\n]) }}"
+      },
+      "id": "90795c30-9049-4556-8970-4dbac49de4b4",
+      "name": "MongoDB_AppendDeletionHistory",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        3200,
+        2896
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "ePj53IWsR5g1oT8h",
+          "name": "SENIAT ERP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "# PRUEBAS\n\nSe prueba con un POST al webhook del controlador (el disparador manual y `Code_TestPayload` se quitaron en G3). Payloads de T01 a T08 y ejemplo: `tests/collection_management/PLAN_DE_PRUEBAS.md` y `workflows/docs/template_datafast_collection_management_doc.md` §2.1.",
+        "height": 356,
+        "width": 520
+      },
+      "id": "07594907-e008-4e78-85b8-5b114a40a2a3",
+      "name": "Note_ManualTest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        768,
+        1616
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastoperationlogs",
+        "query": "={{ JSON.stringify([\n  { $match: { processCustomId: $('Code_ValidateAndInit').first().json.processCustomId, operationName: 'collection_management_controller', parallelizationValue: null } },\n  { $lookup: { from: 'Datafastprocessmetrics', localField: 'processName', foreignField: 'processName', as: 'existing' } },\n  { $replaceWith: {\n      processName: '$processName',\n      moduleName: '$moduleName',\n      moduleStage: { $toInt: { $ifNull: [ '$moduleStage', 1 ] } },\n      moduleExecutionId: '$moduleExecutionId',\n      n8nModuleExecutionId: '$n8nModuleExecutionId',\n      currentStatus: 'RUNNING',\n      currentProcessCustomId: '$processCustomId',\n      currentStartTimestamp: '$startTimestamp',\n      endTimestamp: { $ifNull: [ { $first: '$existing.endTimestamp' }, '$$NOW' ] },\n      totalExecutionsCount: { $toInt: { $add: [ { $ifNull: [ { $first: '$existing.totalExecutionsCount' }, 0 ] }, 1 ] } },\n      totalSuccessCount: { $toInt: { $ifNull: [ { $first: '$existing.totalSuccessCount' }, 0 ] } },\n      totalFailedCount: { $toInt: { $ifNull: [ { $first: '$existing.totalFailedCount' }, 0 ] } },\n      totalDurationSecondsSum: { $toDouble: { $ifNull: [ { $first: '$existing.totalDurationSecondsSum' }, 0 ] } },\n      lastExecutionDurationSeconds: { $ifNull: [ { $first: '$existing.lastExecutionDurationSeconds' }, null ] },\n      averageDurationSeconds: { $ifNull: [ { $first: '$existing.averageDurationSeconds' }, null ] },\n      lastSuccessfulExecution: { $ifNull: [ { $first: '$existing.lastSuccessfulExecution' }, { endTimestamp: { $dateFromString: { dateString: '1970-01-01T00:00:00.000Z' } }, operationDate: { $dateFromString: { dateString: '1970-01-01T00:00:00.000Z' } } } ] },\n      errorsHistory: { $ifNull: [ { $first: '$existing.errorsHistory' }, [] ] },\n      createdAt: { $ifNull: [ { $first: '$existing.createdAt' }, '$$NOW' ] },\n      createdAtDate: { $ifNull: [ { $first: '$existing.createdAtDate' }, { $dateTrunc: { date: '$$NOW', unit: 'day' } } ] },\n      updatedAt: '$$NOW',\n      updatedAtDate: { $dateTrunc: { date: '$$NOW', unit: 'day' } },\n      updatedBy: $workflow.name\n  } },\n  { $merge: { into: 'Datafastprocessmetrics', on: 'processName', whenMatched: 'merge', whenNotMatched: 'insert' } }\n]) }}"
+      },
+      "id": "3656b31a-cee7-4367-b877-04112daa70e8",
+      "name": "MongoDB_InitMetrics",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2784,
+        2016
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "ePj53IWsR5g1oT8h",
+          "name": "SENIAT ERP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Code_ValidateAndInit').first().json;\nconst ops = $('Code_BuildOperations').all().map(i => i.json).filter(o => !o.noOps);\nconst resp = $input.all().map(i => i.json);\n// Los items del HTTP conservan el orden de las operaciones; un item con \"error\" = despacho fallido,\n// salvo timeout: el worker pudo arrancar aunque el ACK tarde; su estado real lo decide el seguimiento de logs.\nconst isTimeout = (e) => !!e && (e.code === 'ECONNABORTED' || /timeout/i.test(e.message || ''));\nconst failedOps = [];\nresp.forEach((r, idx) => {\n  if (r && r.error && !isTimeout(r.error) && ops[idx]) failedOps.push({ operationName: ops[idx].operationName, parallelizationValue: ops[idx].parallelizationValue });\n});\nreturn [{ json: {\n  processCustomId: ctx.processCustomId,\n  operationsExpected: ops.length,\n  dispatchFailed: failedOps.length,\n  failedOps: failedOps\n} }];"
+      },
+      "id": "32d2748b-c941-4e90-8e53-ac951e3f810e",
+      "name": "Code_AfterDispatch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4336,
+        1824
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastoperationlogs",
+        "query": "={{ JSON.stringify([\n  { $match: { processCustomId: $json.processCustomId, status: 'PENDING', $or: $json.failedOps.length > 0 ? $json.failedOps : [ { operationName: '__none__' } ] } },\n  { $set: { status: 'FAILED', endTimestamp: '$$NOW', updatedAt: '$$NOW', updatedAtDate: { $dateTrunc: { date: '$$NOW', unit: 'day' } }, updatedBy: $workflow.name, errorHistory: [ { retryCount: 0, previousStatus: 'PENDING', errorMessage: 'Fallo al despachar el worker por HTTP (HTTP_DispatchWorkerAsync)', n8nNodeNameOnError: 'HTTP_DispatchWorkerAsync', n8nExecutionId: String($execution.id), failedAt: '$$NOW' } ] } },\n  { $merge: { into: 'Datafastoperationlogs', on: '_id', whenMatched: 'merge', whenNotMatched: 'discard' } }\n]) }}"
+      },
+      "id": "a5725f74-58f2-43e4-b2e1-8aa63175afc3",
+      "name": "MongoDB_MarkDispatchFailed",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        4560,
+        1824
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "ePj53IWsR5g1oT8h",
+          "name": "SENIAT ERP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "id": "0fec6bf9-7bb9-4bac-8fa7-9366876f79b4",
+      "name": "Wait_PollingDelay",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4784,
+        1824
+      ],
+      "webhookId": "cm-polling-wait-0001"
+    },
+    {
+      "parameters": {
+        "collection": "Datafastoperationlogs",
+        "options": {},
+        "query": "={{ JSON.stringify({ processCustomId: $('Code_ValidateAndInit').first().json.processCustomId, operationName: { $regex: '^delete_' } }) }}"
+      },
+      "id": "ab3d1e03-5ca3-4373-acac-355416025d08",
+      "name": "MongoDB_FetchOpLogs",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        4992,
+        1824
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "ePj53IWsR5g1oT8h",
+          "name": "SENIAT ERP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const after = $('Code_AfterDispatch').first().json;\nconst logs = $input.all().map(i => i.json).filter(l => l && l.operationName && l.operationName.startsWith('delete_'));\nconst active = logs.filter(l => ['PENDING', 'QUEUED', 'RUNNING'].includes(l.status)).length;\nconst failed = logs.filter(l => l.status === 'FAILED').length;\nconst completed = logs.filter(l => l.status === 'COMPLETED').length;\nconst deletedTotal = logs.reduce((a, l) => a + (Number(l.deletedCount) || 0), 0);\n// 2 = WAIT (hay operaciones activas), 3 = DONE, 4 = FAIL (sin operaciones activas y con fallos)\nlet action = 2;\nif (active === 0) action = (failed > 0 || logs.length < after.operationsExpected) ? 4 : 3;\nreturn [{ json: {\n  action,\n  operationsExpected: after.operationsExpected,\n  dispatchFailed: after.dispatchFailed,\n  completedCount: completed,\n  failedCount: failed,\n  activeCount: active,\n  deletedTotal\n} }];"
+      },
+      "id": "2275f819-e0c0-4aab-b198-5083ab1816bb",
+      "name": "Code_EvaluateRun",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5216,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.action }}",
+              "operation": "equal",
+              "value2": 2
+            }
+          ]
+        }
+      },
+      "id": "cbd9ae9f-58d5-4690-87ba-a32076fb4566",
+      "name": "If_RunStillActive",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        5424,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { action: 3, operationsExpected: 0, dispatchFailed: 0, completedCount: 0, failedCount: 0, activeCount: 0, deletedTotal: 0 } }];"
+      },
+      "id": "c10cefca-7e2a-4c15-9783-a02f605fe9f6",
+      "name": "Code_NoOperations",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3632,
+        2224
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastprocessmetrics",
+        "query": "={{ JSON.stringify([\n  { $match: { currentProcessCustomId: $('Code_PrepareFinishController').first().json.processCustomId } },\n  { $set: $('Code_PrepareFinishController').first().json.status === 'COMPLETED'\n    ? { currentStatus: 'SUCCESS', endTimestamp: '$$NOW', totalSuccessCount: { $toInt: { $add: [ '$totalSuccessCount', 1 ] } }, totalDurationSecondsSum: { $toDouble: { $add: [ { $ifNull: [ '$totalDurationSecondsSum', 0 ] }, $('Code_PrepareFinishController').first().json.durationSeconds ] } }, lastExecutionDurationSeconds: { $round: [ { $toDouble: $('Code_PrepareFinishController').first().json.durationSeconds }, 2 ] }, averageDurationSeconds: { $round: [ { $divide: [ { $add: [ { $ifNull: [ '$totalDurationSecondsSum', 0 ] }, $('Code_PrepareFinishController').first().json.durationSeconds ] }, { $add: [ { $ifNull: [ '$totalSuccessCount', 0 ] }, 1 ] } ] }, 2 ] }, lastSuccessfulExecution: { endTimestamp: '$$NOW', operationDate: { $dateFromString: { dateString: $('Code_PrepareFinishController').first().json.operationSpecificDate } } }, updatedAt: '$$NOW', updatedAtDate: { $dateTrunc: { date: '$$NOW', unit: 'day' } }, updatedBy: $workflow.name }\n    : { currentStatus: 'FAILED', endTimestamp: '$$NOW', totalFailedCount: { $toInt: { $add: [ '$totalFailedCount', 1 ] } }, lastExecutionDurationSeconds: { $round: [ { $toDouble: $('Code_PrepareFinishController').first().json.durationSeconds }, 2 ] }, errorsHistory: { $concatArrays: [ '$errorsHistory', [ { processCustomId: $('Code_PrepareFinishController').first().json.processCustomId, operationName: 'collection_management', nodeName: 'Code_EvaluateRun', message: $('Code_PrepareFinishController').first().json.failedCount + ' operaciones FAILED de ' + $('Code_PrepareFinishController').first().json.operationsExpected + ' (despachos fallidos: ' + $('Code_PrepareFinishController').first().json.dispatchFailed + ')', timestamp: '$$NOW' } ] ] }, updatedAt: '$$NOW', updatedAtDate: { $dateTrunc: { date: '$$NOW', unit: 'day' } }, updatedBy: $workflow.name } },\n  { $merge: { into: 'Datafastprocessmetrics', on: '_id', whenMatched: 'merge', whenNotMatched: 'discard' } }\n]) }}"
+      },
+      "id": "f40bdc16-02f7-4ab3-b703-7a27c6ae228b",
+      "name": "MongoDB_UpdateMetricsClose",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        6176,
+        2208
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "ePj53IWsR5g1oT8h",
+          "name": "SENIAT ERP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Re-emite las operaciones (una por item) para lanzarlas escalonadas desde el bucle.\nreturn $('Code_BuildOperations').all().filter(i => !i.json.noOps);"
+      },
+      "id": "d307f82d-bf1f-464a-bc9b-160be5310466",
+      "name": "Code_PrepareLaunch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3904,
+        1936
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "batchSize": "={{ $('Code_ValidateAndInit').first().json.launchBatchSize }}",
+        "options": {}
+      },
+      "id": "0fb02bdb-6e90-4e24-9921-1b1982b4334d",
+      "name": "Loop_LaunchOperations",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        4112,
+        1936
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $('Code_ValidateAndInit').first().json.launchDelaySeconds }}"
+      },
+      "id": "31172bec-3847-4bf7-b8cb-2963dbe06228",
+      "name": "Wait_LaunchDelay",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4560,
+        2064
+      ],
+      "webhookId": "cm-launch-wait-0001"
+    }
+  ],
+  "connections": {
+    "Webhook_CollectionMgmtController": {
+      "main": [
+        [
+          {
+            "node": "Code_ValidateAndInit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_ValidateAndInit": {
+      "main": [
+        [
+          {
+            "node": "If_ValidPayload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_ValidPayload": {
+      "main": [
+        [
+          {
+            "node": "Respond_ControllerAck",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond_ErrorInvalidPayload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond_ControllerAck": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareControllerLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareControllerLog": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_InsertControllerLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_InsertControllerLog": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_InitMetrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_FetchDatabasecollection": {
+      "main": [
+        [
+          {
+            "node": "Code_BuildOperations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_BuildOperations": {
+      "main": [
+        [
+          {
+            "node": "If_HasOperations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_HasOperations": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_InsertPendingLogs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code_NoOperations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_InsertPendingLogs": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareLaunch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP_DispatchWorkerAsync": {
+      "main": [
+        [
+          {
+            "node": "Wait_LaunchDelay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareFinishController": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_FinishControllerLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_FinishControllerLog": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateMetricsClose",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook_CollectionMgmtWorker": {
+      "main": [
+        [
+          {
+            "node": "Respond_WorkerAck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond_WorkerAck": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareWorkerRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareWorkerRunning": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_MarkRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_MarkRunning": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_ExecutePhysicalDelete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_ExecutePhysicalDelete": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareCompleted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareCompleted": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_MarkCompleted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_MarkCompleted": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_AppendDeletionHistory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_InitMetrics": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchDatafastprocess",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_AfterDispatch": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_MarkDispatchFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_MarkDispatchFailed": {
+      "main": [
+        [
+          {
+            "node": "Wait_PollingDelay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait_PollingDelay": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchOpLogs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_FetchOpLogs": {
+      "main": [
+        [
+          {
+            "node": "Code_EvaluateRun",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_EvaluateRun": {
+      "main": [
+        [
+          {
+            "node": "If_RunStillActive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If_RunStillActive": {
+      "main": [
+        [
+          {
+            "node": "Wait_PollingDelay",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code_PrepareFinishController",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_NoOperations": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareFinishController",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareLaunch": {
+      "main": [
+        [
+          {
+            "node": "Loop_LaunchOperations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop_LaunchOperations": {
+      "main": [
+        [
+          {
+            "node": "Code_AfterDispatch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP_DispatchWorkerAsync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait_LaunchDelay": {
+      "main": [
+        [
+          {
+            "node": "Loop_LaunchOperations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_FetchDatafastprocess": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchDatabasecollection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2838907876d54928775bb1f33353a5da0ae610c5c9192333c7e192ccd784bf78"
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "AbgAI4dfkto9XyCU"
+  }
+}

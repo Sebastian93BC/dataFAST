@@ -1,0 +1,52 @@
+{
+  "_comment": [
+    "Workflows existentes en la instancia n8n de desarrollo (app.sidis.ai) que el plan",
+    "VALIDACION-SIMULACION actualiza con la version del repo, conservando ID, nombre y paths.",
+    "Son los unicos IDs que n8n_api.js puede actualizar, ademas de los ejecutores zz_sim_* que cree.",
+    "Fuera de alcance (no se tocan): sidisdms_updated_Collection&Process, dataFAST_operations (demo),",
+    "dataFAST_operations_Sidis_*, Sidis_dataFast_Sync_Blueprint y cualquier workflow ajeno a dataFAST."
+  ],
+  "targets": [
+    {
+      "repo": "workflows/dataFAST.json",
+      "id": "FljVOsGWSXoI2y0x",
+      "name": "dataFAST"
+    },
+    {
+      "repo": "workflows/dataFAST_splitter.json",
+      "id": "x9tG1iDuSnmx5kM6",
+      "name": "dataFAST_splitter"
+    },
+    {
+      "repo": "workflows/dataFAST_ErrorHandler.json",
+      "id": "AbgAI4dfkto9XyCU",
+      "name": "dataFAST_ErrorHandler"
+    },
+    {
+      "repo": "workflows/dataFAST_sequential_dates_controller.json",
+      "id": "8aeoyWb0PG6IqfPc",
+      "name": "dataFAST_sequential_dates_controller"
+    },
+    {
+      "repo": "workflows/templates/template_datafast_batch.json",
+      "id": "XQkAOdEYLvuGayTI",
+      "name": "dataFAST_template_datafast_batch"
+    },
+    {
+      "repo": "workflows/templates/template_datafast_collection_management.json",
+      "id": "GD0etAE8zmtnXflw",
+      "name": "dataFAST_collection_management"
+    },
+    {
+      "repo": "workflows/dataFAST_ModuleOrchestrator.json",
+      "id": "XcjnET2Ta8tt4rRg",
+      "name": "dataFAST_ModuleOrchestrator"
+    },
+    {
+      "repo": "workflows/templates/template_datafast_little.json",
+      "id": "0U0cyI0NnwE5btcK",
+      "name": "dataFAST_little"
+    }
+  ],
+  "simExecutorPrefix": "dataFAST_operations_zz_sim_"
+}

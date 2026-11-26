@@ -1,0 +1,110 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "createAt",
+      "createBy",
+      "moduleName",
+      "moduleStage",
+      "operations",
+      "processName",
+      "processType",
+      "updateAt",
+      "updateBy",
+      "version"
+    ],
+    "anyOf": [
+      { "properties": { "processType": { "not": { "pattern": "(?i)batch" } } } },
+      { "required": ["collectionName", "batchSize"] }
+    ],
+    "description": "Procesos de tipo batch deben incluir collectionName y batchSize como campos obligatorios.",
+    "properties": {
+      "_id": {
+        "bsonType": "objectId"
+      },
+      "createAt": {
+        "bsonType": "date"
+      },
+      "createBy": {
+        "bsonType": "string"
+      },
+      "collectionName": {
+        "bsonType": "string",
+        "description": "[BATCH] Nombre de la colección RawData sobre la que opera el proceso. Obligatorio para processType: batch."
+      },
+      "batchSize": {
+        "bsonType": "int",
+        "description": "[BATCH] Número máximo de documentos por lote. Obligatorio para processType: batch. Ejemplo: 1000."
+      },
+      "moduleName": {
+        "bsonType": "string"
+      },
+      "moduleStage": {
+        "bsonType": "int"
+      },
+      "operations": {
+        "bsonType": "array",
+        "items": {
+          "bsonType": "object",
+          "properties": {
+            "dependencies": {
+              "bsonType": "array",
+              "items": {
+                "bsonType": "string"
+              }
+            },
+            "isActive": {
+              "bsonType": "bool"
+            },
+            "operationName": {
+              "bsonType": "string"
+            },
+            "operationType": {
+              "bsonType": "string"
+            },
+            "parallelBatchCount": {
+              "bsonType": "int"
+            },
+            "processStage": {
+              "bsonType": "int"
+            },
+            "retryAttempts": {
+              "bsonType": "int"
+            }
+          },
+          "required": [
+            "dependencies",
+            "isActive",
+            "operationName",
+            "operationType",
+            "parallelBatchCount",
+            "processStage",
+            "retryAttempts"
+          ]
+        }
+      },
+      "processDescription": {
+        "bsonType": "string"
+      },
+      "processName": {
+        "bsonType": "string"
+      },
+      "processType": {
+        "bsonType": "string"
+      },
+      "updateAt": {
+        "bsonType": "date"
+      },
+      "updateBy": {
+        "bsonType": "string"
+      },
+      "version": {
+        "bsonType": "int"
+      },
+      "webhookUrl": {
+        "bsonType": "string"
+      }
+    }
+  }
+}

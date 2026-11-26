@@ -1,0 +1,5 @@
+// Operación de ejemplo: resumen diario de base_demo.
+db.getCollection("base_demo").aggregate([
+  { $group: { _id: "$day", total: { $sum: "$amount" } } },
+  { $merge: { into: "resumen_demo", on: "_id", whenMatched: "replace", whenNotMatched: "insert" } }
+]);

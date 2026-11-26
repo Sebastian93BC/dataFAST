@@ -1,0 +1,941 @@
+[
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b3515"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op1_ingesta_crm",
+    "parallelizationValue": null,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [],
+    "status": "COMPLETED",
+    "isSubOperation": false,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39602",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b3515",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op1_ingesta_crm",
+      "parallelizationValue": null,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [],
+      "status": "PENDING",
+      "isSubOperation": false,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:10:56.714Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:10:55.542Z"
+    },
+    "durationSeconds": 1.362,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:10:56.904Z"
+    },
+    "n8nExecutionId": "39603",
+    "retryAttempts": 3,
+    "retryCount": 1,
+    "isSelected": true,
+    "errorHistory": [
+      {
+        "retryCount": 0,
+        "previousStatus": "FAILED",
+        "errorMessage": "Connection failure to CRM",
+        "errorStacktrace": "Error: Connection failure to CRM at Exec...",
+        "n8nNodeNameOnError": "HTTP_CallCRM",
+        "n8nExecutionId": "39598",
+        "failedAt": {
+          "$date": "2026-07-06T17:08:44.201Z"
+        }
+      }
+    ],
+    "executionHistory": [
+      "39598"
+    ],
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b3516"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op2_ingesta_erp_ventas",
+    "parallelizationValue": 0,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [],
+    "status": "COMPLETED",
+    "isSubOperation": true,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39602",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b3516",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op2_ingesta_erp_ventas",
+      "parallelizationValue": 0,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [],
+      "status": "PENDING",
+      "isSubOperation": true,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:11:09.844Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:11:08.665Z"
+    },
+    "durationSeconds": 1.326,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:11:09.991Z"
+    },
+    "n8nExecutionId": "39605",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b3517"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op2_ingesta_erp_ventas",
+    "parallelizationValue": 1,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [],
+    "status": "COMPLETED",
+    "isSubOperation": true,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39602",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b3517",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op2_ingesta_erp_ventas",
+      "parallelizationValue": 1,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [],
+      "status": "PENDING",
+      "isSubOperation": true,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:11:23.158Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:11:22.047Z"
+    },
+    "durationSeconds": 1.323,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:11:23.370Z"
+    },
+    "n8nExecutionId": "39606",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b3518"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op2_ingesta_erp_ventas",
+    "parallelizationValue": 2,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [],
+    "status": "COMPLETED",
+    "isSubOperation": true,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39602",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b3518",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op2_ingesta_erp_ventas",
+      "parallelizationValue": 2,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [],
+      "status": "PENDING",
+      "isSubOperation": true,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:11:36.329Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:11:35.260Z"
+    },
+    "durationSeconds": 1.332,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:11:36.592Z"
+    },
+    "n8nExecutionId": "39608",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b3519"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op2_ingesta_erp_ventas",
+    "parallelizationValue": 3,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [],
+    "status": "COMPLETED",
+    "isSubOperation": true,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39602",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b3519",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op2_ingesta_erp_ventas",
+      "parallelizationValue": 3,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [],
+      "status": "PENDING",
+      "isSubOperation": true,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:11:49.484Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:11:48.307Z"
+    },
+    "durationSeconds": 1.339,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:11:49.646Z"
+    },
+    "n8nExecutionId": "39609",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b351a"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op3_ingesta_erp_inventario",
+    "parallelizationValue": 0,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [],
+    "status": "COMPLETED",
+    "isSubOperation": true,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39602",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b351a",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op3_ingesta_erp_inventario",
+      "parallelizationValue": 0,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [],
+      "status": "PENDING",
+      "isSubOperation": true,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:12:02.576Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:12:01.214Z"
+    },
+    "durationSeconds": 1.322,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:12:02.536Z"
+    },
+    "n8nExecutionId": "39611",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b351b"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op3_ingesta_erp_inventario",
+    "parallelizationValue": 1,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [],
+    "status": "COMPLETED",
+    "isSubOperation": true,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39602",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b351b",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op3_ingesta_erp_inventario",
+      "parallelizationValue": 1,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [],
+      "status": "PENDING",
+      "isSubOperation": true,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:12:17.111Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:12:15.658Z"
+    },
+    "durationSeconds": 1.503,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:12:17.161Z"
+    },
+    "n8nExecutionId": "39613",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b351c"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op3_ingesta_erp_inventario",
+    "parallelizationValue": 2,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [],
+    "status": "COMPLETED",
+    "isSubOperation": true,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39602",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b351c",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op3_ingesta_erp_inventario",
+      "parallelizationValue": 2,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [],
+      "status": "PENDING",
+      "isSubOperation": true,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:12:30.361Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:12:29.299Z"
+    },
+    "durationSeconds": 1.318,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:12:30.617Z"
+    },
+    "n8nExecutionId": "39615",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b351d"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op3_ingesta_erp_inventario",
+    "parallelizationValue": 3,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [],
+    "status": "COMPLETED",
+    "isSubOperation": true,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39602",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b351d",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op3_ingesta_erp_inventario",
+      "parallelizationValue": 3,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [],
+      "status": "PENDING",
+      "isSubOperation": true,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:12:45.002Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:12:43.523Z"
+    },
+    "durationSeconds": 1.322,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:12:44.845Z"
+    },
+    "n8nExecutionId": "39617",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b351e"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op4_limpieza_clientes",
+    "parallelizationValue": null,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [
+      "op1_ingesta_crm"
+    ],
+    "status": "COMPLETED",
+    "isSubOperation": false,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39604",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b351e",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op4_limpieza_clientes",
+      "parallelizationValue": null,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [
+        "op1_ingesta_crm"
+      ],
+      "status": "PENDING",
+      "isSubOperation": false,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:11:25.425Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:11:24.373Z"
+    },
+    "durationSeconds": 1.331,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:11:25.704Z"
+    },
+    "n8nExecutionId": "39607",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b351f"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op5_transformacion_ventas",
+    "parallelizationValue": 0,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [
+      "op2_ingesta_erp_ventas"
+    ],
+    "status": "COMPLETED",
+    "isSubOperation": true,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39610",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b351f",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op5_transformacion_ventas",
+      "parallelizationValue": 0,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [
+        "op2_ingesta_erp_ventas"
+      ],
+      "status": "PENDING",
+      "isSubOperation": true,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:12:14.913Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:12:13.819Z"
+    },
+    "durationSeconds": 1.333,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:12:15.152Z"
+    },
+    "n8nExecutionId": "39612",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b3520"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op5_transformacion_ventas",
+    "parallelizationValue": 1,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [
+      "op2_ingesta_erp_ventas"
+    ],
+    "status": "COMPLETED",
+    "isSubOperation": true,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39610",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b3520",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op5_transformacion_ventas",
+      "parallelizationValue": 1,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [
+        "op2_ingesta_erp_ventas"
+      ],
+      "status": "PENDING",
+      "isSubOperation": true,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:12:28.132Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:12:27.076Z"
+    },
+    "durationSeconds": 1.336,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:12:28.412Z"
+    },
+    "n8nExecutionId": "39614",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b3521"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op5_transformacion_ventas",
+    "parallelizationValue": 2,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [
+      "op2_ingesta_erp_ventas"
+    ],
+    "status": "COMPLETED",
+    "isSubOperation": true,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39610",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b3521",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op5_transformacion_ventas",
+      "parallelizationValue": 2,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [
+        "op2_ingesta_erp_ventas"
+      ],
+      "status": "PENDING",
+      "isSubOperation": true,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:12:41.926Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:12:40.755Z"
+    },
+    "durationSeconds": 1.437,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:12:42.192Z"
+    },
+    "n8nExecutionId": "39616",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b3522"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op5_transformacion_ventas",
+    "parallelizationValue": 3,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [
+      "op2_ingesta_erp_ventas"
+    ],
+    "status": "COMPLETED",
+    "isSubOperation": true,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39610",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b3522",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op5_transformacion_ventas",
+      "parallelizationValue": 3,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [
+        "op2_ingesta_erp_ventas"
+      ],
+      "status": "PENDING",
+      "isSubOperation": true,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:12:56.645Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:12:55.483Z"
+    },
+    "durationSeconds": 1.335,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:12:56.818Z"
+    },
+    "n8nExecutionId": "39618",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b3523"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op6_cruce_inventario_ventas",
+    "parallelizationValue": null,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [
+      "op5_transformacion_ventas",
+      "op3_ingesta_erp_inventario"
+    ],
+    "status": "COMPLETED",
+    "isSubOperation": false,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39619",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b3523",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op6_cruce_inventario_ventas",
+      "parallelizationValue": null,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [
+        "op5_transformacion_ventas",
+        "op3_ingesta_erp_inventario"
+      ],
+      "status": "PENDING",
+      "isSubOperation": false,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:13:24.917Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:13:23.863Z"
+    },
+    "durationSeconds": 1.332,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:13:25.195Z"
+    },
+    "n8nExecutionId": "39620",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b3524"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op7_calculo_kpis_globales",
+    "parallelizationValue": null,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [
+      "op6_cruce_inventario_ventas",
+      "op4_limpieza_clientes"
+    ],
+    "status": "COMPLETED",
+    "isSubOperation": false,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.681Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39621",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b3524",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op7_calculo_kpis_globales",
+      "parallelizationValue": null,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [
+        "op6_cruce_inventario_ventas",
+        "op4_limpieza_clientes"
+      ],
+      "status": "PENDING",
+      "isSubOperation": false,
+      "createdAt": "2026-07-06T17:10:26.681Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:13:53.413Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:13:52.361Z"
+    },
+    "durationSeconds": 1.324,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:13:53.685Z"
+    },
+    "n8nExecutionId": "39622",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  },
+  {
+    "_id": {
+      "$oid": "6a4be184bd7273f3958b3525"
+    },
+    "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+    "processName": "Demo_ETL_DWH_Global",
+    "operationName": "op8_modelo_predictivo_ml",
+    "parallelizationValue": null,
+    "operationSpecificDate": "2026-06-26",
+    "dependencies": [
+      "op7_calculo_kpis_globales"
+    ],
+    "status": "COMPLETED",
+    "isSubOperation": false,
+    "createdAt": {
+      "$date": "2026-07-06T17:10:26.682Z"
+    },
+    "n8nProcessExecutionId": "39601",
+    "triggeredBy": "manual_datafast",
+    "n8nParentExecutionId": "39623",
+    "operationConfig": {
+      "_id": "6a4be184bd7273f3958b3525",
+      "processCustomId": "5d7ec114-f408-4e75-8079-a12220ddfb0e",
+      "processName": "Demo_ETL_DWH_Global",
+      "operationName": "op8_modelo_predictivo_ml",
+      "parallelizationValue": null,
+      "operationSpecificDate": "2026-06-26",
+      "dependencies": [
+        "op7_calculo_kpis_globales"
+      ],
+      "status": "PENDING",
+      "isSubOperation": false,
+      "createdAt": "2026-07-06T17:10:26.682Z",
+      "n8nProcessExecutionId": "39601",
+      "triggeredBy": "manual_datafast",
+      "moduleName": "Modulo_ETL_Core",
+      "moduleStage": 1,
+      "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+      "n8nModuleExecutionId": "129845"
+    },
+    "updatedAt": {
+      "$date": "2026-07-06T17:14:21.693Z"
+    },
+    "startTimestamp": {
+      "$date": "2026-07-06T17:14:20.636Z"
+    },
+    "durationSeconds": 1.395,
+    "endTimestamp": {
+      "$date": "2026-07-06T17:14:22.031Z"
+    },
+    "n8nExecutionId": "39624",
+    "moduleName": "Modulo_ETL_Core",
+    "moduleStage": 1,
+    "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
+    "n8nModuleExecutionId": "129845"
+  }
+]
