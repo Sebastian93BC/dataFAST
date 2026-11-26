@@ -12,20 +12,26 @@ node_modules/
 # macOS
 .DS_Store
 
-# Espacio de trabajo local (planes, notas, restos de otras herramientas): no se versiona
-plans/
+# Notas y restos de otras herramientas: no se versionan. plans/ SÍ se versiona (historia del repo, privado);
+# si un archivo de plans/ es sensible, se excluye ese archivo aquí, no la carpeta.
 notas.txt
 lovable-interface/
-.antigravity-instructions.md
 
-# Simulacion (tests/simulacion): salidas regenerables y configuracion local
-tests/simulacion/sim/
-tests/simulacion/n8n/
-tests/simulacion/backup/
-tests/simulacion/dev.config.json
+# Simulacion (tests/simulation): salidas regenerables y configuracion local
+tests/simulation/sim/
+tests/simulation/n8n/
+tests/simulation/backup/
+tests/simulation/dev.config.json
 
 # Copias parcheadas del despliegue del proyecto de prueba (deploy/deploy.py): no versionar
 tests/proyecto_dfa/dataFAST/.deploy/
+
+# Capa de agentes: la genera .modules/universal-ide-agents (deploy-to-project.sh).
+# .claude/settings.json es de este repo (permisos y guardián) y sí se versiona.
+.agents/
+.claude/*
+!.claude/settings.json
+.github/
 
 # Python
 __pycache__/

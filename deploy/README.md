@@ -1,6 +1,6 @@
 # Despliegue de dataFAST por la API de n8n
 
-Cómo despliega un proyecto de `template-data-flow-automation` sus procesos de dataFAST en el n8n y la base de su rama. Plan: `INTEGRACION-DFA` (plan, en `plans/` local), fase 1. Sustituye a la importación a mano y a los scripts copiados en SUICHE7B (`SUICHE7B/sidis_dataFAST/deploy/`), de los que sale.
+Cómo despliega un proyecto de `template-data-flow-automation` sus procesos de dataFAST en el n8n y la base de su rama. Plan: `INTEGRACION-DFA` (plan en `plans/`), fase 1. Sustituye a la importación a mano y a los scripts copiados en SUICHE7B (`SUICHE7B/sidis_dataFAST/deploy/`), de los que sale.
 
 ## Qué hay aquí
 
@@ -26,7 +26,23 @@ python3 .modules/dataFAST/deploy/deploy.py --project . --dry-run                
 python3 .modules/dataFAST/deploy/deploy.py --project .                            # despliega (lo normal: dfa deploy)
 ```
 
-Opciones: `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only general|process|mongo`, `--skip-mongo`, `--skip-check`, `--result ARCHIVO`.
+Opciones: `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only general|process|mongo`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`.
+
+### Actualizar solo uno o varios blueprints
+
+`--process` (repetible) acepta el nombre del proceso, `<módulo>/<proceso>` o `src/<módulo>/<proceso>`; `--module` (repetible) toma todos los procesos del módulo. Con cualquiera de los dos se despliegan **solo** los blueprints y los ejecutores de esos procesos: ni los generales, ni el panel de control, ni los workflows del proyecto entero. La comprobación de generados (`--check`) se limita a ellos, así que otro proceso a medio editar no bloquea.
+
+```bash
+python3 .modules/dataFAST/deploy/deploy.py --project . --process 01_base_transaccional              # blueprint + ejecutor
+python3 .modules/dataFAST/deploy/deploy.py --project . --process DMS/01_a --process DMS/02_b --only mongo   # solo los blueprints
+python3 .modules/dataFAST/deploy/deploy.py --project . --module DMS --only process                    # solo los ejecutores del módulo
+```
+
+Antes, genera solo lo que cambió: `node .modules/dataFAST/deploy/build/build_project.js --project . --process src/<módulo>/<proceso>`. El registro (`deploy-result.json`) anota la selección. Un proceso que no existe en `src/` aborta y lista los que hay.
+
+### n8n con los nombres anteriores (`Sidis_*`)
+
+Si ese n8n todavía tiene workflows `Sidis_*` o `template_sidis_*`, el despliegue se niega: crearía duplicados en las mismas rutas de webhook. Procedimiento: [`docs/guides/migration-from-sidis.md`](../docs/guides/migration-from-sidis.md). `--allow-legacy` lo fuerza, solo si ya están inactivos.
 
 ## Orden
 
@@ -42,7 +58,7 @@ Cada workflow se busca por **nombre exacto** en ese n8n: `PUT` si existe, `POST`
 
 ## Parámetros de cada ambiente
 
-Todo sale de variables con nombres normalizados: la tabla completa, la precedencia y las reglas de secretos están en [`docs/guides/configuracion_entorno.md`](../docs/guides/configuracion_entorno.md), y la plantilla copiable es [`.env.example`](../.env.example). En resumen:
+Todo sale de variables con nombres normalizados: la tabla completa, la precedencia y las reglas de secretos están en [`docs/guides/environment-configuration.md`](../docs/guides/environment-configuration.md), y la plantilla copiable es [`.env.example`](../.env.example). En resumen:
 
 - **Secretos** (`N8N_API_KEY`, `DATAFAST_MONGO_URI`): variable de entorno (lo que hace `dfa`) o el `.env` del proyecto **solo si git lo ignora**; si el `.env` está versionado y los trae, el despliegue se niega. Nunca se imprimen.
 - **n8n:** `N8N_API_URL` (la API pública), `N8N_BASE_URL` (la URL interna para las llamadas entre workflows; puede llevar ruta, sin barra final).
@@ -72,5 +88,5 @@ Todo sale de variables con nombres normalizados: la tabla completa, la precedenc
 
 ## Pruebas
 
-- `python3 -I tests/validacion_repo/test_dfa_deploy.py`: el despliegue completo contra un n8n falso en memoria (sin MongoDB).
-- `node tests/validacion_repo/test_dfa_build_project.js`: el generador.
+- `python3 -I tests/offline/test_dfa_deploy.py`: el despliegue completo contra un n8n falso en memoria (sin MongoDB).
+- `node tests/offline/test_dfa_build_project.js`: el generador.

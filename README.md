@@ -14,8 +14,8 @@ dataFAST se usa como **módulo de un proyecto de datos** (por ejemplo, como subm
 | `deploy/` | Despliegue por la API de n8n: credenciales por variables de entorno, copias parcheadas por ambiente (nunca en git) y registro de lo desplegado. Guía: [`deploy/README.md`](deploy/README.md). |
 | `deploy/local/` | n8n local en Docker para desarrollar y probar sin tocar ambientes reales. Guía: [`deploy/local/README.md`](deploy/local/README.md). |
 | `docs/` | Conocimiento versionado: [`docs/knowledge/architecture.md`](docs/knowledge/architecture.md), [`docs/knowledge/design-decisions.md`](docs/knowledge/design-decisions.md) (qué es intencional y qué es defecto) y el histórico [`docs/INCIDENT_REPORT.md`](docs/INCIDENT_REPORT.md). |
-| `tests/` | Pruebas sin conexión (`tests/validacion_repo/`, incluido un n8n falso en memoria), banco de simulación (`tests/simulacion/`) y un proyecto de ejemplo (`tests/proyecto_dfa/`). |
-| `docs/guides/` | Prompt y planilla de ejemplo para definir procesos en tabla, y el estándar de trazabilidad. |
+| `tests/` | Pruebas sin conexión (`tests/offline/`, incluido un n8n falso en memoria), banco de simulación (`tests/simulation/`) y un proyecto de ejemplo (`tests/proyecto_dfa/`). |
+| `docs/guides/` | Configuración del entorno, migración desde `sidis_dataFAST`, extensión n8n de la trazabilidad, adaptación de operaciones a n8n, ficha de workflow, y el prompt y la planilla de ejemplo para definir procesos en tabla. |
 
 ## Uso rápido (como módulo de un proyecto)
 
@@ -32,14 +32,14 @@ python3 .modules/dataFAST/deploy/deploy.py --project . --dry-run
 N8N_API_KEY=... DATAFAST_MONGO_URI=... python3 .modules/dataFAST/deploy/deploy.py --project .
 ```
 
-La configuración del ambiente sale de **variables con nombres normalizados**: copia [`.env.example`](.env.example) como `.env` (ignorado por git), rellénalo con tus URLs, nombres de credenciales de n8n y secretos, o pasa los secretos como variables de entorno. Reglas y tabla completa: [`docs/guides/configuracion_entorno.md`](docs/guides/configuracion_entorno.md). El despliegue deja cron y correo desactivados en todos los ambientes: se habilitan en n8n a propósito (incluido el reconciliador `Schedule_Reconcile` del ErrorHandler).
+La configuración del ambiente sale de **variables con nombres normalizados**: copia [`.env.example`](.env.example) como `.env` (ignorado por git), rellénalo con tus URLs, nombres de credenciales de n8n y secretos, o pasa los secretos como variables de entorno. Reglas y tabla completa: [`docs/guides/environment-configuration.md`](docs/guides/environment-configuration.md). El despliegue deja cron y correo desactivados en todos los ambientes: se habilitan en n8n a propósito (incluido el reconciliador `Schedule_Reconcile` del ErrorHandler).
 
-El módulo lleva consigo toda su documentación (`docs/`: arquitectura, decisiones, guías de configuración y la doc por workflow), así que un proyecto que lo incluya como submódulo tiene la referencia completa sin salir de `.modules/dataFAST`. Este repo trae a su vez el submódulo `.modules/universal-ide-agents` (por SSH, solo para desarrollar dataFAST: de él se generan `.claude/` y `.github/`, que no se versionan aquí). Al usar dataFAST como submódulo de un proyecto, clónalo **sin** `--recursive`.
+El módulo lleva consigo toda su documentación (`docs/`: arquitectura, decisiones, guías de configuración y la doc por workflow), así que un proyecto que lo incluya como submódulo tiene la referencia completa sin salir de `.modules/dataFAST`. Este repo trae a su vez el submódulo `.modules/universal-ide-agents` (por HTTPS; para usar SSH en tu máquina: `git config --global url."git@github.com:".insteadOf "https://github.com/"`), solo para desarrollar dataFAST: de él se generan `.agents/`, `.claude/` y `.github/`, que no se versionan aquí, salvo `.claude/settings.json` (permisos y guardián). Al usar dataFAST como submódulo de un proyecto, clónalo **sin** `--recursive`.
 
 ## Desarrollo de dataFAST
 
 - Requisitos: `node`, `python3`, `mongosh`; Docker para el n8n local.
 - Base de datos: copiar `.env.example` a `.env` y usar `collections/scripts/db.sh` (`inspect`, `apply-validators`, `dict`…).
-- Pruebas sin conexión: `node tests/validacion_repo/test_*.js` y `python3 -I tests/validacion_repo/test_dfa_deploy.py`.
+- Pruebas sin conexión: `node tests/offline/test_*.js` y `python3 -I tests/offline/test_dfa_deploy.py`.
 - Ramas: `development` → `quality` → `production`. Las tres se prueban contra **un solo** n8n local (Docker) y **una sola** base MongoDB.
-- Convenciones completas para agentes y personas: [`CLAUDE.md`](CLAUDE.md). Documentación por workflow: `docs/workflows/`.
+- Convenciones completas para agentes y personas: [`AGENTS.md`](AGENTS.md). Documentación por workflow: `docs/workflows/`.

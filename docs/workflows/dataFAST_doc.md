@@ -81,7 +81,7 @@ curl -X POST https://app.sidis.ai/sidis/workflow/webhook/datafast-entry -H 'Cont
   -d '{"processCustomId":"<id del proceso>","mode":"RETRY_GROUP","operations":["<operacion>"],"triggeredBy":"manual_retry"}'
 ```
 
-El ACK devuelve `processCustomId` y `n8nExecutionId`. Los escenarios de `tests/simulacion/escenarios.js` automatizan estas llamadas.
+El ACK devuelve `processCustomId` y `n8nExecutionId`. Los escenarios de `tests/simulation/escenarios.js` automatizan estas llamadas.
 
 ## 3. DIAGRAMA DE FLUJO (LÓGICA)
 

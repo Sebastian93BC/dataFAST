@@ -73,7 +73,7 @@ curl -X POST https://app.sidis.ai/sidis/workflow/webhook/batch-controller -H 'Co
   -d '{"processName":"<proceso con collectionName y batchSize en Datafastprocess>","operationDate":"2026-11-23","triggeredBy":"manual"}'
 ```
 
-Después, consultar el log `batch_controller` del `processCustomId` del ACK y la métrica del proceso. En el banco de simulación: S11 (batch solo), S15 (batch dentro del módulo `zz_sim_MKT`), S20 (caída del controlador). Prueba local: `node tests/validacion_repo/test_r_batch2_cierre.js`.
+Después, consultar el log `batch_controller` del `processCustomId` del ACK y la métrica del proceso. En el banco de simulación: S11 (batch solo), S15 (batch dentro del módulo `zz_sim_MKT`), S20 (caída del controlador). Prueba local: `node tests/offline/test_r_batch2_cierre.js`.
 
 ---
 

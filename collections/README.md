@@ -35,7 +35,7 @@ La carpeta está organizada bajo la siguiente estructura:
     *   `validator_schema.js`: deriva del schema el validador que se aplica (solo `_id` y la clave única como requeridos). Lo usan `generate_validators.js` y `generate_setup.js`.
     *   [generate_data_dictionary.js](scripts/generate_data_dictionary.js): (`node`) Genera `DICCIONARIO_DE_DATOS.md`.
     *   [generate_model.js](scripts/generate_model.js): Script generador que crea automáticamente el script `.model.js` para registrar la colección en `Model` a partir de su JSON Schema.
-    *   Los generadores de blueprints y workflows viven en [`deploy/build/`](../deploy/build/) (`build_project.js` por carpeta de proceso; `generate_process_json.js` desde una planilla). Usan los schemas de esta carpeta para validar. Configuración del ambiente: [`docs/guides/configuracion_entorno.md`](../docs/guides/configuracion_entorno.md).
+    *   Los generadores de blueprints y workflows viven en [`deploy/build/`](../deploy/build/) (`build_project.js` por carpeta de proceso; `generate_process_json.js` desde una planilla). Usan los schemas de esta carpeta para validar. Configuración del ambiente: [`docs/guides/environment-configuration.md`](../docs/guides/environment-configuration.md).
 
 ---
 

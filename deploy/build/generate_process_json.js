@@ -9,8 +9,8 @@
  * valida contra collections/schemas/Datafastprocess.schema.json (leido en tiempo
  * de ejecucion).
  *
- * Junto a la planilla de entrada (salida del prompt docs/guides/prompt_generar_tabla_process_template.md;
- * ejemplo: docs/guides/Process_template_ejemplo.xlsx) viven:
+ * Junto a la planilla de entrada (salida del prompt docs/guides/process-table-prompt.md;
+ * ejemplo: docs/guides/process-template-example.xlsx) viven:
  *   Datafastprocess.json      salida: EJSON de Datafastprocess para revisar y dar de alta a mano
  *   workflows/*.json       salida: un ejecutor n8n por proceso, para importar a mano
  *                          (Workflows > Import from file). Ver build_executor.js.
@@ -25,7 +25,7 @@
  *     (por defecto, las salidas van a la carpeta de la planilla)
  *
  * webhookUrl: si la planilla no la trae, se calcula como <base>/webhook/<ruta del processType> con --base-url
- * o, si no, la variable N8N_BASE_URL (docs/guides/configuracion_entorno.md). Sin ninguna, queda vacía y se avisa.
+ * o, si no, la variable N8N_BASE_URL (docs/guides/environment-configuration.md). Sin ninguna, queda vacía y se avisa.
  *
  * --input, --out y --workflows-dir permiten leer y escribir fuera de este repo (I5 de INTEGRACION-DFA).
  * Para los proyectos de template-data-flow-automation, con un blueprint por proceso, se usa
@@ -82,7 +82,7 @@ function parseArgs(argv) {
 }
 
 // Los ejecutores llevan la credencial de ejemplo de los workflows generales: el despliegue
-// (deploy/deploy.py) la cambia por la del ambiente, resuelta por nombre (docs/guides/configuracion_entorno.md).
+// (deploy/deploy.py) la cambia por la del ambiente, resuelta por nombre (docs/guides/environment-configuration.md).
 const PLACEHOLDER_CREDENTIALS = { mongoDb: { id: "1", name: "MongoDB_example" } };
 // Ruta del lanzador de cada processType (la misma tabla que deploy/deploy.py, LAUNCHER_PATHS)
 const LAUNCHER_PATHS = {
@@ -573,7 +573,7 @@ function main() {
 }
 
 // Ejecutable como script; como modulo expone las reglas de validacion
-// (las usa tests/simulacion/build_sim_processes.js).
+// (las usa tests/simulation/build_sim_processes.js).
 if (require.main === module) {
   main();
 }

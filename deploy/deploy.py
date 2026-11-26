@@ -5,7 +5,12 @@ deploy.py — despliega dataFAST en el ambiente de la rama actual de un proyecto
 Lo llama `dfa deploy` desde la raíz del proyecto, con el submódulo en .modules/dataFAST:
 
     python3 .modules/dataFAST/deploy/deploy.py --project . [--branch RAMA] [--dry-run]
-        [--only general|process|mongo] [--skip-mongo] [--skip-check] [--result ARCHIVO]
+        [--only general|process|mongo] [--process NOMBRE ...] [--module NOMBRE ...]
+        [--skip-mongo] [--skip-check] [--allow-legacy] [--result ARCHIVO]
+
+Con --process o --module (repetibles) se despliegan solo los blueprints y los ejecutores de esos procesos:
+ni los generales, ni el panel de control, ni los workflows del proyecto entero. Con --only mongo, solo sus
+blueprints; con --only process, solo sus ejecutores.
 
 Orden (sección 4.5 del plan):
   0. Comprueba que lo generado está al día (build_project.js --check).
@@ -18,7 +23,7 @@ Orden (sección 4.5 del plan):
   5. Activación de los que tienen webhook o disparador por tiempo.
   6. Registro: dataFAST/.deploy/<rama>/deploy-result.json (D9), que `dfa deploy` lleva a plans/.
 
-Variables: nombres normalizados en docs/guides/configuracion_entorno.md (plantilla copiable: .env.example
+Variables: nombres normalizados en docs/guides/environment-configuration.md (plantilla copiable: .env.example
 del módulo). Orden de precedencia: variable de entorno > <RAMA>__VAR del .env > VAR del .env.
 Los secretos (N8N_API_KEY, DATAFAST_MONGO_URI) pueden venir del entorno (lo que hace `dfa`) o del .env del
 proyecto SOLO si ese .env está ignorado por git; si está versionado y los contiene, se aborta.
@@ -46,8 +51,14 @@ import patch  # noqa: E402
 REPO = Path(__file__).resolve().parents[1]  # raíz de dataFAST (el submódulo)
 SECRET_VARS = ("N8N_API_KEY", "DATAFAST_MONGO_URI", "MONGODB_URI")
 # Nombres viejos que se aceptan con un aviso (esquema anterior de la simulación y de SUICHE7B)
-ALIASES = {"DATAFAST_MONGO_URI": "MONGODB_URI", "DATAFAST_MONGO_DB": "MONGODB_DATABASE",
-           "N8N_MONGO_CRED_ID": "N8N_MONGODB_CRED_ID", "N8N_MONGO_CRED_NAME": "N8N_MONGODB_CRED_NAME"}
+ALIASES = {"N8N_MONGO_CRED_ID": "N8N_MONGODB_CRED_ID", "N8N_MONGO_CRED_NAME": "N8N_MONGODB_CRED_NAME"}
+# La base es del proyecto: MONGODB_URI / MONGODB_DATABASE son los nombres de template-data-flow-automation y
+# los normales. DATAFAST_MONGO_* solo hace falta si dataFAST usa otra base distinta de la del proyecto, y gana.
+MONGO_NAMES = {"uri": ("DATAFAST_MONGO_URI", "MONGODB_URI"), "db": ("DATAFAST_MONGO_DB", "MONGODB_DATABASE")}
+# Proyecto generado por la plantilla: sus secretos llegan solo del llavero, vía dfa, como variables de entorno (T30)
+TEMPLATE_MARKER = ".copier-answers.yml"
+# n8n 1.89.x no trae respondToWebhook 1.2: con N8N_VERSION <= 1.89 (o en la rama local) se bajan esos nodos
+COMPAT_MAX_VERSION = (1, 89)
 CRED_TYPES = {"mongoDb": "MONGO", "n8nApi": "API", "gmailOAuth2": "GMAIL"}
 
 # Generales = workflows/core/ (se despliegan tal cual, solo parcheados): (archivo, nombre en n8n).
@@ -70,6 +81,11 @@ LAUNCHER_PATHS = {
     "Little": "datafast-little",
     "CollectionManagement": "datafast-collection-management",
 }
+
+
+# Nombres anteriores al renombrado sidis -> dataFAST (D22). Si siguen en ese n8n, el despliegue crearía
+# duplicados que escuchan las mismas rutas de webhook: hay que migrar antes (docs/guides/migration-from-sidis.md).
+LEGACY_NAME = re.compile(r"^(Sidis_dataFAS|Sidis_dataFast|Sidis_ModuleOrchestrator|template_sidis_)")
 
 
 class DeployError(Exception):
@@ -128,11 +144,18 @@ def load_env(path, branch):
         if not mine:
             known = ", ".join(sorted(p[:-2] for p in prefixed))
             raise DeployError(f"el .env no tiene valores para la rama '{branch}' (prefijo {prefix}; hay: {known}).")
-        missing = sorted(set().union(*prefixed.values()) - set(mine))
+        # Los secretos quedan fuera: pueden llegar como variable de entorno (dfa los toma del llavero).
+        missing = sorted(set().union(*prefixed.values()) - set(mine) - set(SECRET_VARS))
         if missing:
             raise DeployError(f"faltan en el .env para la rama '{branch}': " + ", ".join(prefix + k for k in missing))
         env.update(mine)
     return env
+
+
+def version_at_most(text, limit):
+    """True si la versión declarada (p. ej. 1.89.0) es <= limit (major, minor). Vacía o ilegible: False."""
+    m = re.match(r"^\s*(\d+)\.(\d+)", text or "")
+    return bool(m) and (int(m.group(1)), int(m.group(2))) <= limit
 
 
 def git(cwd, *args):
@@ -148,11 +171,20 @@ class Config:
         self.branch = branch or git(project, "rev-parse", "--abbrev-ref", "HEAD")
         if not self.branch or self.branch == "HEAD":
             raise DeployError("no se pudo saber la rama del proyecto: pásala con --branch.")
-        self.local = self.branch == "local"
         self.dry_run = dry_run
         self.env_file = Path(env_file).resolve() if env_file else project / ".env"
         file_env = load_env(self.env_file, self.branch)
         self.alias_warnings = []
+        # En un proyecto de la plantilla los secretos nunca se leen del archivo de variables (T30)
+        self.from_template = (project / TEMPLATE_MARKER).exists()
+        ignored = sorted(k for k in SECRET_VARS if file_env.get(k))
+        if ignored and self.from_template:
+            for k in SECRET_VARS:
+                file_env.pop(k, None)
+            self.alias_warnings.append(
+                f"{self.env_file.name}: se ignoran {', '.join(ignored)} (proyecto de la plantilla: los secretos llegan "
+                f"solo como variables de entorno, desde dfa). Quítalos de ese archivo.")
+        file_secrets = [k for k in ignored if not os.environ.get(k)] if not self.from_template else []
 
         def get(k, default=""):
             v = os.environ.get(k) or file_env.get(k)
@@ -165,17 +197,27 @@ class Config:
         self.api_url = self.get("N8N_API_URL").rstrip("/")
         self.base_url = self.get("N8N_BASE_URL").rstrip("/")
         self.api_key = self.get("N8N_API_KEY")
-        self.mongo_uri = self.get("DATAFAST_MONGO_URI")
-        self.mongo_db = self.get("DATAFAST_MONGO_DB")
+        self.mongo_uri = next((v for v in map(self.get, MONGO_NAMES["uri"]) if v), "")
+        self.mongo_db = next((v for v in map(self.get, MONGO_NAMES["db"]) if v), "")
+        used_secrets = {"N8N_API_KEY"} | {n for n in MONGO_NAMES["uri"] if self.get(n) == self.mongo_uri and self.mongo_uri}
+        read_from_file = sorted(set(file_secrets) & used_secrets)
+        if read_from_file:
+            self.alias_warnings.append(
+                f"{', '.join(read_from_file)} se leyó de {self.env_file.name}: mejor como variable de entorno.")
+        self.n8n_version = self.get("N8N_VERSION")
+        self.local = self.branch == "local" or version_at_most(self.n8n_version, COMPAT_MAX_VERSION)
         self.out_dir = project / "dataFAST" / ".deploy" / self.branch
 
     def require(self, *names):
         missing = [n for n in names if not getattr(self, n)]
         labels = {"api_url": "N8N_API_URL", "base_url": "N8N_BASE_URL", "api_key": "N8N_API_KEY",
-                  "mongo_uri": "DATAFAST_MONGO_URI"}
+                  "mongo_uri": "MONGODB_URI (o DATAFAST_MONGO_URI)"}
         if missing:
-            raise DeployError("faltan: " + ", ".join(labels[n] for n in missing)
-                              + " (ver docs/guides/configuracion_entorno.md)")
+            secret = any(n in ("api_key", "mongo_uri") for n in missing)
+            hint = (" — proyecto de la plantilla: los secretos van como variables de entorno (dfa)"
+                    if secret and self.from_template else "")
+            raise DeployError("faltan: " + ", ".join(labels[n] for n in missing) + hint
+                              + " (ver docs/guides/environment-configuration.md)")
         if "base_url" in names and not re.match(r"^https?://[^\s]+[^/\s]$", self.base_url):
             raise DeployError(f"N8N_BASE_URL debe ser una URL http(s) sin barra final: {self.base_url}")
 
@@ -262,9 +304,49 @@ def load_json(path):
         raise DeployError(f"no se pudo leer {path}: {e}")
 
 
+def process_dirs(cfg):
+    """Carpetas src/<módulo>/<proceso>/ con artefactos de dataFAST."""
+    return sorted(d.parent for d in (cfg.project / "src").glob("*/*/dataFAST") if d.is_dir())
+
+
+def select_processes(cfg, processes, modules):
+    """Procesos pedidos con --process (nombre, <módulo>/<proceso> o src/<módulo>/<proceso>) y --module.
+    None si no se pidió ninguno (se despliega todo)."""
+    if not processes and not modules:
+        return None
+    dirs = process_dirs(cfg)
+    chosen, unknown = [], []
+    for m in modules or []:
+        found = [d for d in dirs if d.parent.name == m]
+        chosen += found
+        if not found:
+            unknown.append(f"módulo '{m}'")
+    for p in processes or []:
+        key = p.strip("/")
+        key = key[4:] if key.startswith("src/") else key
+        found = [d for d in dirs if key in (d.name, f"{d.parent.name}/{d.name}")]
+        chosen += found
+        if not found:
+            unknown.append(f"proceso '{p}'")
+    if unknown:
+        known = ", ".join(f"{d.parent.name}/{d.name}" for d in dirs) or "ninguno"
+        raise DeployError("no existe(n) en src/: " + ", ".join(unknown) + f". Procesos del proyecto: {known}.")
+    return sorted(set(chosen))
+
+
 def collect_workflows(cfg, only):
     """[(origen relativo, nombre, workflow)] en orden de despliegue."""
     items = []
+    selection = getattr(cfg, "selection", None)
+    if selection is not None:
+        if only == "general":
+            raise DeployError("--only general no se combina con --process ni --module.")
+        for d in selection:
+            for f in sorted((d / "dataFAST" / "workflows").glob("*.json")):
+                wf = load_json(f)
+                wf["name"] = wf.get("name") or f.stem
+                items.append((str(f.relative_to(cfg.project)), wf["name"], wf))
+        return items
     if only in (None, "general"):
         for rel, name in GENERALS:
             wf = load_json(REPO / rel)
@@ -295,7 +377,10 @@ def collect_workflows(cfg, only):
 
 def seed_documents(cfg):
     docs = []
-    for f in sorted((cfg.project / "src").glob("*/*/dataFAST/Datafastprocess.json")):
+    selection = getattr(cfg, "selection", None)
+    files = sorted((cfg.project / "src").glob("*/*/dataFAST/Datafastprocess.json")) if selection is None else \
+        [d / "dataFAST" / "Datafastprocess.json" for d in selection if (d / "dataFAST" / "Datafastprocess.json").exists()]
+    for f in files:
         for doc in load_json(f):
             route = LAUNCHER_PATHS.get(doc.get("processType"), LAUNCHER_PATHS["DailyExecution"])
             doc["webhookUrl"] = f"{cfg.base_url}/webhook/{route}"
@@ -362,6 +447,14 @@ def deploy_workflows(cfg, only, result, warnings):
             if w.get("name") in ids_by_name:
                 raise DeployError(f"hay dos workflows '{w['name']}' en ese n8n: deja uno antes de desplegar.")
             ids_by_name[w.get("name")] = w.get("id")
+        legacy = sorted(n for n in ids_by_name if n and LEGACY_NAME.match(n))
+        if legacy and not cfg.allow_legacy:
+            raise DeployError("ese n8n tiene workflows con los nombres anteriores a dataFAST: " + ", ".join(legacy)
+                              + ". Desplegar crearía duplicados en las mismas rutas de webhook. Migra primero "
+                              "(docs/guides/migration-from-sidis.md) o, si ya están inactivos y lo has comprobado, "
+                              "repite con --allow-legacy.")
+        if legacy:
+            warnings.append("siguen en ese n8n workflows con nombre anterior (--allow-legacy): " + ", ".join(legacy))
 
     needed = sorted({t for _, _, wf in items for t in patch.credential_types(wf)})
     credentials = resolve_credentials(cfg, api, needed, warnings)
@@ -439,7 +532,12 @@ def main(argv=None):
     ap.add_argument("--env-file", help="archivo de variables (por defecto, <proyecto>/.env)")
     ap.add_argument("--dry-run", action="store_true", help="muestra lo que haría; no llama a n8n ni a MongoDB")
     ap.add_argument("--only", choices=["general", "process", "mongo"])
+    ap.add_argument("--process", action="append", metavar="NOMBRE",
+                    help="solo este proceso: su nombre, <módulo>/<proceso> o src/<módulo>/<proceso> (repetible)")
+    ap.add_argument("--module", action="append", metavar="NOMBRE", help="solo los procesos de este módulo (repetible)")
     ap.add_argument("--skip-mongo", action="store_true", help="no toca MongoDB (pasos 1 y 2)")
+    ap.add_argument("--allow-legacy", action="store_true",
+                    help="despliega aunque ese n8n tenga workflows Sidis_* anteriores al renombrado")
     ap.add_argument("--skip-check", action="store_true", help="no comprueba que lo generado esté al día")
     ap.add_argument("--result", help="copia del registro del despliegue en esta ruta")
     args = ap.parse_args(argv)
@@ -448,28 +546,40 @@ def main(argv=None):
     try:
         cfg = Config(Path(args.project).resolve(), args.branch, args.dry_run, args.env_file)
         cfg.require("base_url") if args.dry_run else cfg.require("api_url", "base_url", "api_key")
+        cfg.allow_legacy = args.allow_legacy
+        cfg.selection = select_processes(cfg, args.process, args.module)
+        if cfg.selection is not None and args.only == "general":
+            raise DeployError("--only general no se combina con --process ni --module.")
         ensure_ignored(cfg)
         cfg.out_dir.mkdir(parents=True, exist_ok=True)
         commit = git(REPO, "rev-parse", "HEAD")
         dirty = bool(git(REPO, "status", "--porcelain"))
         print("==================================================")
-        print(f"  dataFAST — despliegue  rama={cfg.branch}{'  (local)' if cfg.local else ''}")
+        compat = "  (nodos para n8n 1.89)" if cfg.local else ""
+        print(f"  dataFAST — despliegue  rama={cfg.branch}{compat}")
         print(f"  n8n: {cfg.api_url or '-'}   URL interna: {cfg.base_url}")
         print(f"  dataFAST {commit[:12] or '?'}{' (con cambios sin commit)' if dirty else ''}")
         if cfg.dry_run:
             print("  MODO DRY-RUN: no se llama a n8n ni a MongoDB")
+        if cfg.selection is not None:
+            print("  SOLO: " + ", ".join(f"{d.parent.name}/{d.name}" for d in cfg.selection))
         print("==================================================")
 
         if not args.skip_check:
-            r = subprocess.run(["node", str(REPO / "deploy" / "build" / "build_project.js"),
-                                "--project", str(cfg.project), "--check"], capture_output=True, text=True)
-            print((r.stdout + r.stderr).strip())
-            if r.returncode != 0:
-                raise DeployError("lo generado no está al día con sus blueprints (ver arriba).")
+            # Con una selección se comprueban solo esos procesos: otro a medio editar no la bloquea
+            targets = [None] if cfg.selection is None else [str(d.relative_to(cfg.project)) for d in cfg.selection]
+            for target in targets:
+                cmd = ["node", str(REPO / "deploy" / "build" / "build_project.js"), "--project", str(cfg.project), "--check"]
+                r = subprocess.run(cmd + (["--process", target] if target else []), capture_output=True, text=True)
+                print((r.stdout + r.stderr).strip())
+                if r.returncode != 0:
+                    raise DeployError("lo generado no está al día con sus blueprints (ver arriba).")
 
         result = {"tool": "dataFAST", "datafastCommit": commit, "datafastDirty": dirty, "branch": cfg.branch,
                   "n8nApiUrl": cfg.api_url, "baseUrl": cfg.base_url, "dryRun": cfg.dry_run,
-                  "startedAt": started, "workflows": [], "warnings": []}
+                  "startedAt": started, "workflows": [], "warnings": [],
+                  "selection": None if cfg.selection is None else
+                  [f"{d.parent.name}/{d.name}" for d in cfg.selection]}
         warnings = result["warnings"]
         if args.only in (None, "mongo") and not args.skip_mongo:
             deploy_mongo(cfg, result)

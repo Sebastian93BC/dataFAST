@@ -4,7 +4,7 @@ La fuente n8n de dataFAST, en dos grupos según cómo llega cada workflow a un a
 
 ## `core/`: se despliegan tal cual
 
-Uno por instancia de n8n, compartidos por todos los procesos del proyecto. `deploy/deploy.py` los despliega desde aquí (desde `.modules/dataFAST/workflows/core/` en un proyecto) sin adaptarlos: solo parchea, en una copia, las credenciales, la URL interna (`http://localhost:5678` → `N8N_BASE_URL`), el `errorWorkflow`, las llamadas entre workflows y el destinatario de alertas. Ver [`docs/guides/configuracion_entorno.md`](../docs/guides/configuracion_entorno.md).
+Uno por instancia de n8n, compartidos por todos los procesos del proyecto. `deploy/deploy.py` los despliega desde aquí (desde `.modules/dataFAST/workflows/core/` en un proyecto) sin adaptarlos: solo parchea, en una copia, las credenciales, la URL interna (`http://localhost:5678` → `N8N_BASE_URL`), el `errorWorkflow`, las llamadas entre workflows y el destinatario de alertas. Ver [`docs/guides/environment-configuration.md`](../docs/guides/environment-configuration.md).
 
 | Archivo | Papel | Webhook |
 | :--- | :--- | :--- |
@@ -31,4 +31,4 @@ No se despliegan por sí solas: se instancian por proceso o por proyecto, con su
 
 - Ningún valor del ambiente en estos JSON: ni URLs reales, ni IDs de credencial, ni IDs de workflow (credenciales de ejemplo `MongoDB_example`, URL interna `http://localhost:5678`).
 - Los nombres de los nodos de entrada no se cambian al instanciar una plantilla: el ErrorHandler clasifica cada fallo por ese nombre. Al instanciar se cambia la ruta del webhook, no el nombre del nodo.
-- Al cambiar un JSON, actualiza su doc en `docs/workflows/` y corre `node tests/validacion_repo/check_workflows_static.js`.
+- Al cambiar un JSON, actualiza su doc en `docs/workflows/` y corre `node tests/offline/check_workflows_static.js`.

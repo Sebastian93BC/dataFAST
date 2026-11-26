@@ -11,7 +11,7 @@
  *
  * Para usarlas en un proyecto: copiar el JSON a <proyecto>/dataFAST/workflows/ y desplegar con
  * deploy/deploy.py, que sustituye los marcadores (credencial, ErrorHandler, URL interna) por los del
- * ambiente, resueltos con las variables de docs/guides/configuracion_entorno.md.
+ * ambiente, resueltos con las variables de docs/guides/environment-configuration.md.
  *
  * Uso: node deploy/build/build_marketing_templates.js update [--check]
  */

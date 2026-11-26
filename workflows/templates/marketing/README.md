@@ -1,6 +1,6 @@
 # Plantillas del módulo de marketing (`MKT`)
 
-`Version 1.0.0` | `Development` | `MongoDB` | `n8n` | Plan `TEMPLATES-MARKETING` (plan, en `plans/` local)
+`Version 1.0.0` | `Development` | `MongoDB` | `n8n` | Plan `TEMPLATES-MARKETING` (plan en `plans/`)
 
 El módulo de marketing es igual en todos los proyectos: sus colecciones tienen esquemas normalizados y el proceso ya está definido. Sus procesos 1 y 2 tienen aquí su workflow listo para importar; el 3 usa el workflow de gestión de colecciones que ya tiene cada instancia; en cada proyecto solo se configuran la credencial, el ErrorHandler y, si hace falta, la URL base.
 
@@ -21,14 +21,14 @@ node deploy/build/build_marketing_templates.js update          # rehace y escrib
 node deploy/build/build_marketing_templates.js update --check  # solo comprueba (exit 1 si alguna quedó atrás)
 ```
 
-`update` toma el padre actual entero y le vuelve a poner las piezas de marketing: los nodos que no existen en el padre (las operaciones), los parámetros que el spec marca como propios (la consulta del lanzador), las rutas y los textos indicados. Conserva ids, posiciones y `webhookId` de la versión anterior. La prueba `tests/validacion_repo/test_templates_marketing.js` falla si alguna plantilla de marketing quedó detrás de su padre o se editó a mano su parte común.
+`update` toma el padre actual entero y le vuelve a poner las piezas de marketing: los nodos que no existen en el padre (las operaciones), los parámetros que el spec marca como propios (la consulta del lanzador), las rutas y los textos indicados. Conserva ids, posiciones y `webhookId` de la versión anterior. La prueba `tests/offline/test_templates_marketing.js` falla si alguna plantilla de marketing quedó detrás de su padre o se editó a mano su parte común.
 
 **No edites a mano la parte común** de estos JSON: el siguiente `update` la reemplaza. Las operaciones de marketing sí se editan aquí (o en n8n, exportando después el workflow sobre este archivo).
 
 ## Usar en un proyecto
 
 1. Copia el JSON de la plantilla a `<proyecto>/dataFAST/workflows/` (los workflows del proyecto entero).
-2. Despliega con `deploy/deploy.py` (ver [`deploy/README.md`](../../deploy/README.md)): sustituye en la copia los marcadores `CONFIGURAR_*` por la credencial MongoDB del ambiente (`N8N_MONGO_CRED_NAME`), el `errorWorkflow` por el ID real del `dataFAST_ErrorHandler` y la URL interna de ejemplo por `N8N_BASE_URL`. Las variables están en [`docs/guides/configuracion_entorno.md`](../../docs/guides/configuracion_entorno.md).
+2. Despliega con `deploy/deploy.py` (ver [`deploy/README.md`](../../../deploy/README.md)): sustituye en la copia los marcadores `CONFIGURAR_*` por la credencial MongoDB del ambiente (`N8N_MONGO_CRED_NAME`), el `errorWorkflow` por el ID real del `dataFAST_ErrorHandler` y la URL interna de ejemplo por `N8N_BASE_URL`. Las variables están en [`docs/guides/environment-configuration.md`](../../../docs/guides/environment-configuration.md).
 3. El `webhookUrl` de cada blueprint en `Datafastprocess` es `<N8N_BASE_URL>/webhook/<ruta>` (tabla siguiente).
 
 Ya no se usan `credentials.json` ni `settings.json` (2026-11-26): toda la configuración del ambiente sale de las variables normalizadas.

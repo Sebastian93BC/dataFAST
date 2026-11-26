@@ -116,4 +116,4 @@ Cada disparo es una ejecución del workflow de control; la salida de `Code_Recor
 - El solapamiento lee Mongo y no es atómico: dos disparos en el mismo segundo podrían lanzar ambos. Para el uso previsto (crons y llamadas externas espaciadas) es suficiente.
 - Los carriles de webhook no llevan autenticación (como el resto de webhooks, D06). Si el proyecto la necesita, activar *Header Auth* en el nodo `Webhook`.
 - La URL de los webhooks de n8n que despacha es `Config.baseUrl`; el `webhookUrl` del blueprint de un proceso se usa tal cual.
-- Pruebas locales: `tests/validacion_repo/test_f1_control_template.js`.
+- Pruebas locales: `tests/offline/test_f1_control_template.js`.
