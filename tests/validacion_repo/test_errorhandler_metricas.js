@@ -1,7 +1,7 @@
 /**
  * test_errorhandler_metricas.js - Prueba de MongoDB_UpdateMetricsFailed del ErrorHandler (R-EH3 y R-EH4).
  *
- * Ejecuta el pipeline REAL del workflow (leido de workflows/dataFAST_ErrorHandler.json, con las
+ * Ejecuta el pipeline REAL del workflow (leido de workflows/core/dataFAST_ErrorHandler.json, con las
  * expresiones de n8n resueltas) sobre la coleccion temporal zz_probe_eh_metrics de la base de desarrollo
  * (MONGODB_URI + MONGODB_DATABASE de .env) y la borra al terminar. Comprueba:
  *   - R-EH3: la metrica conserva los campos de modulo y de reintento;
@@ -13,7 +13,7 @@ const fs=require("fs");
 const path=require("path");
 const lib=require("../simulacion/lib");
 const env=lib.readEnv();
-const wf=JSON.parse(fs.readFileSync(path.join(__dirname,"..","..","workflows","dataFAST_ErrorHandler.json"),"utf8"));
+const wf=JSON.parse(fs.readFileSync(path.join(__dirname,"..","..","workflows","core","dataFAST_ErrorHandler.json"),"utf8"));
 const node=wf.nodes.find(n=>n.name==="MongoDB_UpdateMetricsFailed");
 const MSG='fallo "con comillas"\ny salto $y {{x}} \\ barra';
 const ctx={Code_BuildSeal:{processCustomId:"pc-eh"},Code_AnalyzeExecution:{failedWorkflowName:'dataFAST_operations_zz "x"',lastNodeExecuted:"Nodo $raro",errorMessage:MSG}};

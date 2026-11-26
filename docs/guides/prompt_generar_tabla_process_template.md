@@ -22,7 +22,7 @@ El usuario indica uno de estos cinco tipos. Todos los procesos de la tabla usan 
 | batch | `Batch` | `template_datafast_batch` | `/webhook/batch-controller` |
 | sequential dates | `SequentialDates` | `dataFAST_sequential_dates_controller` (lanza `dataFAST` fecha a fecha) | `/webhook/datafast-entry` |
 | little | `Little` | `template_datafast_little` | `/webhook/datafast-little` |
-| management | `CollectionManagement` | `template_datafast_collection_management` | `/webhook/datafast-collection-management` |
+| management | `CollectionManagement` | `dataFAST_collection_management` | `/webhook/datafast-collection-management` |
 
 Si el usuario no indica el tipo, pregúntalo antes de construir la tabla.
 

@@ -13,7 +13,7 @@
 const fs = require("fs");
 const path = require("path");
 const root = path.resolve(__dirname, "..", "..");
-const load = (n) => JSON.parse(fs.readFileSync(path.join(root, "workflows", n + ".json"), "utf8"));
+const load = (n) => JSON.parse(fs.readFileSync(path.join(root, "workflows", (n.includes("/") ? n : "core/" + n) + ".json"), "utf8"));
 const dfast = load("dataFAST");
 const orch = load("dataFAST_ModuleOrchestrator");
 const node = (wf, n) => wf.nodes.find((x) => x.name === n);
@@ -150,8 +150,8 @@ console.log("G. A7 (R-TRZ1): trazabilidad en los logs");
   check("ErrorHandler Unified_Update: fields y dateFields con la trazabilidad", fu.fields.includes("updatedAtDate") && fu.fields.includes("updatedBy") && fu.options.dateFields.includes("updatedAtDate"));
   // Desde el ErrorHandler simplificado (C1) la trazabilidad la arma Code_BuildSeal (cubierto por test_c1_errorhandler_api.js).
   // Auditoria general: todo nodo Mongo que escribe en Datafastoperationlogs menciona la trazabilidad
-  const files = fs.readdirSync(path.join(root, "workflows")).filter((f) => f.endsWith(".json")).map((f) => f.replace(".json", ""))
-    .concat(fs.readdirSync(path.join(root, "workflows", "templates")).map((f) => "templates/" + f.replace(".json", "")));
+  const files = fs.readdirSync(path.join(root, "workflows", "core")).filter((f) => f.endsWith(".json")).map((f) => "core/" + f.replace(".json", ""))
+    .concat(fs.readdirSync(path.join(root, "workflows", "templates")).filter((f) => f.endsWith(".json")).map((f) => "templates/" + f.replace(".json", "")));
   const sinTrz = [];
   for (const f of files) {
     const wf = load(f);
@@ -179,8 +179,8 @@ console.log("H. A6 (R-BATCH1): plantilla batch");
   check("el despacho lee de Code_EvalClaimedCount", /Code_EvalClaimedCount/.test(jb));
   // Guardia contra el reemplazo \$\$ -> \$ (R-C2): ninguna consulta usa \$NOW con un solo \$
   const malos = [];
-  const all = fs.readdirSync(path.join(root, "workflows")).filter((f) => f.endsWith(".json")).map((f) => f.replace(".json", ""))
-    .concat(fs.readdirSync(path.join(root, "workflows", "templates")).map((f) => "templates/" + f.replace(".json", "")));
+  const all = fs.readdirSync(path.join(root, "workflows", "core")).filter((f) => f.endsWith(".json")).map((f) => "core/" + f.replace(".json", ""))
+    .concat(fs.readdirSync(path.join(root, "workflows", "templates")).filter((f) => f.endsWith(".json")).map((f) => "templates/" + f.replace(".json", "")));
   for (const f of all) for (const n of load(f).nodes) if (/[^$]\$NOW/.test(JSON.stringify(n.parameters))) malos.push(f + ":" + n.name);
   check("ninguna consulta usa \$NOW (debe ser \$\$NOW)", malos.length === 0, malos.join(", "));
 }
@@ -222,7 +222,7 @@ console.log("K. B1 (R-NET1): reintentos segun la tabla de plans/reports/2026-11-
   const b = node(load("templates/template_datafast_batch"), "HTTP_DispatchBatchWorkerAsync");
   check("batch HTTP_DispatchBatchWorkerAsync: retryOnFail con 3 intentos y 5 s", b.retryOnFail === true && b.maxTries === 3 && b.waitBetweenTries === 5000);
   check("batch HTTP_DispatchBatchWorkerAsync: timeout de 30 s", b.parameters.options.timeout === 30000, String(b.parameters.options.timeout));
-  const c = node(load("templates/template_datafast_collection_management"), "HTTP_DispatchWorkerAsync");
+  const c = node(load("core/dataFAST_collection_management"), "HTTP_DispatchWorkerAsync");
   check("collection_management HTTP_DispatchWorkerAsync: retryOnFail con 3 intentos y 5 s", c.retryOnFail === true && c.maxTries === 3 && c.waitBetweenTries === 5000);
   check("collection_management HTTP_DispatchWorkerAsync: conserva continueRegularOutput y timeout de 60 s", c.onError === "continueRegularOutput" && c.parameters.options.timeout === 60000);
   const m = node(load("dataFAST_ModuleOrchestrator"), "HTTP_CallProcessExecutor");

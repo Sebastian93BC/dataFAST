@@ -33,8 +33,8 @@ Opciones: `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `
 0. `build_project.js --check`: si un generado está editado a mano o un blueprint cambió sin regenerar, no se despliega nada.
 1. Colecciones de dataFAST con `collections/scripts/apply_validators.js`: crea las que faltan con su validador e índices; en las existentes, `collMod` e índices. **Nunca `drop()`** (el `setup_collections.js` greenfield queda fuera del despliegue).
 2. `Datafastprocess`: upsert por `processName` de cada `src/<módulo>/<proceso>/dataFAST/Datafastprocess.json`, con `webhookUrl = N8N_BASE_URL + /webhook/<lanzador del processType>`; `createAt` y `createBy` solo al insertar. Nunca borra documentos.
-3. Los siete workflows generales desde este repo, el `ErrorHandler` primero. `template_datafast_collection_management` se despliega como `dataFAST_collection_management` (compartido por instancia).
-4. Los ejecutores de cada proceso, el panel de control del proyecto (`dataFAST/control.json`, si existe) y los workflows del proyecto entero (`dataFAST/workflows/*.json`, por ejemplo copias de `workflows/templates_marketing/`).
+3. Los workflows de `workflows/core/` desde este repo (el submódulo), el `ErrorHandler` primero: se despliegan tal cual, solo parcheados. Las plantillas de `workflows/templates/` no se despliegan solas: se instancian por proceso (los ejecutores generados, paso 4).
+4. Los ejecutores de cada proceso, el panel de control del proyecto (`dataFAST/control.json`, si existe) y los workflows del proyecto entero (`dataFAST/workflows/*.json`, por ejemplo copias de `workflows/templates/marketing/`).
 5. Activación de los que tienen webhook o disparador por tiempo (un `PUT` los deja inactivos).
 6. Registro en `dataFAST/.deploy/<rama>/deploy-result.json`: commit de dataFAST (y si tenía cambios sin commit), rama, y por workflow su nombre, origen, id, acción y si quedó activo. `dfa deploy` lo lleva a `plans/`.
 
@@ -55,7 +55,7 @@ Todo sale de variables con nombres normalizados: la tabla completa, la precedenc
 | Qué | Cómo |
 | :--- | :--- |
 | URL interna | `http://localhost:5678` (el ejemplo de los JSON, R-URL1) → `N8N_BASE_URL` en los nodos HTTP a `/webhook/` y `/api/v1/` y en la línea `const base = "..."; // N8N_BASE_URL` de los Code |
-| Credenciales | por nombre en ese n8n, o el ID del `.env`. También los marcadores `CONFIGURAR_*` de `workflows/templates_marketing/` |
+| Credenciales | por nombre en ese n8n, o el ID del `.env`. También los marcadores `CONFIGURAR_*` de `workflows/templates/marketing/` |
 | `settings.errorWorkflow` | el ID del `ErrorHandler` en ese n8n, en los workflows que lo declaran (little no: D21) |
 | Llamadas entre workflows | los `executeWorkflow` apuntan al ID que tiene en ese n8n el workflow de su `cachedResultName` |
 | Destinatario de avisos | `alertas@example.com` del nodo `Gmail` del ErrorHandler → `DATAFAST_ALERT_EMAIL` |

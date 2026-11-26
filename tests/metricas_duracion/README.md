@@ -15,7 +15,7 @@ Verifica el plan `2026-10-23-consistencia-metricas-duracion_plan.md` (plan, en `
 3. Recorre este escenario:
    - corridas de `dataFAST`: Init, SUCCESS, FAILED lógico, Retry, SUCCESS y fallo del ErrorHandler;
    - migración de un documento anterior al plan;
-   - `COMPLETED`/`FAILED` de `template_datafast_collection_management`.
+   - `COMPLETED`/`FAILED` de `dataFAST_collection_management`.
 4. Tras cada paso valida el documento con `$jsonSchema`:
    - los campos de este plan cuentan como OK o FALLA;
    - el schema completo se informa como INFO, porque R-C2c (`endTimestamp: null` en la 1a corrida y en `RetryMetrics`) queda fuera de este plan.

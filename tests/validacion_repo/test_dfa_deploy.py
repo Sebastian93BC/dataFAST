@@ -160,7 +160,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("termina sin error", code == 0, out[-1500:])
     eh_id, eh = fake.by_name("dataFAST_ErrorHandler")
     posts = [p for m, p in fake.calls if m == "POST" and p == "/api/v1/workflows"]
-    check("despliega 7 generales + 2 ejecutores", len(fake.workflows) == 9, sorted(w["name"] for w in fake.workflows.values()))
+    check("despliega los 6 de core + 2 ejecutores (las plantillas no)", len(fake.workflows) == 8, sorted(w["name"] for w in fake.workflows.values()))
     check("el ErrorHandler es el primero", next(iter(fake.workflows.values()))["name"] == "dataFAST_ErrorHandler")
     check("collection_management con nombre propio", fake.by_name("dataFAST_collection_management")[0] is not None)
     others = [w for w in fake.workflows.values() if "errorWorkflow" in w.get("settings", {})]
@@ -182,13 +182,13 @@ with tempfile.TemporaryDirectory() as tmp:
     check("destinatario de avisos desde DATAFAST_ALERT_EMAIL", gmail and all(n["parameters"]["sendTo"] == "equipo@ejemplo.test" for n in gmail))
     check("cron y correo desactivados también en development (decisión 2026-11-26)",
           eh_sched and all(n.get("disabled") for n in eh_sched))
-    check("activa los que tienen webhook o disparador", len(fake.active) >= 8, len(fake.active))
+    check("activa los que tienen webhook o disparador", len(fake.active) >= 7, len(fake.active))
     result = json.loads((proj / "dataFAST" / ".deploy" / "development" / "deploy-result.json").read_text())
     check("registro con commit de dataFAST, rama y workflows",
-          len(result["datafastCommit"]) == 40 and result["branch"] == "development" and len(result["workflows"]) == 9)
+          len(result["datafastCommit"]) == 40 and result["branch"] == "development" and len(result["workflows"]) == 8)
     check("registro con id y acción por workflow", all(w.get("id") and w["action"] == "creado" for w in result["workflows"]))
     copies = list((proj / "dataFAST" / ".deploy" / "development" / "workflows").glob("*.json"))
-    check("copias parcheadas en dataFAST/.deploy/<rama>/", len(copies) == 9)
+    check("copias parcheadas en dataFAST/.deploy/<rama>/", len(copies) == 8)
     leaked = [str(p) for p in (proj / "dataFAST" / ".deploy").rglob("*") if p.is_file() and API_KEY in p.read_text()]
     check("la API key no está en la salida ni en disco", API_KEY not in out and not leaked)
 
@@ -197,8 +197,8 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(proj, "--branch", "development")
     check("termina sin error", code == 0, out[-800:])
     check("no crea workflows nuevos", len(fake.workflows) == n_before)
-    check("todo por PUT", sum(1 for m, p in fake.calls[-40:] if m == "PUT") >= 9)
-    check("vuelve a activarlos tras el PUT", len(fake.active) >= 8)
+    check("todo por PUT", sum(1 for m, p in fake.calls[-40:] if m == "PUT") >= 8)
+    check("vuelve a activarlos tras el PUT", len(fake.active) >= 7)
     fake.stop()
 
 print("C. Rama local: además, nodos ajustados al n8n 1.89")
@@ -225,7 +225,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (proj / ".env").write_text(ENV.format(url=fake.url) + "LOCAL__N8N_MONGO_CRED_ID=M1\nLOCAL__N8N_API_CRED_ID=A1\n"
                                "DEVELOPMENT__N8N_MONGO_CRED_ID=M1\nDEVELOPMENT__N8N_API_CRED_ID=A1\n")
     code, out = run(proj, "--branch", "development")
-    check("con los IDs del .env despliega", code == 0 and len(fake.workflows) == 9, out[-600:])
+    check("con los IDs del .env despliega", code == 0 and len(fake.workflows) == 8, out[-600:])
     check("y avisa de que la API no lista credenciales", "no lista credenciales" in out)
     fake.stop()
 
@@ -243,7 +243,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("y no despliega nada", len(fake.workflows) == 0)
     (proj / ".gitignore").write_text("dataFAST/.deploy/\n.env\n")
     code, out = run(proj, "--branch", "development", api_key="")
-    check(".env ignorado con la API key: despliega con ella", code == 0 and len(fake.workflows) == 9, out[-400:])
+    check(".env ignorado con la API key: despliega con ella", code == 0 and len(fake.workflows) == 8, out[-400:])
     check("y no la imprime", API_KEY not in out)
     fake.stop()
 
@@ -251,7 +251,7 @@ with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url) + "DEVELOPMENT__N8N_API_KEY=clave-vieja-del-env\n")
     code, out = run(proj, "--branch", "development")
-    check("la variable de entorno gana al .env", code == 0 and len(fake.workflows) == 9, out[-300:])
+    check("la variable de entorno gana al .env", code == 0 and len(fake.workflows) == 8, out[-300:])
     (proj / ".env").write_text(ENV.format(url=fake.url).replace("N8N_MONGO_CRED_NAME", "N8N_MONGODB_CRED_NAME"))
     code, out = run(proj, "--branch", "development")
     check("nombre antiguo aceptado con aviso de renombrar", code == 0 and "N8N_MONGODB_CRED_NAME es un nombre antiguo" in out, out[-300:])
@@ -281,7 +281,7 @@ with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url))
     (proj / "dataFAST" / "workflows").mkdir(parents=True)
-    shutil.copy(ROOT / "workflows" / "templates_marketing" / "MKT_01_processwebhook.json", proj / "dataFAST" / "workflows")
+    shutil.copy(ROOT / "workflows" / "templates" / "marketing" / "MKT_01_processwebhook.json", proj / "dataFAST" / "workflows")
     code, out = run(proj, "--branch", "development")
     mkt = fake.by_name("MKT_01_processwebhook")[1]
     eh_id = fake.by_name("dataFAST_ErrorHandler")[0]

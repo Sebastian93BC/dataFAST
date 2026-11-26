@@ -2,7 +2,7 @@
  * test_templates_marketing.js - Plantillas del modulo de marketing (plan TEMPLATES-MARKETING).
  *
  * Comprueba:
- *  A. las plantillas de workflows/templates_marketing/ estan al dia con sus padres (update --check);
+ *  A. las plantillas de workflows/templates/marketing/ estan al dia con sus padres (update --check);
  *  B. un cambio en un padre se detecta y llega a la plantilla de marketing sin tocar sus piezas propias;
  *  C. MKT_01: las 6 operaciones filtran por processCustomId y batchIndex (se evaluan las expresiones reales),
  *     MKT_01_05 copia batchIndex a Message, cadena del worker, lanzador, rutas y espera de workers (R-BATCH2);
@@ -94,8 +94,8 @@ check("nombre MKT_02_updateEmailResult y ruta 02_updateEmailResult", mkt2.name =
 
 console.log("E. 03_gestion usa el workflow compartido de la instancia");
 const s3 = B.loadSpec().find((s) => s.processName === "03_gestion");
-check("03_gestion no tiene workflow propio en templates_marketing", !!s3 && !s3.file && !fs.existsSync(path.join(B.DIR, "MKT_03_gestion.json")));
-check("03_gestion apunta al workflow compartido (template_datafast_collection_management, ruta datafast-collection-management)", s3 && s3.shared === "template_datafast_collection_management" && s3.blueprintWebhookPath === "datafast-collection-management");
+check("03_gestion no tiene workflow propio en templates/marketing", !!s3 && !s3.file && !fs.existsSync(path.join(B.DIR, "MKT_03_gestion.json")));
+check("03_gestion apunta al workflow compartido (dataFAST_collection_management, ruta datafast-collection-management)", s3 && s3.shared === "dataFAST_collection_management" && s3.blueprintWebhookPath === "datafast-collection-management");
 check("update solo rehace los dos workflows propios", res.length === 2 && res.every((r) => r.spec.file));
 
 console.log("F. Sin datos de cliente (marcadores para el despliegue)");

@@ -2,7 +2,7 @@
 /**
  * Prueba unitaria local del ErrorHandler simplificado (plan ROBUSTEZ-PENDIENTES, C1): la API de n8n es la fuente de verdad.
  *
- * Carga el jsCode REAL de Code_AnalyzeExecution y Code_BuildSeal desde workflows/dataFAST_ErrorHandler.json y lo ejecuta con
+ * Carga el jsCode REAL de Code_AnalyzeExecution y Code_BuildSeal desde workflows/core/dataFAST_ErrorHandler.json y lo ejecuta con
  * respuestas simuladas de GET /api/v1/executions/{id}?includeData=true (misma forma que la API real:
  * data.resultData.runData[nodo][corrida].data.main[0][item].json). No toca n8n ni MongoDB.
  * Uso: node tests/validacion_repo/test_c1_errorhandler_api.js
@@ -10,7 +10,7 @@
 const fs = require("fs");
 const path = require("path");
 const root = path.resolve(__dirname, "..", "..");
-const eh = JSON.parse(fs.readFileSync(path.join(root, "workflows", "dataFAST_ErrorHandler.json"), "utf8"));
+const eh = JSON.parse(fs.readFileSync(path.join(root, "workflows", "core", "dataFAST_ErrorHandler.json"), "utf8"));
 const node = (n) => eh.nodes.find((x) => x.name === n);
 let total = 0, fails = 0;
 const check = (label, cond, detail = "") => { total++; if (cond) console.log(`  ✔ ${label}`); else { fails++; console.log(`  ✘ ${label} ${detail}`); } };

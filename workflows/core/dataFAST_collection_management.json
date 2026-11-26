@@ -1,4 +1,5 @@
 {
+  "name": "dataFAST_collection_management",
   "nodes": [
     {
       "parameters": {
@@ -477,7 +478,7 @@
     },
     {
       "parameters": {
-        "content": "# PRUEBAS\n\nSe prueba con un POST al webhook del controlador (el disparador manual y `Code_TestPayload` se quitaron en G3). Payloads de T01 a T08 y ejemplo: `tests/collection_management/PLAN_DE_PRUEBAS.md` y `docs/workflows/template_datafast_collection_management_doc.md` §2.1.",
+        "content": "# PRUEBAS\n\nSe prueba con un POST al webhook del controlador (el disparador manual y `Code_TestPayload` se quitaron en G3). Payloads de T01 a T08 y ejemplo: `tests/collection_management/PLAN_DE_PRUEBAS.md` y `docs/workflows/dataFAST_collection_management_doc.md` §2.1.",
         "height": 356,
         "width": 520
       },

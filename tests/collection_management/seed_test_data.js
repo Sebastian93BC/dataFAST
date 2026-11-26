@@ -1,5 +1,5 @@
 /**
- * seed_test_data.js — Datos de prueba para template_datafast_collection_management (v2).
+ * seed_test_data.js — Datos de prueba para dataFAST_collection_management (v2).
  *
  * Solo para ambiente de DESARROLLO.
  *
@@ -161,7 +161,7 @@ function seed() {
       processType: "CollectionManagement",
       moduleName: "test_cm",
       moduleStage: NumberInt(1),
-      processDescription: "Blueprint de prueba para validar template_datafast_collection_management.",
+      processDescription: "Blueprint de prueba para validar dataFAST_collection_management.",
       operations: ops,
       version: NumberInt(1),
       isTestData: true,

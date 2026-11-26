@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 const root = path.resolve(__dirname, "..", "..");
-const load = (p) => JSON.parse(fs.readFileSync(path.join(root, "workflows", p + ".json"), "utf8"));
+const load = (p) => JSON.parse(fs.readFileSync(path.join(root, "workflows", (p.includes("/") ? p : "core/" + p) + ".json"), "utf8"));
 let total = 0, fails = 0;
 const check = (label, cond, detail = "") => { total++; if (cond) console.log(`  ✔ ${label}`); else { fails++; console.log(`  ✘ ${label} ${detail}`); } };
 const body = (wf, n) => String(wf.nodes.find((x) => x.name === n).parameters.responseBody);
@@ -21,8 +21,8 @@ const expectIds = [
   ["dataFAST_sequential_dates_controller", "Respond_SequenceAccepted", /n8nSequenceExecutionId/],
   ["templates/template_datafast_batch", "Respond_ControllerAck", /n8nExecutionId: \$execution\.id/],
   ["templates/template_datafast_batch", "Respond_WorkerAck", /n8nExecutionId: \$execution\.id/],
-  ["templates/template_datafast_collection_management", "Respond_ControllerAck", /n8nExecutionId: \$execution\.id/],
-  ["templates/template_datafast_collection_management", "Respond_WorkerAck", /n8nExecutionId: \$execution\.id/],
+  ["core/dataFAST_collection_management", "Respond_ControllerAck", /n8nExecutionId: \$execution\.id/],
+  ["core/dataFAST_collection_management", "Respond_WorkerAck", /n8nExecutionId: \$execution\.id/],
   ["templates/template_datafast_little", "Respond_LittleAck", /n8nExecutionId: \$execution\.id/],
 ];
 for (const [f, n, re] of expectIds) check(`${f.split("/").pop()}.${n}`, re.test(body(load(f), n)));

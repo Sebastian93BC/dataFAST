@@ -11,7 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 const root = path.resolve(__dirname, "..", "..");
-const load = (f) => JSON.parse(fs.readFileSync(path.join(root, "workflows", f + ".json"), "utf8"));
+const load = (f) => JSON.parse(fs.readFileSync(path.join(root, "workflows", (f.includes("/") ? f : "core/" + f) + ".json"), "utf8"));
 const node = (wf, n) => wf.nodes.find((x) => x.name === n);
 let total = 0, fails = 0;
 const check = (label, cond, detail = "") => { total++; if (cond) console.log(`  ✔ ${label}`); else { fails++; console.log(`  ✘ ${label} ${detail}`); } };
@@ -34,7 +34,7 @@ const targets = [
   ["dataFAST_ErrorHandler", "HTTP_GetCandidate", "/api/v1/executions/"],
   ["dataFAST_sequential_dates_controller", "HTTP_GetDispatchedExecution", "/api/v1/executions/77"],
   ["templates/template_datafast_batch", "HTTP_DispatchBatchWorkerAsync", "/webhook/batch-worker"],
-  ["templates/template_datafast_collection_management", "HTTP_DispatchWorkerAsync", "/webhook/datafast-collection-management-worker"],
+  ["core/dataFAST_collection_management", "HTTP_DispatchWorkerAsync", "/webhook/datafast-collection-management-worker"],
 ];
 for (const [f, n, suffix] of targets) {
   const url = node(load(f), n).parameters.url;
@@ -72,7 +72,7 @@ check("Code_AnalyzeExecution: n8nDomain derivado de $execution.resumeUrl", /cons
 check("Code_NormalizeExternalFailFast: n8nDomain derivado", /const n8nDomain = \$execution\.resumeUrl/.test(node(eh, "Code_NormalizeExternalFailFast").parameters.jsCode));
 
 console.log("E. Barrido: ningun nodo ejecutable conserva la URL fija (las notas y el Config de control se excluyen)");
-const files = fs.readdirSync(path.join(root, "workflows")).filter((x) => x.endsWith(".json")).map((x) => x.replace(".json", ""))
+const files = fs.readdirSync(path.join(root, "workflows", "core")).filter((x) => x.endsWith(".json")).map((x) => "core/" + x.replace(".json", ""))
   .concat(fs.readdirSync(path.join(root, "workflows", "templates")).filter((x) => x.endsWith(".json")).map((x) => "templates/" + x.replace(".json", "")));
 const hits = [];
 for (const f of files) {

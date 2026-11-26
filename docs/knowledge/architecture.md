@@ -179,7 +179,7 @@ El sistema mantiene una separación estricta entre la base transaccional (`Dataf
 
 ---
 
-## 7. Gestión de Colecciones (`template_datafast_collection_management`)
+## 7. Gestión de Colecciones (`dataFAST_collection_management`)
 
 Patrón aparte de la cadena `dataFAST` → splitter → ejecutor: **controller + worker en un solo workflow**, sin dependencias entre operaciones.
 
@@ -190,4 +190,4 @@ Patrón aparte de la cadena `dataFAST` → splitter → ejecutor: **controller +
 - **Fallos del worker:** los sella el `dataFAST_ErrorHandler` global; si no se dispara, el controller espera indefinidamente.
 - **Filtros:** el worker recibe el filtro como JSON plano (`queryFilterJson`); las fechas se comparan en el servidor con `$expr` + `$dateFromString` porque el nodo MongoDB hace `JSON.parse` del filtro.
 
-Detalle: `docs/workflows/template_datafast_collection_management_doc.md`.
+Detalle: `docs/workflows/dataFAST_collection_management_doc.md`.

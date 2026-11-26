@@ -15,12 +15,15 @@ const { execSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const PAIRS = [
-  ["dataFAST.json", "dataFAST_doc.md"],
-  ["dataFAST_splitter.json", "dataFAST_splitter_doc.md"],
-  ["dataFAST_operations.json", "dataFAST_operations_doc.md"],
-  ["dataFAST_ErrorHandler.json", "dataFAST_ErrorHandler_doc.md"],
-  ["dataFAST_ModuleOrchestrator.json", "dataFAST_ModuleOrchestrator_doc.md"],
-  ["dataFAST_sequential_dates_controller.json", "dataFAST_sequential_dates_controller_doc.md"],
+  ["core/dataFAST.json", "dataFAST_doc.md"],
+  ["core/dataFAST_splitter.json", "dataFAST_splitter_doc.md"],
+  ["core/dataFAST_ErrorHandler.json", "dataFAST_ErrorHandler_doc.md"],
+  ["core/dataFAST_ModuleOrchestrator.json", "dataFAST_ModuleOrchestrator_doc.md"],
+  ["core/dataFAST_sequential_dates_controller.json", "dataFAST_sequential_dates_controller_doc.md"],
+  ["core/dataFAST_collection_management.json", "dataFAST_collection_management_doc.md"],
+  ["templates/template_datafast_operations.json", "template_datafast_operations_doc.md"],
+  ["templates/template_datafast_batch.json", "template_datafast_batch_doc.md"],
+  ["templates/template_datafast_control.json", "template_datafast_control_doc.md"],
 ];
 
 function gitDate(rel) {

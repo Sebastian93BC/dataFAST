@@ -3,13 +3,13 @@
  * Prueba unitaria local de D2 (plan ROBUSTEZ-PENDIENTES): el controlador de fechas despacha al webhookUrl del blueprint.
  *
  * Carga el jsCode REAL de Code_InitParams, Code_ResolveProcessTarget y Code_PrepareDispatch desde
- * workflows/dataFAST_sequential_dates_controller.json, y revisa el ACK de la plantilla little. No toca n8n ni MongoDB.
+ * workflows/core/dataFAST_sequential_dates_controller.json, y revisa el ACK de la plantilla little. No toca n8n ni MongoDB.
  * Uso: node tests/validacion_repo/test_d2_fechas_blueprint.js
  */
 const fs = require("fs");
 const path = require("path");
 const root = path.resolve(__dirname, "..", "..");
-const load = (p) => JSON.parse(fs.readFileSync(path.join(root, "workflows", p + ".json"), "utf8"));
+const load = (p) => JSON.parse(fs.readFileSync(path.join(root, "workflows", (p.includes("/") ? p : "core/" + p) + ".json"), "utf8"));
 const ctl = load("dataFAST_sequential_dates_controller");
 const little = load("templates/template_datafast_little");
 const node = (wf, n) => wf.nodes.find((x) => x.name === n);

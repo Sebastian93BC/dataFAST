@@ -7,7 +7,7 @@
 ---
 
 ## 0. PENDIENTES & MEJORAS
-*   [x] **Fase 3 - Procesamiento Secuencial de Fechas:** Resuelto fuera de este workflow mediante un controlador standalone nuevo — ver `workflows/dataFAST_sequential_dates_controller.json` y su doc (`docs/workflows/dataFAST_sequential_dates_controller_doc.md`). No se modificó `dataFAST` para esto.
+*   [x] **Fase 3 - Procesamiento Secuencial de Fechas:** Resuelto fuera de este workflow mediante un controlador standalone nuevo — ver `workflows/core/dataFAST_sequential_dates_controller.json` y su doc (`docs/workflows/dataFAST_sequential_dates_controller_doc.md`). No se modificó `dataFAST` para esto.
 *   [x] **Ruta única de entrada + ACK inmediato:** `Webhook_dataFAST_Entry` (antes `Webhook_Retry`) pasó a ser el único punto de entrada HTTP activo (path `datafast-entry`), aceptando tanto ejecuciones NEW como RETRY, y respondiendo de inmediato (fire-and-forget) en ambas ramas en vez de esperar a que termine el pipeline. Ver sección 4.
 *   [ ] **Fase 3 - Balanceo de Carga Adaptativo:** Integrar lógica para pausar despachos si el clúster experimenta degradación de CPU/conexiones.
 

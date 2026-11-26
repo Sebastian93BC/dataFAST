@@ -82,8 +82,8 @@
     {
       "processName": "03_gestion",
       "name": "MKT_03_gestion",
-      "shared": "template_datafast_collection_management",
-      "$comment": "No tiene workflow propio: usa el unico workflow de gestion de colecciones de la instancia (plantilla template_datafast_collection_management con sus rutas estandar). Las colecciones las indica el blueprint 03_gestion.",
+      "shared": "dataFAST_collection_management",
+      "$comment": "No tiene workflow propio: usa el unico workflow de gestion de colecciones de la instancia (plantilla dataFAST_collection_management con sus rutas estandar). Las colecciones las indica el blueprint 03_gestion.",
       "blueprintWebhookPath": "datafast-collection-management"
     }
   ]

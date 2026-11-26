@@ -8,7 +8,7 @@ El módulo de marketing es igual en todos los proyectos: sus colecciones tienen 
 | :--- | :--- | :--- | :--- | :--- |
 | `MKT_01_processwebhook.json` | `01_processwebhook` (Batch) | 1 | `workflows/templates/template_datafast_batch.json` | Lanzador (`MongoDB_AtomicServerSideLock`, operación `01_tag_webhook_process_id`), operaciones `MKT_01_02` a `MKT_01_07` en el worker, rutas propias |
 | `MKT_02_updateEmailResult.json` | `02_updateEmailResult` (DailyExecution) | 2 | Generador de ejecutores (`deploy/build/build_executor.js`) | 4 agregaciones `MongoDB_01` a `MongoDB_04` en lugar de los `NoOp` del generador |
-| — (sin archivo propio) | `03_gestion` (CollectionManagement) | 3 | `workflows/templates/template_datafast_collection_management.json` | **Ninguna.** Cada instancia tiene un único workflow de gestión de colecciones (rutas estándar `datafast-collection-management`) que comparten todos los procesos de gestión; según el proceso que lo llama trabaja con unas colecciones u otras. Lo de marketing está en los datos: blueprint `03_gestion` y retención de cada colección (`Message` 90 d, `Webhook` 15 d, `Webhookmessage` 15 d) |
+| — (sin archivo propio) | `03_gestion` (CollectionManagement) | 3 | `workflows/core/dataFAST_collection_management.json` | **Ninguna.** Cada instancia tiene un único workflow de gestión de colecciones (rutas estándar `datafast-collection-management`) que comparten todos los procesos de gestión; según el proceso que lo llama trabaja con unas colecciones u otras. Lo de marketing está en los datos: blueprint `03_gestion` y retención de cada colección (`Message` 90 d, `Webhook` 15 d, `Webhookmessage` 15 d) |
 
 `marketing.spec.json` declara, por proceso, qué es propio de marketing. Todo lo demás viene del padre.
 

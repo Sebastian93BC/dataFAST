@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 const root = path.resolve(__dirname, "..", "..");
-const ctl = JSON.parse(fs.readFileSync(path.join(root, "workflows/dataFAST_sequential_dates_controller.json"), "utf8"));
+const ctl = JSON.parse(fs.readFileSync(path.join(root, "workflows/core/dataFAST_sequential_dates_controller.json"), "utf8"));
 const node = (n) => ctl.nodes.find((x) => x.name === n);
 let total = 0, fails = 0;
 const check = (label, cond, detail = "") => { total++; if (cond) console.log(`  ✔ ${label}`); else { fails++; console.log(`  ✘ ${label} ${detail}`); } };

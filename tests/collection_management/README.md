@@ -1,4 +1,4 @@
-# Pruebas: template_datafast_collection_management (v2)
+# Pruebas: dataFAST_collection_management (v2)
 
 Solo para ambiente de **desarrollo**. Cada funcionalidad tiene su carpeta en `tests/<funcionalidad>/`.
 

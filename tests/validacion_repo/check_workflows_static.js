@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // check_workflows_static.js — Revisión estática de los JSON de workflows (sin BD, sin n8n).
 // Uso (desde la raíz del repo):  node tests/validacion_repo/check_workflows_static.js [archivo.json ...]
-// Sin argumentos revisa los 4 workflows del núcleo + los otros workflows de workflows/*.json.
+// Sin argumentos revisa workflows/core/*.json y workflows/templates/*.json.
 // --solo-hallazgos oculta INFO y OK. En workflows fuera del núcleo, S01/S05 salen como AVISO.
 // S10 (trazabilidad, docs/guides/trazabilidad_metadatos.md) siempre sale como AVISO: es un informe.
 // Solo LEE archivos. Siempre termina con código 0: es un informe, no un gate.
@@ -11,12 +11,9 @@ const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const WF_DIR = path.join(ROOT, "workflows");
-const CORE = [
-  "dataFAST.json",
-  "dataFAST_splitter.json",
-  "dataFAST_operations.json",
-  "dataFAST_ErrorHandler.json",
-];
+// core/: se despliegan tal cual. templates/: se copian y adaptan (S01/S05 salen como AVISO).
+const CORE = fs.readdirSync(path.join(WF_DIR, "core")).filter((f) => f.endsWith(".json")).sort().map((f) => "core/" + f);
+const TEMPLATES = fs.readdirSync(path.join(WF_DIR, "templates")).filter((f) => f.endsWith(".json")).sort().map((f) => "templates/" + f);
 // El ErrorHandler es el propio error workflow: no se le exige errorWorkflow.
 const NO_ERROR_WORKFLOW_NEEDED = new Set(["dataFAST_ErrorHandler.json"]);
 
@@ -25,8 +22,7 @@ const QUIET = args.includes("--solo-hallazgos"); // oculta INFO y OK
 const fileArgs = args.filter((a) => !a.startsWith("--"));
 const files = fileArgs.length
   ? fileArgs.map((f) => path.resolve(f))
-  : [...CORE, ...fs.readdirSync(WF_DIR).filter((f) => f.endsWith(".json") && !CORE.includes(f))]
-      .map((f) => path.join(WF_DIR, f));
+  : [...CORE, ...TEMPLATES].map((f) => path.join(WF_DIR, f));
 
 const results = []; // { file, id, level, node, msg }
 const add = (file, id, level, node, msg) => results.push({ file: path.basename(file), id, level, node, msg });

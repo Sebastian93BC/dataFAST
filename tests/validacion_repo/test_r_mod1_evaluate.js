@@ -3,7 +3,7 @@
  * Prueba unitaria local de R-MOD1 (opcion A, beta 0.0.9 de dataFAST_ModuleOrchestrator).
  *
  * Carga el jsCode REAL de Code_PrepareStageDispatch y Code_EvaluateStage desde
- * workflows/dataFAST_ModuleOrchestrator.json y los ejecuta con entradas simuladas
+ * workflows/core/dataFAST_ModuleOrchestrator.json y los ejecuta con entradas simuladas
  * ($input, $(), Date). No toca n8n ni MongoDB.
  *
  * Uso: node tests/validacion_repo/test_r_mod1_evaluate.js
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const repoRoot = path.resolve(__dirname, "..", "..");
-const wf = JSON.parse(fs.readFileSync(path.join(repoRoot, "workflows", "dataFAST_ModuleOrchestrator.json"), "utf8"));
+const wf = JSON.parse(fs.readFileSync(path.join(repoRoot, "workflows", "core", "dataFAST_ModuleOrchestrator.json"), "utf8"));
 const code = (name) => {
   const n = wf.nodes.find((x) => x.name === name);
   if (!n) throw new Error(`No existe el nodo ${name}`);

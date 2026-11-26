@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 const root = path.resolve(__dirname, "..", "..");
-const eh = JSON.parse(fs.readFileSync(path.join(root, "workflows/dataFAST_ErrorHandler.json"), "utf8"));
+const eh = JSON.parse(fs.readFileSync(path.join(root, "workflows/core/dataFAST_ErrorHandler.json"), "utf8"));
 const node = (n) => eh.nodes.find((x) => x.name === n);
 let total = 0, fails = 0;
 const check = (label, cond, detail = "") => { total++; if (cond) console.log(`  ✔ ${label}`); else { fails++; console.log(`  ✘ ${label} ${detail}`); } };

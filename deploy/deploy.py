@@ -14,7 +14,7 @@ Orden (sección 4.5 del plan):
      con la webhookUrl del ambiente; createAt solo al insertar. Nunca borra un documento.
   3. Workflows generales desde este repo (el submódulo): el ErrorHandler primero.
   4. Workflows de cada proceso, el panel de control del proyecto (dataFAST/control.json, si existe) y los
-     workflows del proyecto entero (dataFAST/workflows/*.json, p. ej. copias de templates_marketing/).
+     workflows del proyecto entero (dataFAST/workflows/*.json, p. ej. copias de templates/marketing/).
   5. Activación de los que tienen webhook o disparador por tiempo.
   6. Registro: dataFAST/.deploy/<rama>/deploy-result.json (D9), que `dfa deploy` lleva a plans/.
 
@@ -50,15 +50,15 @@ ALIASES = {"DATAFAST_MONGO_URI": "MONGODB_URI", "DATAFAST_MONGO_DB": "MONGODB_DA
            "N8N_MONGO_CRED_ID": "N8N_MONGODB_CRED_ID", "N8N_MONGO_CRED_NAME": "N8N_MONGODB_CRED_NAME"}
 CRED_TYPES = {"mongoDb": "MONGO", "n8nApi": "API", "gmailOAuth2": "GMAIL"}
 
-# Generales: (archivo en este repo, nombre con el que se despliega). El ErrorHandler va primero.
+# Generales = workflows/core/ (se despliegan tal cual, solo parcheados): (archivo, nombre en n8n).
+# El ErrorHandler va primero. Las plantillas (workflows/templates/) no se despliegan: se instancian por proceso.
 GENERALS = [
-    ("workflows/dataFAST_ErrorHandler.json", None),
-    ("workflows/dataFAST.json", None),
-    ("workflows/dataFAST_ModuleOrchestrator.json", None),
-    ("workflows/dataFAST_splitter.json", None),
-    ("workflows/dataFAST_operations.json", None),
-    ("workflows/dataFAST_sequential_dates_controller.json", None),
-    ("workflows/templates/template_datafast_collection_management.json", "dataFAST_collection_management"),
+    ("workflows/core/dataFAST_ErrorHandler.json", None),
+    ("workflows/core/dataFAST.json", None),
+    ("workflows/core/dataFAST_ModuleOrchestrator.json", None),
+    ("workflows/core/dataFAST_splitter.json", None),
+    ("workflows/core/dataFAST_sequential_dates_controller.json", None),
+    ("workflows/core/dataFAST_collection_management.json", None),
 ]
 
 # Ruta del lanzador de cada processType, para la webhookUrl del blueprint. Batch y Little usan por ahora
@@ -280,7 +280,7 @@ def collect_workflows(cfg, only):
             wf = load_json(control)
             wf["name"] = wf.get("name") or f"{cfg.project.name}_control"
             items.append(("dataFAST/control.json", wf["name"], wf))
-        # Workflows del proyecto entero (p. ej. copias de workflows/templates_marketing/): se despliegan
+        # Workflows del proyecto entero (p. ej. copias de workflows/templates/marketing/): se despliegan
         # con el mismo parcheo que el resto (credenciales, errorWorkflow, URL interna)
         for f in sorted((cfg.project / "dataFAST" / "workflows").glob("*.json")):
             wf = load_json(f)

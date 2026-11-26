@@ -8,7 +8,7 @@ dataFAST se usa como **módulo de un proyecto de datos** (por ejemplo, como subm
 
 | Pieza | Qué es |
 | :--- | :--- |
-| `workflows/` | Los workflows generales (orquestador de módulos, orquestador de procesos, splitter, ejecutor de referencia, controlador de fechas y `dataFAST_ErrorHandler`) y las plantillas por tipo de proceso (`workflows/templates/`: batch, little, collection_management, control). |
+| `workflows/` | La fuente n8n: `core/` (se despliegan tal cual: orquestadores, splitter, controlador de fechas, `dataFAST_ErrorHandler` y `dataFAST_collection_management`) y `templates/` (se copian y adaptan por proceso: ejecutor, batch, little, control y `marketing/`). Ver [`workflows/README.md`](workflows/README.md). |
 | `collections/` | Esquemas, validadores, índices y diccionario de las colecciones `Datafastprocess` (blueprints), `Datafastoperationlogs` (máquina de estados) y `Datafastprocessmetrics` (métricas), con su toolkit `collections/scripts/db.sh`. |
 | `deploy/build/build_project.js` | Genera, desde la carpeta de cada proceso, su `Datafastprocess.json` y su workflow ejecutor (`--check` detecta generados editados a mano). |
 | `deploy/` | Despliegue por la API de n8n: credenciales por variables de entorno, copias parcheadas por ambiente (nunca en git) y registro de lo desplegado. Guía: [`deploy/README.md`](deploy/README.md). |

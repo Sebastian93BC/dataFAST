@@ -8,22 +8,22 @@
   ],
   "targets": [
     {
-      "repo": "workflows/dataFAST.json",
+      "repo": "workflows/core/dataFAST.json",
       "id": "FljVOsGWSXoI2y0x",
       "name": "dataFAST"
     },
     {
-      "repo": "workflows/dataFAST_splitter.json",
+      "repo": "workflows/core/dataFAST_splitter.json",
       "id": "x9tG1iDuSnmx5kM6",
       "name": "dataFAST_splitter"
     },
     {
-      "repo": "workflows/dataFAST_ErrorHandler.json",
+      "repo": "workflows/core/dataFAST_ErrorHandler.json",
       "id": "AbgAI4dfkto9XyCU",
       "name": "dataFAST_ErrorHandler"
     },
     {
-      "repo": "workflows/dataFAST_sequential_dates_controller.json",
+      "repo": "workflows/core/dataFAST_sequential_dates_controller.json",
       "id": "8aeoyWb0PG6IqfPc",
       "name": "dataFAST_sequential_dates_controller"
     },
@@ -33,12 +33,12 @@
       "name": "dataFAST_template_datafast_batch"
     },
     {
-      "repo": "workflows/templates/template_datafast_collection_management.json",
+      "repo": "workflows/core/dataFAST_collection_management.json",
       "id": "GD0etAE8zmtnXflw",
       "name": "dataFAST_collection_management"
     },
     {
-      "repo": "workflows/dataFAST_ModuleOrchestrator.json",
+      "repo": "workflows/core/dataFAST_ModuleOrchestrator.json",
       "id": "XcjnET2Ta8tt4rRg",
       "name": "dataFAST_ModuleOrchestrator"
     },

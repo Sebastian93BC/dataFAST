@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * build_marketing_templates.js - Plantillas del modulo de marketing (workflows/templates_marketing/).
+ * build_marketing_templates.js - Plantillas del modulo de marketing (workflows/templates/marketing/).
  *
  * Cada plantilla de marketing es su plantilla padre mas unas piezas propias declaradas en
- * workflows/templates_marketing/marketing.spec.json. Los nodos que no existen en el padre (las
+ * workflows/templates/marketing/marketing.spec.json. Los nodos que no existen en el padre (las
  * operaciones de marketing) se toman del propio archivo de la plantilla de marketing.
  *
  *   update            rehace cada plantilla de marketing sobre su padre actual y le devuelve sus piezas
@@ -19,7 +19,7 @@ const fs = require("fs");
 const path = require("path");
 
 const root = path.resolve(__dirname, "..", "..");
-const DIR = path.join(root, "workflows", "templates_marketing");
+const DIR = path.join(root, "workflows", "templates", "marketing");
 const SPEC_FILE = path.join(DIR, "marketing.spec.json");
 
 // Marcadores que sustituye el despliegue (deploy/patch.py) en cada ambiente
@@ -39,7 +39,7 @@ function loadSpec() {
   return readJson(SPEC_FILE).processes;
 }
 
-/** Procesos con workflow propio en templates_marketing (los demas usan un workflow compartido de la instancia). */
+/** Procesos con workflow propio en templates/marketing (los demas usan un workflow compartido de la instancia). */
 const ownWorkflows = () => loadSpec().filter((s) => s.file);
 
 /** Plantilla padre actual del proceso (copia). */

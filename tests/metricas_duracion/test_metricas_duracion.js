@@ -116,12 +116,12 @@ function stepSchema(id, step, name) {
   print("[INFO ] " + id + "  " + step + ": schema completo " + (conforms(name, FULL) ? "OK" : "NO cumple (defecto ajeno a este plan, p. ej. R-C2c)"));
 }
 
-const dataFAST = loadNodes("workflows/dataFAST.json");
-const errorHandler = loadNodes("workflows/dataFAST_ErrorHandler.json");
-const seqCtrl = loadNodes("workflows/dataFAST_sequential_dates_controller.json");
+const dataFAST = loadNodes("workflows/core/dataFAST.json");
+const errorHandler = loadNodes("workflows/core/dataFAST_ErrorHandler.json");
+const seqCtrl = loadNodes("workflows/core/dataFAST_sequential_dates_controller.json");
 const tBatch = loadNodes("workflows/templates/template_datafast_batch.json");
 const tLittle = loadNodes("workflows/templates/template_datafast_little.json");
-const tCM = loadNodes("workflows/templates/template_datafast_collection_management.json");
+const tCM = loadNodes("workflows/core/dataFAST_collection_management.json");
 
 function runScenario() {
   // ============================================================ dataFAST + ErrorHandler

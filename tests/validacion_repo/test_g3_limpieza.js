@@ -8,7 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 const root = path.resolve(__dirname, "..", "..");
-const load = (p) => JSON.parse(fs.readFileSync(path.join(root, "workflows", p + ".json"), "utf8"));
+const load = (p) => JSON.parse(fs.readFileSync(path.join(root, "workflows", (p.includes("/") ? p : "core/" + p) + ".json"), "utf8"));
 let total = 0, fails = 0;
 const check = (label, cond, detail = "") => { total++; if (cond) console.log(`  ✔ ${label}`); else { fails++; console.log(`  ✘ ${label} ${detail}`); } };
 const names = (w) => w.nodes.map((n) => n.name);
@@ -19,11 +19,11 @@ const GONE = {
   "dataFAST_sequential_dates_controller": ["NoOp_SequenceFailedEnd", "NoOp_SequenceSuccessEnd", "Trigger_Manual_Test", "Set_TestPayload"],
   "dataFAST_splitter": ["NoOp_EndLoop"],
   "templates/template_datafast_batch": ["Trigger_ManualTestController"],
-  "templates/template_datafast_collection_management": ["Trigger_ManualTest", "Code_TestPayload"],
+  "core/dataFAST_collection_management": ["Trigger_ManualTest", "Code_TestPayload"],
   "templates/template_datafast_little": ["Trigger_ManualTestLittle"],
 };
 const COUNT = { "dataFAST": 37, "dataFAST_ModuleOrchestrator": 22, "dataFAST_sequential_dates_controller": 33, "dataFAST_splitter": 17,
-  "templates/template_datafast_batch": 42 /* 40 tras G3; +2 netos en R-BATCH2 */, "templates/template_datafast_collection_management": 39, "templates/template_datafast_little": 24 };
+  "templates/template_datafast_batch": 42 /* 40 tras G3; +2 netos en R-BATCH2 */, "core/dataFAST_collection_management": 39, "templates/template_datafast_little": 24 };
 
 console.log("A. Nodos eliminados y conteo");
 for (const [f, gone] of Object.entries(GONE)) {
@@ -61,7 +61,7 @@ console.log("C. Cableado que rodeaba a los NoOp");
   const m = load("dataFAST_ModuleOrchestrator").connections.Loop_SplitStages.main;
   check("modulo: Loop_SplitStages mantiene sus dos salidas (done vacia, loop -> Code_PrepareStageDispatch)", m.length === 2 && m[0].length === 0 && m[1][0].node === "Code_PrepareStageDispatch");
   check("modulo y controlador de fechas: la entrada sigue siendo solo el webhook", load("dataFAST_ModuleOrchestrator").connections.Webhook_ModuleOrchestrator.main[0][0].node === "Code_InitParams" && load("dataFAST_sequential_dates_controller").connections.Webhook_SequentialDatesController.main[0][0].node === "Code_InitParams");
-  const c = load("templates/template_datafast_collection_management").connections;
+  const c = load("core/dataFAST_collection_management").connections;
   check("collection_management: el webhook del controlador sigue entrando en Code_ValidateAndInit", c.Webhook_CollectionMgmtController.main[0][0].node === "Code_ValidateAndInit");
   check("batch: el webhook del controlador sigue entrando en Code_InitControllerParams", load("templates/template_datafast_batch").connections.Webhook_BatchController.main[0][0].node === "Code_InitControllerParams");
   check("little: el webhook sigue entrando en Code_PrepareLittleStartContext", load("templates/template_datafast_little").connections.Webhook_LittleTrigger.main[0][0].node === "Code_PrepareLittleStartContext");
