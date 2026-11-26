@@ -209,7 +209,7 @@ Implementada en el repo y probada sin conexión; falta el despliegue real (ver "
 
 | Paso | Estado | Dónde |
 | :--- | :--- | :--- |
-| D8 | Pendiente: lo ejecuta el usuario, después de D15 | — |
+| D8 | Hecho el 2026-11-26: repo privado `git@github.com:Sebastian93BC/dataFAST.git` creado por el usuario; `origin` apunta a GitHub (el usuario decidió dejar de usar el remoto de GitLab); subidas `production`, `quality` y `development`; un clon nuevo pasa todas las pruebas sin conexión. Las ramas `legacy-*` quedan solo en local, sin upstream, y en el bundle. | GitHub |
 | D15 | Ejecutado el 2026-11-26 con los ajustes de ese día (ver arriba) | L1–L10 |
 | D0 | Hecho. Las únicas diferencias de fondo con SUICHE7B eran las URLs (el resto, credenciales e IDs parcheados). 9 nodos con `http://localhost:5678`; `resumeUrl` solo en los `n8nDomain`. R-URL1 resuelto en el repo. El banco de simulación reemplaza el ejemplo por la base de su instancia. | 6 workflows, `MKT_01`, docs, `test_g5_url_base.js` |
 | I5 | Hecho: `generate_process_json.js` admite `--input` y `--workflows-dir`. Para los proyectos de la plantilla, `build_project.js` (D12). | `collections/scripts/` |
@@ -227,6 +227,10 @@ Implementada en el repo y probada sin conexión; falta el despliegue real (ver "
 - `seed_sidisprocess.js` contra una base dummy: solo está comprobada su sintaxis.
 - Regresión de la simulación (S01, S08, S11, S20) con los workflows de D0 subidos a la instancia de desarrollo.
 - El piloto todavía no tiene procesos: depende de su paso 2 (simular el flujo de una tarea), y de D8 para tener el submódulo.
+
+### Cierre (2026-11-26)
+
+Cerrado por decisión del usuario con la fase 1 hecha y probada: generador (`build_project.js`), despliegue por la API (`deploy.py`) con IDs por nombre, ambiente local en Docker con n8n 1.89, despliegue real de `tests/proyecto_dfa` (siembra de blueprints idempotente, `01_base_demo` `SUCCESS`, ErrorHandler inactivo que se ejecuta ante un fallo), limpieza D15 y repositorio en GitHub (D8). La fase 2 y el despliegue del piloto pasan a `backlog.md` (sección «Fase 2 de `INTEGRACION-DFA`»); la regresión de la simulación, al plan `PRUEBAS-WORKFLOWS`.
 
 ### Fase 2: con lo que enseñe el piloto
 

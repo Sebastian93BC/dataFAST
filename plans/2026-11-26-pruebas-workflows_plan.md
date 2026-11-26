@@ -1,6 +1,6 @@
 # Plan: pruebas de punta a punta de todos los workflows (`PRUEBAS-WORKFLOWS`)
 
-Estado: `En Progreso` (pendiente de aprobación del usuario). Creado el 2026-11-26. Continúa el paso E8 de `ENTORNOS-PRUEBAS` y lo amplía a todos los workflows.
+Estado: `En Progreso` (pendiente de aprobación del usuario). Creado el 2026-11-26. Continúa el paso E8 de `ENTORNOS-PRUEBAS` y lo amplía a todos los workflows; al cerrar ese plan (2026-11-26) recoge también E1, E2 y E9.
 
 ## 1. Objetivo
 
@@ -58,7 +58,9 @@ Probar cada workflow de `workflows/core/` y de `workflows/templates/` en el n8n 
 | A3 | Migrar `escenarios.js` a `tests/e2e/run.js` sin `n8n_api.js` ni IDs fijos; S01–S10b, S19, S21–S25, S28 | Agente |
 | B1 | Plantillas `batch`, `little`, `collection_management` y `marketing` como copias por proceso; ¿las despliega `deploy.py`? (y pruebas sin conexión si hay que añadirlo) | Agente |
 | B2 | S11, S12, S14–S18, S20, S26, S27, S29; nuevos S30 (panel de control) y S31 (marketing real) | Agente |
-| C1 | `tests/run.sh e2e` (E1) y documentación: `tests/e2e/README.md`, `docs/knowledge/`, `CHANGELOG.md`; retirar `tests/simulation` cuando todo pase | Agente |
+| C0 | (E2 de `ENTORNOS-PRUEBAS`) Mover a `tests/db/` lo que toca la base (`test_errorhandler_metricas.js`, `tests/collection_management`, `tests/duration_metrics`) y actualizar los README (`tests/offline/README.md` aún dice «el agente escribe, tú ejecutas») | Agente |
+| C1 | (E1 de `ENTORNOS-PRUEBAS`) `tests/run.sh [offline\|db\|e2e]`: ejecuta el nivel, resume y sale con error si algo falla; `db` y `e2e` muestran el destino y se niegan si no es la base de pruebas. Documentación: `tests/e2e/README.md`, `docs/knowledge/`, `CHANGELOG.md`; retirar `tests/simulation` cuando todo pase | Agente |
+| C3 | (E9 de `ENTORNOS-PRUEBAS`) CI del nivel `offline` en GitHub Actions (el repo ya está en GitHub); `.gitignore`: `.github/*` con `!.github/workflows/` | Agente |
 | C2 | Modos y selección en la batería cuando `MODOS-SELECCION` F1 esté hecho | Agente |
 
 ## 6. Verificación
@@ -73,3 +75,11 @@ Probar cada workflow de `workflows/core/` y de `workflows/templates/` en el n8n 
 - Solo la base `DataFAST` del clúster dummy y solo documentos `zz_*`; nunca `drop()`.
 - Solo el n8n local; se crean y actualizan workflows `zz_*` y los generales con `deploy.py`; un workflow temporal de sonda se borra al terminar.
 - El archivo de variables no se lee ni se nombra en comandos: los scripts lo usan sin imprimir secretos.
+
+## Traspaso
+
+### 2026-11-26 · Claude Code
+Dónde quedó: plan escrito y registrado, **sin aprobar**: el usuario pidió dejarlo solo como plan; no hay nada implementado de A1–C3. Verificado hoy en el n8n local: humo `SUCCESS`, `01_base_demo` `SUCCESS` (47 s), ErrorHandler inactivo ejecutado ante un fallo (sonda `zz_test_errorhandler`, ya borrada). `tests/simulation/lib.js` resuelve las variables como `deploy.py`. El repo está en GitHub (`origin` = `git@github.com:Sebastian93BC/dataFAST.git`; `development`, `quality` y `production` subidas; un clon nuevo pasa las pruebas sin conexión). `MONGODB_DATABASE` ya está definido en el archivo de variables (comprobado solo el nombre).
+Decidido: el usuario deja de usar el remoto de GitLab (todas las ramas van a GitHub); las ramas `legacy-*` quedan solo en local, sin upstream, y en el bundle. Se cerraron `INTEGRACION-DFA` (fase 2 al `backlog.md`) y `ENTORNOS-PRUEBAS` (E1, E2 y E9 pasan aquí como C1, C0 y C3); `F2.1-PAUSED` queda `Sustituido`. Los nombres de cliente en la documentación no se tocan ahora («estamos trabajando en el módulo, después en despliegue lo resolvemos»).
+Siguiente paso: que el usuario apruebe este plan; luego A1 (`tests/proyecto_pruebas/` con procesos `zz_*`) y A2 (desplegar con `tests/deploy_local.py --project tests/proyecto_pruebas` y repetir el humo y S01).
+Abierto: aprobación del plan; segunda copia del bundle fuera del disco antes de borrar el proyecto de gitlab.com; rama por defecto de GitHub (quedó `development`; los PR van a `production`); colección `Datafastprocess` vacía en la base `bdv`, que puede borrar el usuario.

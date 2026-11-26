@@ -71,7 +71,11 @@ Orden: E1, E2 y E4 no dependen de nada. E7 y E8 requieren E3, E5 y E6.
 | E7 | **Despliegue real hecho por el usuario el 2026-11-26** desde `development`, paso a paso: `--only mongo` en la base `DataFAST` del dummy (creó `Datafastoperationlogs` y `Datafastprocessmetrics` con validador e índices, `collMod` en `Datafastprocess`, 2 blueprints insertados; la segunda pasada los actualizó: idempotente), `--only general` (6 generales; ErrorHandler `seiny6aKgm3infbc`, inactivo como corresponde) y `--only process` (2 ejecutores). Todos los `errorWorkflow` y el aviso del controlador de fechas apuntan al ErrorHandler real. Falta: volver a desplegar los generales tras quitar Gmail y las URLs viejas, y probar una corrida. |
 | E7 | Cerrado el 2026-11-26: humo `SUCCESS`, `01_base_demo` `SUCCESS` (47 s, 2 operaciones en orden) y el ErrorHandler inactivo se ejecuta ante un fallo (sonda temporal, borrada). `tests/simulation/lib.js` usa los valores por rama y la base de la URI, como `deploy.py`. |
 | E8 | Pasa al plan `PRUEBAS-WORKFLOWS` (todos los workflows, procesos de prueba desplegados con `deploy.py`). |
-| E1, E2, E9 | Pendientes. |
+| E1, E2, E9 | Pasan al plan `PRUEBAS-WORKFLOWS` (pasos C0, C1 y C3) al cerrar este plan el 2026-11-26. |
+
+## 8. Cierre (2026-11-26)
+
+Cerrado por decisión del usuario: hechos E3–E7 (n8n local en Docker 1.89 con sus credenciales, base de pruebas `DataFAST` en el clúster dummy, `N8N_VERSION`, despliegue real y primera corrida). E8 se amplió en `PRUEBAS-WORKFLOWS`, que también recoge E1, E2 y E9.
 
 **Respondido (2026-11-26): la API pública de n8n 1.89 no lista credenciales** (`openapi.yml` del n8n local: `/credentials` solo `POST`, `/credentials/{id}` solo `DELETE`; `GET /api/v1/credentials` → 405). Con 1.89, `deploy.py` usa `N8N_MONGO_CRED_ID` y `N8N_API_CRED_ID` (además de los nombres). Cierra la duda de D11 para esta versión.
 
