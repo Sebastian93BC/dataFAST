@@ -1162,7 +1162,7 @@ function writeResults(results) {
 }
 
 /**
- * Proceso de humo: confirma que el n8n de desarrollo lee la base sidisDataFast (la misma que este runner) antes de
+ * Proceso de humo: confirma que el n8n lee la misma base que este runner antes de
  * gastar una tanda. Usa un blueprint zz_sim_humo con una unica operacion inactiva: todos sus logs nacen SKIPPED, el
  * proceso cierra en SUCCESS sin despachar nada ni necesitar ejecutor. Si n8n leyera otra base, respondera 404
  * («No existe blueprint») porque zz_sim_humo solo existe aqui.
@@ -1181,7 +1181,7 @@ db.Datafastprocess.updateOne({ processName: "zz_sim_humo" }, { $set: {
   for (let i = 0; i < 12; i++) {
     await sleep(10000);
     const m = q(`print(EJSON.stringify({ m: db.Datafastprocessmetrics.findOne({ processName: "zz_sim_humo" }, { _id: 0, currentStatus: 1, currentProcessCustomId: 1 }) }, { relaxed: true }));`).m;
-    if (m && m.currentProcessCustomId === pcid && m.currentStatus === "SUCCESS") return { ok: true, detail: `n8n lee sidisDataFast (proceso de humo SUCCESS en ${(i + 1) * 10} s)` };
+    if (m && m.currentProcessCustomId === pcid && m.currentStatus === "SUCCESS") return { ok: true, detail: `n8n lee la base del banco (proceso de humo SUCCESS en ${(i + 1) * 10} s)` };
   }
   return { ok: false, detail: "el proceso de humo no llego a SUCCESS en 120 s: revisa n8n antes de lanzar la tanda" };
 }

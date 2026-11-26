@@ -48,7 +48,15 @@ const ENV_ALIASES = {
   N8N_API_CREDENTIALS_NAME: "N8N_API_CRED_NAME",
 };
 
-/** .env de la raíz del repo (sin prefijos de rama: este repo usa un solo n8n y una sola base) + entorno. */
+/** Rama cuyos valores <RAMA>__VAR se usan: DFA_BRANCH o la rama git actual (como deploy/deploy.py). */
+function currentBranch() {
+  if (process.env.DFA_BRANCH) return process.env.DFA_BRANCH;
+  const r = require("child_process").spawnSync("git", ["-C", repoRoot, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" });
+  return (r.stdout || "").trim() || "local";
+}
+
+/** .env de la raíz del repo + entorno, con la misma precedencia que deploy/deploy.py:
+ *  variable de entorno > <RAMA>__VAR > VAR. */
 function readEnv() {
   const file = path.join(repoRoot, ".env");
   const env = {};
@@ -57,6 +65,13 @@ function readEnv() {
       const m = line.match(/^\s*(?:export\s+)?([A-Za-z0-9_]+)\s*=\s*(.*)$/);
       if (!m) continue;
       env[m[1]] = m[2].trim().replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1");
+    }
+    const prefix = currentBranch().toUpperCase().replace(/[^A-Z0-9]/g, "_") + "__";
+    for (const k of Object.keys(env)) {
+      const p = k.match(/^([A-Z0-9_]+?)__([A-Za-z][A-Za-z0-9_]*)$/);
+      if (!p) continue;
+      if (p[1] + "__" === prefix) env[p[2]] = env[k];
+      delete env[k];
     }
   }
   for (const [k, v] of Object.entries(process.env)) if (/^(N8N_|DATAFAST_|MONGODB_)/.test(k) && v) env[k] = v;
@@ -115,8 +130,8 @@ function mongosh(env, script, { timeoutMs = 120000 } = {}) {
   const uri = env.DATAFAST_MONGO_URI || env.MONGODB_URI;
   const dbName = env.DATAFAST_MONGO_DB || env.MONGODB_DATABASE;
   if (!uri) fail("Falta MONGODB_URI (o DATAFAST_MONGO_URI) en .env.");
-  if (!dbName) fail("Falta MONGODB_DATABASE (o DATAFAST_MONGO_DB) en .env (la base de desarrollo).");
-  const prelude = `db = db.getSiblingDB(${JSON.stringify(dbName)});\n`;
+  // Sin nombre de base se usa la de la URI (como deploy/deploy.py).
+  const prelude = dbName ? `db = db.getSiblingDB(${JSON.stringify(dbName)});\n` : "";
   // Script en un archivo temporal propio (mongosh --file); se borra al terminar.
   const tmpDir = fs.mkdtempSync(path.join(require("os").tmpdir(), "sim-mongosh-"));
   const tmpFile = path.join(tmpDir, "script.js");
