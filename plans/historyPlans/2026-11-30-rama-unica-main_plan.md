@@ -1,6 +1,6 @@
 # Plan: una sola rama `main` y etiquetas de versión (`RAMA-MAIN`)
 
-`ID: RAMA-MAIN` | `Estado: En Progreso` | `Creado: 2026-11-30`
+`ID: RAMA-MAIN` | `Estado: Completado (2026-11-30)` | `Creado: 2026-11-30`
 
 ## 1. Objetivo
 
@@ -43,3 +43,12 @@ Fuera del alcance: las ramas `legacy-*` (locales, no se tocan) y el borrado de `
 - `git ls-remote origin main` → `545db40` o posterior.
 - `.gitmodules` dice `branch = main`.
 - Pruebas sin conexión en verde.
+
+## 6. Estado (2026-11-30)
+
+- R1–R5 hechos. **Commit de `main`: `580aa55`** (`chore: una sola rama main y etiquetas vX.Y.Z`), subido a `origin/main`.
+- R4: decisión del usuario, **`local` fijo** (las pruebas usan el n8n en Docker y el clúster dummy, que en la plantilla es el ambiente `local`, T25 y T40; `development` es un ambiente del cliente). El usuario cambia en su archivo de variables los prefijos `DEVELOPMENT__` a `LOCAL__`.
+- La capa de agentes se volvió a desplegar desde `universal-ide-agents@1253b60` (`main`): `check.py` sin avisos. Esa versión retira la regla `limites-tres-niveles` de la capa generada.
+- Pruebas sin conexión: todas en verde (`test_dfa_deploy.py` 77/77).
+- R5 cerrado: `main` es la rama por defecto en GitHub (`gh repo edit --default-branch main`, con la sesión guardada de `gh`: la variable `GITHUB_TOKEN` del entorno del usuario tiene un token inválido y `gh` la prioriza). Verificación: `git ls-remote --symref origin HEAD` → `refs/heads/main`; `git ls-remote origin main` → `580aa55`.
+- Pendiente del usuario: borrar `development`, `quality` y `production` en GitHub cuando quiera; cambiar los prefijos `DEVELOPMENT__` a `LOCAL__` en su archivo de variables; crear `v0.1.0` cuando lo decida.
