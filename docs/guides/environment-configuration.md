@@ -112,4 +112,6 @@ Se aceptan con un aviso que pide renombrarlos; conviene migrarlos.
 
 ## En este repo
 
-dataFAST se prueba con **un solo n8n local en Docker** (1.89.0, [`deploy/local/`](../../deploy/local/README.md)) y **un clúster MongoDB dummy** (la base de la rama `local` de la plantilla, con datos de muestra) para sus tres ramas (`development`, `quality`, `production`): su `.env` va sin prefijos y con `N8N_VERSION=1.89.0`. Los proyectos de cliente sí tienen un n8n por ambiente y usan prefijos.
+dataFAST tiene una sola rama, `main` (las versiones son etiquetas `vX.Y.Z`): no se despliega en un ambiente propio, lo usan los proyectos. Se prueba con **un solo n8n local en Docker** (1.89.0, [`deploy/local/`](../../deploy/local/README.md)) y **un clúster MongoDB dummy** (la base de la rama `local` de la plantilla, con datos de muestra), y `N8N_VERSION=1.89.0`. Los proyectos de cliente sí tienen un n8n por ambiente y usan prefijos.
+
+**Las pruebas usan el ambiente `local` por defecto**, no la rama activa de dataFAST: `tests/deploy_local.py` despliega `tests/proyecto_dfa` con `--branch local` y `tests/simulation/lib.js` lee los valores `LOCAL__*`. `--branch <ambiente>` (en `deploy_local.py`) o `DFA_BRANCH=<ambiente>` (en ambos) lo cambian. Los valores van sin prefijo o con `LOCAL__`.

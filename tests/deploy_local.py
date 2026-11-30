@@ -10,7 +10,11 @@ Uso (los argumentos pasan tal cual a deploy/deploy.py):
     python3 tests/deploy_local.py --dry-run
     python3 tests/deploy_local.py --only general
     python3 tests/deploy_local.py --process 01_base_demo
+
+Ambiente: `local` por defecto (no la rama activa de dataFAST, que es `main`); `--branch <ambiente>` o
+`DFA_BRANCH=<ambiente>` lo cambian.
 """
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -24,4 +28,6 @@ if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--env-file")]
     if "--project" not in args:
         args = ["--project", str(ROOT / "tests" / "proyecto_dfa")] + args
+    if not any(a == "--branch" or a.startswith("--branch=") for a in args):
+        args = ["--branch", os.environ.get("DFA_BRANCH") or "local"] + args
     sys.exit(subprocess.run([sys.executable, "-I", str(ROOT / "deploy" / "deploy.py"), "--env-file", str(ENV_FILE)] + args).returncode)

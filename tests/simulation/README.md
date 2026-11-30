@@ -1,6 +1,6 @@
 # Simulación de procesos en n8n (`VALIDACION-SIMULACION`)
 
-> **Pendiente (2026-11-26):** el banco pasa a correr contra el n8n local en Docker (`deploy/local/`) y una sola base MongoDB para las tres ramas, en lugar de la instancia de desarrollo `app.sidis.ai`. Los IDs de `n8n_targets.json` son de la instancia vieja: al montar el n8n local hay que recrear los workflows (con `deploy/deploy.py`) y refrescar esos IDs.
+> **Pendiente (2026-11-26):** el banco pasa a correr contra el n8n local en Docker (`deploy/local/`) y una sola base MongoDB (ambiente `local` por defecto), en lugar de la instancia de desarrollo `app.sidis.ai`. Los IDs de `n8n_targets.json` son de la instancia vieja: al montar el n8n local hay que recrear los workflows (con `deploy/deploy.py`) y refrescar esos IDs.
 
 Herramientas del plan `2026-11-13-validacion-y-simulacion_plan.md` (plan en `plans/`). Prueban de punta a punta la cadena dataFAST con procesos simulados que copian la forma de los procesos reales.
 

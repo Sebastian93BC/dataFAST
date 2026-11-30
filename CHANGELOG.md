@@ -125,6 +125,7 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 
 ### Changed
 
+- **Una sola rama `main`** (decisión del usuario, 2026-11-30): sin `quality`/`production` propias; PR a `main` y versiones como etiquetas `vX.Y.Z`. El submódulo `universal-ide-agents` sigue `main`. `tests/deploy_local.py` y `tests/simulation/lib.js` usan el ambiente `local` por defecto (antes, la rama activa de dataFAST); `--branch`/`DFA_BRANCH` lo cambian.
 - **ErrorHandler sin correo (beta 0.2.4, decisión del usuario):** el nodo `Gmail` pasa a `NoOp_Notify`, punto del aviso para otro canal de mensajería; fuera `DATAFAST_ALERT_EMAIL` y el parcheo del destinatario. El formato del aviso queda en su documentación.
 - **Sin URLs de la instancia vieja en los JSON:** notas adhesivas de `dataFAST`, `splitter`, `ModuleOrchestrator` y `sequential_dates_controller` sin enlaces a `app.sidis.ai`; `Config.baseUrl` del panel de control con la URL interna de ejemplo.
 - **Guías en inglés (nombres) y más cortas:** `environment-configuration.md` (con un bloque por rama listo para copiar al `.env` de un proyecto), `n8n-traceability.md` (reducida a la extensión n8n del estándar de la plantilla), `process-table-prompt.md`, `process-template-example.xlsx`.

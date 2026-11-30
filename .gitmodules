@@ -1,4 +1,4 @@
 [submodule ".modules/universal-ide-agents"]
 	path = .modules/universal-ide-agents
 	url = https://github.com/Sebastian93BC/universal-ide-agents.git
-	branch = production
+	branch = main

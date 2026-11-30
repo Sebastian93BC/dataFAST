@@ -19,7 +19,7 @@ dataFAST se usa como **módulo de un proyecto de datos** (por ejemplo, como subm
 
 ## Uso rápido (como módulo de un proyecto)
 
-Desde la raíz del proyecto, en la rama del ambiente (`local`, `development`, `quality`, `production`):
+Desde la raíz del proyecto, en la rama del ambiente **del proyecto** (`local`, `development`, `quality`, `production`; dataFAST no tiene ramas de ambiente):
 
 ```bash
 # 1. Generar los artefactos de cada proceso (revisar el diff y hacer commit)
@@ -41,5 +41,5 @@ El módulo lleva consigo toda su documentación (`docs/`: arquitectura, decision
 - Requisitos: `node`, `python3`, `mongosh`; Docker para el n8n local.
 - Base de datos: copiar `.env.example` a `.env` y usar `collections/scripts/db.sh` (`inspect`, `apply-validators`, `dict`…).
 - Pruebas sin conexión: `node tests/offline/test_*.js` y `python3 -I tests/offline/test_dfa_deploy.py`.
-- Ramas: `development` → `quality` → `production`. Las tres se prueban contra **un solo** n8n local (Docker) y **una sola** base MongoDB.
+- Ramas: una sola, `main`; los PR van a `main` y las versiones son etiquetas `vX.Y.Z` (la primera, `v0.1.0`). Las pruebas usan **un solo** n8n local (Docker) y **una sola** base MongoDB, como ambiente `local` (`--branch`/`DFA_BRANCH` lo cambian).
 - Convenciones completas para agentes y personas: [`AGENTS.md`](AGENTS.md). Documentación por workflow: `docs/workflows/`.

@@ -48,11 +48,9 @@ const ENV_ALIASES = {
   N8N_API_CREDENTIALS_NAME: "N8N_API_CRED_NAME",
 };
 
-/** Rama cuyos valores <RAMA>__VAR se usan: DFA_BRANCH o la rama git actual (como deploy/deploy.py). */
+/** Ambiente cuyos valores <AMBIENTE>__VAR se usan: DFA_BRANCH o `local` (no la rama de dataFAST, que es `main`). */
 function currentBranch() {
-  if (process.env.DFA_BRANCH) return process.env.DFA_BRANCH;
-  const r = require("child_process").spawnSync("git", ["-C", repoRoot, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" });
-  return (r.stdout || "").trim() || "local";
+  return process.env.DFA_BRANCH || "local";
 }
 
 /** .env de la raíz del repo + entorno, con la misma precedencia que deploy/deploy.py:
