@@ -7,6 +7,14 @@ src/DMS/01_base_demo/      operations/mongo/01_normaliza.mongodb, 02_enriquece.m
 src/DMS/02_resumen_demo/   operations/mongo/01_resume.mongodb + dataFAST/blueprint.csv
 ```
 
-`dataFAST/Datafastprocess.json` y `dataFAST/workflows/*.json` de cada proceso son **generados** por `deploy/build/build_project.js --project tests/proyecto_dfa`, y se versionan para que `--check` tenga contra qué comparar. Las operaciones son de ejemplo.
+`dataFAST/Datafastprocess.json`, `dataFAST/workflows/*.json` y `dataFAST/test/*.json` de cada proceso son **generados** por `deploy/build/build_project.js`, y se versionan para que `--check` tenga contra qué comparar. Las operaciones son de ejemplo.
 
-Lo usan `tests/offline/test_dfa_build_project.js` y `test_dfa_deploy.py` (copiándolo a un directorio temporal). Para un despliegue real en un n8n local, ver [`deploy/local/README.md`](../../deploy/local/README.md) y las variables de [`docs/guides/environment-configuration.md`](../../docs/guides/environment-configuration.md) (plantilla: [`.env.example`](../../.env.example)). Con el `.env` del repo: `python3 deploy/deploy.py --project tests/proyecto_dfa --env-file .env --branch local`.
+Su código de proyecto es `DEMO`: sus workflows se llaman `DEMO_DMS_01_base_demo`, `DEMO_DMS_01_base_demo_test_01_normaliza`… (T51). No tiene archivo de variables propio, así que el código se pasa como variable de entorno:
+
+```bash
+PROJECT_CODE=DEMO node deploy/build/build_project.js --project tests/proyecto_dfa [--check]
+```
+
+`tests/deploy_local.py` y las pruebas sin conexión se lo pasan solos.
+
+Lo usan `tests/offline/test_dfa_build_project.js` y `test_dfa_deploy.py` (copiándolo a un directorio temporal). Para un despliegue real en un n8n local, ver [`deploy/local/README.md`](../../deploy/local/README.md) y las variables de [`docs/guides/environment-configuration.md`](../../docs/guides/environment-configuration.md) (plantilla: [`.env.example`](../../.env.example)). Con el archivo de variables del repo: `python3 tests/deploy_local.py [--dry-run]`, que añade `--branch local` y `PROJECT_CODE=DEMO`.

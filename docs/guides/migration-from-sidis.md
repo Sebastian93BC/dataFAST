@@ -17,7 +17,7 @@ El 2026-11-26 el módulo se renombró (decisión D22 en [`design-decisions.md`](
 | Workflow | `Sidis_dataFAS_sequential_dates_controller` | `dataFAST_sequential_dates_controller` |
 | Workflow | `template_sidis_collection_management` | `dataFAST_collection_management` (en `workflows/core/`) |
 | Workflow | `Sidis_dataFAS_operations` (demo) y `Sidis_dataFast_Sync_Blueprint` | se retiran: el ejecutor lo genera `build_project.js` y no hay workflow de sincronización |
-| Ejecutor de un proceso | `Sidis_dataFAS_operations_<proceso>` o el nombre que tuviera | `<módulo>_<proceso>` (generado) |
+| Ejecutor de un proceso | `Sidis_dataFAS_operations_<proceso>` o el nombre que tuviera | `<PROJECT_CODE>_<módulo>_<proceso>` (generado; T51 de la plantilla) |
 | Plantillas | `template_sidis_batch`, `_little`, `_control`, `_operations` | `template_datafast_batch`, `_little`, `_control`, `_operations` |
 | Ruta de webhook | `sidis-dataFAST-entry` | `datafast-entry` |
 | Ruta de webhook | `sidis-little` | `datafast-little` |

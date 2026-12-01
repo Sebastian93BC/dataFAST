@@ -5,8 +5,10 @@ Paso D5 de `INTEGRACION-DFA`. Cada operación de un proceso se escribe primero e
 **La fuente es la forma de desarrollo.** Se edita esa y se adapta; nunca al revés. En un proyecto real, las tres versiones de un archivo de n8n que se editaron por separado quedaron más viejas que su original de Compass.
 
 **La adapta el generador** (`deploy/build/adapt_operation.js`, que llama `build_project.js`). La forma n8n de una operación no se guarda aparte. Vive solo en dos generados del proceso, en `src/<módulo>/<proceso>/dataFAST/` (T21 de la plantilla), y en los dos es el mismo nodo:
-- el ejecutor, `workflows/<módulo>_<proceso>.json`, con un nodo `MongoDB_<operación>` en la rama de cada operación;
-- un workflow de prueba por operación, `test/<operación>.json`, con un disparador manual y ese nodo.
+- el ejecutor, `workflows/<PROJECT_CODE>_<módulo>_<proceso>.json`, con un nodo `MongoDB_<operación>` en la rama de cada operación;
+- un workflow de prueba por operación, `test/<operación>.json` (en n8n, `<PROJECT_CODE>_<módulo>_<proceso>_test_<operación>`), con un disparador manual y ese nodo.
+
+El código del proyecto va delante de los dos nombres (T51 de la plantilla): ver [`deploy/README.md`](../../deploy/README.md#el-nombre-de-los-workflows-de-un-proceso-project_code).
 
 `build_project.js --check` falla si alguno no está al día con `operations/mongo/`. El orden de trabajo es este:
 1. `build_project.js` genera los dos workflows.

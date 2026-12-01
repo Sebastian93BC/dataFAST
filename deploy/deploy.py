@@ -15,8 +15,13 @@ operaciones (dataFAST/test/<operación>.json: disparador manual + el mismo nodo 
 que el ejecutor y sin activar: se prueban en n8n antes de desplegar el proceso. Un despliegue sin --only no los
 incluye.
 
+Los workflows de un proceso se llaman <PROJECT_CODE>_<módulo>_<proceso> (y ..._test_<operación> los de prueba,
+decisión T51 de la plantilla): el código lo pone build_project.js, que lo toma de PROJECT_CODE. Si ese n8n tiene
+todavía el ejecutor con el nombre anterior (<módulo>_<proceso>), el despliegue aborta: el nuevo tiene la misma ruta
+de webhook.
+
 Orden (sección 4.5 del plan):
-  0. Comprueba que lo generado está al día (build_project.js --check).
+  0. Comprueba que lo generado está al día (build_project.js --check, con el PROJECT_CODE de la rama).
   1. Colecciones de dataFAST: apply_validators.js (crea las que faltan; collMod e índices en las demás). Nunca drop().
   2. Datafastprocess: upsert por processName de cada src/<módulo>/<proceso>/dataFAST/Datafastprocess.json,
      con la webhookUrl del ambiente; createAt solo al insertar. Nunca borra un documento.
@@ -91,6 +96,8 @@ LAUNCHER_PATHS = {
 # Nombres anteriores al renombrado sidis -> dataFAST (D22). Si siguen en ese n8n, el despliegue crearía
 # duplicados que escuchan las mismas rutas de webhook: hay que migrar antes (docs/guides/migration-from-sidis.md).
 LEGACY_NAME = re.compile(r"^(Sidis_dataFAS|Sidis_dataFast|Sidis_ModuleOrchestrator|template_sidis_)")
+# Workflows de un proceso: src/<módulo>/<proceso>/dataFAST/workflows|test/<archivo>.json
+PROCESS_SOURCE = re.compile(r"^src/([^/]+)/([^/]+)/dataFAST/(workflows|test)/([^/]+)\.json$")
 
 
 class DeployError(Exception):
@@ -387,6 +394,20 @@ def collect_workflows(cfg, only):
     return items
 
 
+def pre_t51_names(items):
+    """{nombre anterior a T51: (nombre nuevo, es de prueba)}: <módulo>_<proceso> y <módulo>_<proceso>_test_<op>."""
+    out = {}
+    for source, name, _ in items:
+        m = PROCESS_SOURCE.match(source.replace(os.sep, "/"))
+        if not m:
+            continue
+        is_test = m.group(3) == "test"
+        old = f"{m.group(1)}_{m.group(2)}" + (f"_test_{m.group(4)}" if is_test else "")
+        if old != name:
+            out[old] = (name, is_test)
+    return out
+
+
 def seed_documents(cfg):
     docs = []
     selection = getattr(cfg, "selection", None)
@@ -484,6 +505,20 @@ def deploy_workflows(cfg, only, result, warnings):
                               "repite con --allow-legacy.")
         if legacy:
             warnings.append("siguen en ese n8n workflows con nombre anterior (--allow-legacy): " + ", ".join(legacy))
+        # Nombres anteriores al código del proyecto (T51): el despliegue es por nombre, así que no los reemplaza
+        renamed = {old: v for old, v in pre_t51_names(items).items() if old in ids_by_name}
+        old_exec = sorted(f"{old} (ahora {new})" for old, (new, is_test) in renamed.items() if not is_test)
+        old_test = sorted(old for old, (_, is_test) in renamed.items() if is_test)
+        if old_exec and not cfg.allow_legacy:
+            raise DeployError("ese n8n tiene ejecutores con el nombre anterior al código del proyecto (T51): "
+                              + ", ".join(old_exec) + ". El nuevo tiene la misma ruta de webhook y no podría activarse. "
+                              "Bórralos en n8n antes de desplegar (deploy/README.md); si ya están inactivos y lo has "
+                              "comprobado, repite con --allow-legacy.")
+        if old_exec:
+            warnings.append("siguen en ese n8n ejecutores con el nombre anterior a T51 (--allow-legacy): " + ", ".join(old_exec))
+        if old_test:
+            warnings.append("siguen en ese n8n workflows de prueba con el nombre anterior a T51: " + ", ".join(old_test)
+                            + ". No tienen webhook y no estorban; bórralos en n8n cuando quieras.")
 
     needed = sorted({t for _, _, wf in items for t in patch.credential_types(wf)})
     credentials = resolve_credentials(cfg, api, needed, warnings)
@@ -583,7 +618,8 @@ def main(argv=None):
     ap.add_argument("--module", action="append", metavar="NOMBRE", help="solo los procesos de este módulo (repetible)")
     ap.add_argument("--skip-mongo", action="store_true", help="no toca MongoDB (pasos 1 y 2)")
     ap.add_argument("--allow-legacy", action="store_true",
-                    help="despliega aunque ese n8n tenga workflows Sidis_* anteriores al renombrado")
+                    help="despliega aunque ese n8n tenga workflows Sidis_* anteriores al renombrado, o ejecutores con "
+                         "el nombre anterior al código del proyecto (T51), ya inactivos")
     ap.add_argument("--skip-check", action="store_true", help="no comprueba que lo generado esté al día")
     ap.add_argument("--result", help="copia del registro del despliegue en esta ruta")
     args = ap.parse_args(argv)
@@ -614,9 +650,14 @@ def main(argv=None):
         if not args.skip_check:
             # Con una selección se comprueban solo esos procesos: otro a medio editar no la bloquea
             targets = [None] if cfg.selection is None else [str(d.relative_to(cfg.project)) for d in cfg.selection]
+            # El código del proyecto que resuelve el despliegue (también con --env-file): build_project.js lo exige
+            check_env = dict(os.environ)
+            if cfg.get("PROJECT_CODE"):
+                check_env["PROJECT_CODE"] = cfg.get("PROJECT_CODE")
             for target in targets:
                 cmd = ["node", str(REPO / "deploy" / "build" / "build_project.js"), "--project", str(cfg.project), "--check"]
-                r = subprocess.run(cmd + (["--process", target] if target else []), capture_output=True, text=True)
+                r = subprocess.run(cmd + (["--process", target] if target else []), capture_output=True, text=True,
+                                   env=check_env)
                 print((r.stdout + r.stderr).strip())
                 if r.returncode != 0:
                     raise DeployError("lo generado no está al día con sus blueprints (ver arriba).")

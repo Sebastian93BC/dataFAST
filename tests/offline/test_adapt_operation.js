@@ -103,10 +103,11 @@ fs.mkdirSync(path.join(pdir, "dataFAST"), { recursive: true });
 fs.copyFileSync(FIXTURE, path.join(pdir, "operations", "mongo", "00_tasas_demo.mongodb"));
 fs.writeFileSync(path.join(pdir, "operations", "mongo", "01_borra.mongodb"), cases[2][2].replace(/00_tasas_demo/g, "01_borra"));
 fs.writeFileSync(path.join(pdir, "dataFAST", "blueprint.csv"), "operationName,processStage,dependencies\n00_tasas_demo,1,\n01_borra,2,00_tasas_demo\n");
+process.env.PROJECT_CODE = "DEMO"; // el código del proyecto (T51), delante del nombre de sus workflows
 const res = build({ project: proj, process: null, check: false });
 check("sin errores", res.errors.length === 0, res.errors.join("; "));
 const fileOf = (rel) => Object.entries(res.files).find(([f]) => f.endsWith(rel));
-const ex = JSON.parse(fileOf(path.join("workflows", "DMS_01_demo.json"))[1]);
+const ex = JSON.parse(fileOf(path.join("workflows", "DEMO_DMS_01_demo.json"))[1]);
 const testWf = fileOf(path.join("test", "00_tasas_demo.json"));
 check("el ejecutor lleva MongoDB_00_tasas_demo y NoOp_01_borra_aggregation", ex.nodes.some((n) => n.name === "MongoDB_00_tasas_demo")
   && ex.nodes.some((n) => n.name === "NoOp_01_borra_aggregation" && n.type === "n8n-nodes-base.noOp"));
@@ -120,7 +121,7 @@ if (testWf) {
   const a = ex.nodes.find((n) => n.name === "MongoDB_00_tasas_demo");
   const b = t.nodes.find((n) => n.name === "MongoDB_00_tasas_demo");
   check("workflow de prueba: disparador manual conectado al nodo, inactivo, sin errorWorkflow",
-    t.name === "DMS_01_demo_test_00_tasas_demo" && t.active === false && t.nodes[0].type === "n8n-nodes-base.manualTrigger"
+    t.name === "DEMO_DMS_01_demo_test_00_tasas_demo" && t.active === false && t.nodes[0].type === "n8n-nodes-base.manualTrigger"
       && t.connections.Trigger_Manual.main[0][0].node === "MongoDB_00_tasas_demo" && !("errorWorkflow" in t.settings));
   check("el nodo de la prueba es idéntico al del ejecutor (salvo id y posición)", !!a && !!b && strip(a) === strip(b));
 }

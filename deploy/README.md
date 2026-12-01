@@ -29,6 +29,25 @@ python3 .modules/dataFAST/deploy/deploy.py --project .                          
 
 Opciones: `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only general|process|mongo|test`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`.
 
+### El nombre de los workflows de un proceso (`PROJECT_CODE`)
+
+Los workflows que genera `build_project.js` llevan delante el código del proyecto, para reconocerlos en n8n (decisión T51 de la plantilla):
+
+| Workflow | Nombre | Archivo |
+| :--- | :--- | :--- |
+| Ejecutor del proceso | `<PROJECT_CODE>_<módulo>_<proceso>`, p. ej. `SB7_DMS_01_transactions` | `src/<módulo>/<proceso>/dataFAST/workflows/<nombre>.json` |
+| Prueba de una operación | `<PROJECT_CODE>_<módulo>_<proceso>_test_<operación>`, p. ej. `SB7_DMS_01_transactions_test_00_bcv_rates` | `src/<módulo>/<proceso>/dataFAST/test/<operación>.json` |
+
+El código sale de `PROJECT_CODE`: la variable de entorno o, si no está, la línea **sin prefijo de rama** del `.env` del proyecto, donde la pone la plantilla (no es secreto). Es el mismo en todas las ramas, así que lo generado sigue siendo igual en todas. Si falta, solo está con prefijo o no cumple la regla de la plantilla (mayúsculas y números, de 2 a 10, empezando por letra), `build_project.js` lo dice y no genera nada. El `--check` del paso 0 usa el `PROJECT_CODE` que resuelve el despliegue, también con `--env-file`.
+
+Qué cambia con el nombre y qué no:
+
+- **Webhook:** nada. La ruta del ejecutor sigue siendo `/webhook/<processName>`, sin el código: es la que arma el splitter (`HTTP_CallExecutor`) con el `processName` del log.
+- **`Datafastprocess`:** nada. `processName`, `moduleName` y la `webhookUrl` (la del lanzador según el `processType`) no llevan el código, así que no hay que volver a sembrar.
+- **ErrorHandler:** su lógica no cambia. Reconoce el ejecutor por el nodo `Webhook_ReceiveSingleOp` y por los IDs de ejecución, no por el nombre del workflow. El nombre nuevo aparece en el aviso (`failedWorkflowName`) y, si la caída fue de infraestructura y no hay log que sellar, como `operationName` del error en `Datafastprocessmetrics`.
+- **Lo que ya estaba desplegado con el nombre anterior** (`DMS_01_transactions`): el despliegue va por nombre exacto y nunca borra, así que no lo reemplaza. Si ese n8n tiene el ejecutor con el nombre anterior, el despliegue aborta y lo nombra, porque el nuevo tendría la misma ruta de webhook y no podría activarse. Bórralo en n8n y vuelve a desplegar; si ya está inactivo y lo has comprobado, `--allow-legacy` sigue con un aviso. Un workflow de prueba con el nombre anterior solo da un aviso, porque no tiene webhook: bórralo cuando quieras.
+- **Los archivos generados:** al regenerar, `build_project.js` borra de `dataFAST/workflows/` y `dataFAST/test/` los `.json` que ya no genera ningún blueprint (el ejecutor con el nombre anterior) y dice cuáles. `--check` los señala como sobrantes y no borra nada.
+
 ### Probar una operación antes de desplegar el proceso
 
 `build_project.js` pone en el ejecutor el nodo de cada operación de `operations/mongo/` (`MongoDB_<operación>`) y genera, además, un workflow de prueba por operación en `src/<módulo>/<proceso>/dataFAST/test/<operación>.json`: un disparador manual y **el mismo nodo**. `--only test` despliega solo esos workflows, parcheados como el ejecutor (la misma credencial) y sin activar. En n8n se abre el de la operación y se ejecuta con *Test workflow*. Después se despliega el proceso: el nodo es idéntico. Un despliegue sin `--only test` no los incluye. Cómo se adapta cada operación y qué queda todavía con el nodo vacío: [`docs/guides/n8n-adaptation.md`](../docs/guides/n8n-adaptation.md) §1.8 y §1.9.
@@ -59,7 +78,7 @@ Si ese n8n todavía tiene workflows `Sidis_*` o `template_sidis_*`, el despliegu
 5. Activación de los que tienen webhook o disparador por tiempo (un `PUT` los deja inactivos).
 6. Registro en `dataFAST/.deploy/<rama>/deploy-result.json` (el último despliegue) y `workflow-ids.json` (el ID de cada workflow en ese n8n, acumulado entre despliegues parciales: ahí está, por ejemplo, el del `ErrorHandler`). En `deploy-result.json`: commit de dataFAST (y si tenía cambios sin commit), rama, y por workflow su nombre, origen, id, acción y si quedó activo. `dfa deploy` lo lleva a `plans/`.
 
-Cada workflow se busca por **nombre exacto** en ese n8n: `PUT` si existe, `POST` si no. Nunca se borra un workflow. Si hay dos con el mismo nombre, se aborta.
+Cada workflow se busca por **nombre exacto** en ese n8n: `PUT` si existe, `POST` si no. Nunca se borra un workflow. Si hay dos con el mismo nombre, se aborta. Por eso un cambio de nombre deja el workflow anterior en n8n: ver [el nombre de los workflows de un proceso](#el-nombre-de-los-workflows-de-un-proceso-project_code).
 
 ## Parámetros de cada ambiente
 
@@ -69,6 +88,7 @@ Todo sale de variables con nombres normalizados: la tabla completa, la precedenc
 - **n8n:** `N8N_API_URL` (la API pública), `N8N_BASE_URL` (la URL interna para las llamadas entre workflows; puede llevar ruta, sin barra final).
 - **Credenciales dentro de n8n**, por nombre: `N8N_MONGO_CRED_NAME`, `N8N_API_CRED_NAME`; `N8N_*_CRED_ID` solo si la API no lista credenciales (n8n 1.89 no las lista: ahí van el nombre y el ID).
 - **Base:** `DATAFAST_MONGO_DB`.
+- **Proyecto:** `PROJECT_CODE`, sin prefijo de rama (lo pone la plantilla): el código delante del nombre de los workflows de cada proceso.
 - Precedencia: variable de entorno > `<RAMA>__VAR` > `VAR`. Sin prefijos, el valor vale para todas las ramas. Con `--env-file` se usa otro archivo en lugar de `<proyecto>/.env`.
 
 ## Qué se parchea en la copia

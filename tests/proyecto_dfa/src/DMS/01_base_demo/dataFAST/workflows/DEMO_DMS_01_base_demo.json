@@ -1,11 +1,11 @@
 {
-  "name": "DMS_02_resumen_demo",
+  "name": "DEMO_DMS_01_base_demo",
   "active": true,
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
-        "path": "02_resumen_demo",
+        "path": "01_base_demo",
         "responseMode": "responseNode",
         "options": {}
       },
@@ -15,9 +15,9 @@
         1000,
         760
       ],
-      "id": "4a5e476e-52ae-41c7-a9ff-407379fdd3e5",
+      "id": "8d765162-d021-4bb5-91a3-b0a3b65dd23f",
       "name": "Webhook_ReceiveSingleOp",
-      "webhookId": "ed4455a4-777d-4044-91a6-609dd20df1c7"
+      "webhookId": "21c346c1-87d3-48e5-8fb6-9b6ff94189bb"
     },
     {
       "parameters": {
@@ -33,7 +33,7 @@
         1240,
         760
       ],
-      "id": "4238b2dc-5bbd-4c19-ab4d-b000c50861ef",
+      "id": "c3aa2d6f-bf01-4b98-b298-e29acd142284",
       "name": "Respond_ReturnExecutionId",
       "alwaysOutputData": true
     },
@@ -47,7 +47,7 @@
         1460,
         760
       ],
-      "id": "d02ebf4a-67ee-48bb-ac9d-744410099d56",
+      "id": "6f3cd4ba-d667-48e9-9208-ef69e2b7110b",
       "name": "Code_PrepareRunning"
     },
     {
@@ -67,7 +67,7 @@
         1680,
         760
       ],
-      "id": "85d383c9-f8f8-4eea-b5f7-6302f1592880",
+      "id": "f7f4799c-f246-4f5d-8d92-5eb841ae0d94",
       "name": "MongoDB_UpdateToRunning",
       "credentials": {
         "mongoDb": {
@@ -90,9 +90,9 @@
                 },
                 "conditions": [
                   {
-                    "id": "864d424e-231f-451f-bb91-82bde6203396",
+                    "id": "9fde2383-f082-43bd-b485-2d0621744957",
                     "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
-                    "rightValue": "01_resume",
+                    "rightValue": "01_normaliza",
                     "operator": {
                       "type": "string",
                       "operation": "equals"
@@ -102,7 +102,31 @@
                 "combinator": "and"
               },
               "renameOutput": true,
-              "outputKey": "01_resume"
+              "outputKey": "01_normaliza"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "76668c82-b13e-4c54-88f2-ccaacf3cc6e9",
+                    "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
+                    "rightValue": "02_enriquece",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "02_enriquece"
             }
           ]
         },
@@ -116,7 +140,7 @@
         1880,
         740
       ],
-      "id": "4e595171-7d8a-4e72-adfb-b504c5ad1c33",
+      "id": "bd501286-412e-4b47-a271-1bb95c5ddc18",
       "name": "Switch_RouteOperation"
     },
     {
@@ -129,7 +153,7 @@
         2420,
         760
       ],
-      "id": "08c29eaa-2b73-4ba0-995d-84a0df8d76f5",
+      "id": "1e568ccb-41ca-4301-b25e-87f3c56993a2",
       "name": "Code_CalculateDuration"
     },
     {
@@ -148,7 +172,7 @@
         2640,
         760
       ],
-      "id": "149a5a7d-5c0e-4e9c-b1c5-b0b924938b7e",
+      "id": "cfc5c8a2-9fb2-42fa-9fc0-135c7ffbc09b",
       "name": "MongoDB_UpdateToCompleted",
       "credentials": {
         "mongoDb": {
@@ -165,9 +189,9 @@
       "typeVersion": 2,
       "position": [
         2180,
-        940
+        1020
       ],
-      "id": "d1512146-bfdc-465f-9151-f81f4e13a42b",
+      "id": "9e829165-e67c-4196-bf38-1dfd0e4029a6",
       "name": "Code_UnroutedFailure"
     },
     {
@@ -184,9 +208,9 @@
       "typeVersion": 1.1,
       "position": [
         2400,
-        940
+        1020
       ],
-      "id": "0f043485-a182-443b-99ae-d2a8a6b387f1",
+      "id": "ae48744b-e6a1-48d5-afbc-b502cfe60872",
       "name": "MongoDB_MarkUnrouted",
       "credentials": {
         "mongoDb": {
@@ -198,12 +222,12 @@
     {
       "parameters": {
         "operation": "aggregate",
-        "collection": "base_demo",
-        "query": "={{ JSON.stringify(\n// 01_resume: generado por build_project.js desde operations/mongo/01_resume.mongodb. No editar: se edita la operación y se regenera.\n[\n  { \"$group\": { \"_id\": \"$day\", \"total\": { \"$sum\": \"$amount\" } } },\n  {\n    \"$merge\": { \"into\": \"resumen_demo\", \"on\": \"_id\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" }\n  }\n]\n) }}"
+        "collection": "raw_demo",
+        "query": "={{ JSON.stringify(\n// 01_normaliza: generado por build_project.js desde operations/mongo/01_normaliza.mongodb. No editar: se edita la operación y se regenera.\n[\n  { \"$match\": { \"day\": \"2026-03-01\" } },\n  { \"$project\": { \"_id\": 1, \"amount\": 1, \"day\": 1 } },\n  {\n    \"$merge\": { \"into\": \"base_demo\", \"on\": \"_id\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" }\n  }\n]\n) }}"
       },
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
-      "name": "MongoDB_01_resume",
+      "name": "MongoDB_01_normaliza",
       "alwaysOutputData": true,
       "credentials": {
         "mongoDb": {
@@ -213,9 +237,31 @@
       },
       "position": [
         2180,
-        740
+        660
       ],
-      "id": "d31a1add-1261-49b5-9a5d-a0e1b9dbbff6"
+      "id": "c4b3c19d-2091-412f-a46a-bdd523c717fb"
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "base_demo",
+        "query": "={{ JSON.stringify(\n// 02_enriquece: generado por build_project.js desde operations/mongo/02_enriquece.mongodb. No editar: se edita la operación y se regenera.\n[\n  { \"$set\": { \"amountUsd\": { \"$divide\": [\"$amount\", 36.5] } } },\n  {\n    \"$merge\": { \"into\": \"base_demo\", \"on\": \"_id\", \"whenMatched\": \"merge\", \"whenNotMatched\": \"discard\" }\n  }\n]\n) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "name": "MongoDB_02_enriquece",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "position": [
+        2180,
+        820
+      ],
+      "id": "a9f6b248-4603-4e84-a870-817e45972b0d"
     }
   ],
   "connections": {
@@ -267,7 +313,14 @@
       "main": [
         [
           {
-            "node": "MongoDB_01_resume",
+            "node": "MongoDB_01_normaliza",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MongoDB_02_enriquece",
             "type": "main",
             "index": 0
           }
@@ -303,7 +356,18 @@
         ]
       ]
     },
-    "MongoDB_01_resume": {
+    "MongoDB_01_normaliza": {
+      "main": [
+        [
+          {
+            "node": "Code_CalculateDuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_02_enriquece": {
       "main": [
         [
           {

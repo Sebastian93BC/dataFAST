@@ -6,7 +6,7 @@
 
 El despliegue lee el `.env` de la raíz del proyecto (o el que indiques con `--env-file`). Ese archivo nunca se versiona.
 
-**Quién define qué.** La plantilla define las variables del proyecto, las que usan varias herramientas: `PROJECT_CODE`, `ENVIRONMENT`, `MONGODB_URI` y `MONGODB_DATABASE`. Cada herramienta documenta su propio bloque; el de dataFAST son las `N8N_*` y las `DATAFAST_*`. dataFAST usa la base del proyecto (`MONGODB_URI`, `MONGODB_DATABASE`); `DATAFAST_MONGO_URI`/`DATAFAST_MONGO_DB` solo hacen falta si dataFAST tiene que usar otra base, y entonces ganan.
+**Quién define qué.** La plantilla define las variables del proyecto, las que usan varias herramientas: `PROJECT_CODE`, `ENVIRONMENT`, `MONGODB_URI` y `MONGODB_DATABASE`. Cada herramienta documenta su propio bloque; el de dataFAST son las `N8N_*` y las `DATAFAST_*`. dataFAST usa `PROJECT_CODE` para el nombre de los workflows de cada proceso (`<PROJECT_CODE>_<módulo>_<proceso>`, decisión T51 de la plantilla) y la base del proyecto (`MONGODB_URI`, `MONGODB_DATABASE`); `DATAFAST_MONGO_URI`/`DATAFAST_MONGO_DB` solo hacen falta si dataFAST tiene que usar otra base, y entonces ganan.
 
 **A. Proyecto de `template-data-flow-automation`** (tiene `.copier-answers.yml` en la raíz). El proyecto ya trae su `.env.example` y su `.gitignore` excluye el `.env`. **No copies el de dataFAST encima:** añade al final de tu `.env` el bloque de abajo y rellénalo, sin repetir la base. Los secretos **no** van en el `.env`: llegan del llavero a través de `dfa`, como variables de entorno (decisión T30 de la plantilla). Si el `.env` trae alguno, `deploy.py` lo ignora y avisa.
 
@@ -82,6 +82,7 @@ Si el proyecto no trae la base (caso B), añade también `<RAMA>__MONGODB_DATABA
 
 | Variable | Secreto | Obligatoria | Qué es | Ejemplo | La usan |
 | :--- | :---: | :---: | :--- | :--- | :--- |
+| `PROJECT_CODE` | no | sí | Código del proyecto (lo define la plantilla). Va **sin prefijo de rama**: es el mismo en todas. Va delante del nombre de los workflows de cada proceso: `<PROJECT_CODE>_<módulo>_<proceso>` y `…_test_<operación>` (T51). Mayúsculas y números, de 2 a 10, empezando por letra. Sin él, `build_project.js` no genera. | `SB7` | `build_project.js`, `deploy.py` (comprobación del paso 0) |
 | `N8N_API_KEY` | sí | sí | API key del n8n del ambiente (Settings → n8n API). | — | `deploy.py`, `tests/simulation` |
 | `MONGODB_URI` | sí | para MongoDB | Cadena de conexión de la base del proyecto en ese ambiente (la define la plantilla). | `mongodb+srv://usuario:password@cluster.mongodb.net` | `deploy.py` (colecciones y blueprints), `collections/scripts/db.sh`, `tests/simulation` |
 | `MONGODB_DATABASE` | no | recomendada | Base de trabajo, si no es la de la URI. | `datafast` | igual que la anterior |
@@ -114,4 +115,4 @@ Se aceptan con un aviso que pide renombrarlos; conviene migrarlos.
 
 dataFAST tiene una sola rama, `main` (las versiones son etiquetas `vX.Y.Z`): no se despliega en un ambiente propio, lo usan los proyectos. Se prueba con **un solo n8n local en Docker** (1.89.0, [`deploy/local/`](../../deploy/local/README.md)) y **un clúster MongoDB dummy** (la base de la rama `local` de la plantilla, con datos de muestra), y `N8N_VERSION=1.89.0`. Los proyectos de cliente sí tienen un n8n por ambiente y usan prefijos.
 
-**Las pruebas usan el ambiente `local` por defecto**, no la rama activa de dataFAST: `tests/deploy_local.py` despliega `tests/proyecto_dfa` con `--branch local` y `tests/simulation/lib.js` lee los valores `LOCAL__*`. `--branch <ambiente>` (en `deploy_local.py`) o `DFA_BRANCH=<ambiente>` (en ambos) lo cambian. Los valores van sin prefijo o con `LOCAL__`.
+**Las pruebas usan el ambiente `local` por defecto**, no la rama activa de dataFAST: `tests/deploy_local.py` despliega `tests/proyecto_dfa` con `--branch local` y `tests/simulation/lib.js` lee los valores `LOCAL__*`. `--branch <ambiente>` (en `deploy_local.py`) o `DFA_BRANCH=<ambiente>` (en ambos) lo cambian. Los valores van sin prefijo o con `LOCAL__`. El proyecto de prueba tiene el código `DEMO` (sus workflows son `DEMO_DMS_…`): `deploy_local.py` se lo pasa como `PROJECT_CODE`, así que el `PROJECT_CODE` del archivo de variables del repo no cuenta para él.

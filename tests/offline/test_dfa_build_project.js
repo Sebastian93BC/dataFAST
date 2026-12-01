@@ -3,6 +3,7 @@
  * test_dfa_build_project.js — prueba local de build_project.js (plan INTEGRACION-DFA, D12 e I5).
  *
  * Trabaja sobre copias de tests/proyecto_dfa en un directorio temporal. No toca n8n ni MongoDB.
+ * El proyecto de prueba tiene PROJECT_CODE DEMO (T51): se pasa como variable de entorno.
  * Uso: node tests/offline/test_dfa_build_project.js
  */
 const fs = require("fs");
@@ -21,9 +22,16 @@ function copyFixture() {
   fs.cpSync(FIXTURE, dir, { recursive: true, filter: (src) => !src.includes(`${path.sep}.deploy`) });
   return dir;
 }
+// Entorno sin PROJECT_CODE heredado; code === null: sin la variable (la toma del archivo de variables, si lo hay)
 function run(project, ...args) {
+  return runWith("DEMO", project, ...args);
+}
+function runWith(code, project, ...args) {
+  const env = { ...process.env };
+  delete env.PROJECT_CODE;
+  if (code !== null) env.PROJECT_CODE = code;
   try {
-    return { code: 0, out: execFileSync("node", [BUILD, "--project", project, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) };
+    return { code: 0, out: execFileSync("node", [BUILD, "--project", project, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env }) };
   } catch (e) {
     return { code: e.status, out: (e.stdout || "") + (e.stderr || "") };
   }
@@ -46,8 +54,12 @@ console.log("B. Lo que sale de la carpeta y del blueprint");
   check("dependencias del blueprint", JSON.stringify(doc.operations[1].dependencies) === '["01_normaliza"]');
   check("sin valores de ambiente ni fechas", !("webhookUrl" in doc) && !("createAt" in doc) && !("updateAt" in doc));
   check("enteros tipados (EJSON)", doc.moduleStage.$numberInt === "1");
-  const wf = JSON.parse(fs.readFileSync(proc(p, "01_base_demo", "dataFAST", "workflows", "DMS_01_base_demo.json"), "utf8"));
+  const wf = JSON.parse(fs.readFileSync(proc(p, "01_base_demo", "dataFAST", "workflows", "DEMO_DMS_01_base_demo.json"), "utf8"));
+  check("ejecutor <PROJECT_CODE>_<módulo>_<proceso> (T51)", wf.name === "DEMO_DMS_01_base_demo", wf.name);
   check("ejecutor con el nodo de entrada que reconoce el ErrorHandler", wf.nodes.some((n) => n.name === "Webhook_ReceiveSingleOp" && n.parameters.path === "01_base_demo"));
+  check("la ruta del webhook sigue siendo el processName, sin el código", wf.nodes.find((n) => n.name === "Webhook_ReceiveSingleOp").parameters.path === "01_base_demo");
+  const test = JSON.parse(fs.readFileSync(proc(p, "01_base_demo", "dataFAST", "test", "01_normaliza.json"), "utf8"));
+  check("prueba <PROJECT_CODE>_<módulo>_<proceso>_test_<operación> (T51)", test.name === "DEMO_DMS_01_base_demo_test_01_normaliza", test.name);
   check("ejecutor con la credencial de ejemplo (la cambia el despliegue)", wf.nodes.filter((n) => n.credentials).every((n) => n.credentials.mongoDb.id === "1"));
   const again = run(p);
   check("regenerar no cambia nada (ids deterministas)", again.code === 0 && !again.out.includes("↻"), again.out);
@@ -99,22 +111,59 @@ console.log("E. processName único en el proyecto");
 console.log("F. --check");
 {
   const p = copyFixture();
-  const wf = proc(p, "02_resumen_demo", "dataFAST", "workflows", "DMS_02_resumen_demo.json");
+  const wf = proc(p, "02_resumen_demo", "dataFAST", "workflows", "DEMO_DMS_02_resumen_demo.json");
   fs.writeFileSync(wf, fs.readFileSync(wf, "utf8").replace("Code_PrepareRunning", "Code_Editado"));
   let r = run(p, "--check");
-  check("generado editado a mano: falla", r.code === 1 && /DMS_02_resumen_demo.json \(difiere/.test(r.out), r.out);
+  check("generado editado a mano: falla", r.code === 1 && /DEMO_DMS_02_resumen_demo.json \(difiere/.test(r.out), r.out);
   run(p);
   const csv = proc(p, "02_resumen_demo", "dataFAST", "blueprint.csv");
   fs.writeFileSync(csv, fs.readFileSync(csv, "utf8").replace(",1,0,true,DailyExecution", ",1,3,true,DailyExecution"));
   r = run(p, "--check");
   check("blueprint cambiado sin regenerar: falla", r.code === 1 && /Datafastprocess.json \(difiere/.test(r.out), r.out);
-  fs.writeFileSync(path.join(path.dirname(wf), "viejo.json"), "{}\n");
   run(p);
+  fs.writeFileSync(path.join(path.dirname(wf), "viejo.json"), "{}\n");
   r = run(p, "--check");
   check("ejecutor sobrante: falla", r.code === 1 && /viejo.json \(sobra/.test(r.out), r.out);
+  check("--check no lo borra", fs.existsSync(path.join(path.dirname(wf), "viejo.json")));
+  r = run(p);
+  check("al generar se borra y se dice", r.code === 0 && !fs.existsSync(path.join(path.dirname(wf), "viejo.json")) && /✖ .*viejo.json \(borrado/.test(r.out), r.out);
   const before = fs.readFileSync(csv, "utf8");
   run(p, "--check");
   check("--check no escribe", fs.readFileSync(csv, "utf8") === before);
+}
+
+console.log("G. El código del proyecto (PROJECT_CODE, T51)");
+{
+  const ENVF = "." + "env"; // el archivo de variables del proyecto
+  let p = copyFixture();
+  const listing = () => fs.readdirSync(proc(p, "01_base_demo", "dataFAST", "workflows")).join();
+  const before = listing();
+  let r = runWith(null, p);
+  check("sin PROJECT_CODE: error y no escribe nada", r.code === 1 && /falta PROJECT_CODE/.test(r.out) && listing() === before, r.out);
+  r = runWith(null, p, "--check");
+  check("sin PROJECT_CODE, --check también falla", r.code === 1 && /falta PROJECT_CODE/.test(r.out), r.out);
+  r = runWith("sb7", p);
+  check("código que no cumple la regla de la plantilla: error", r.code === 1 && /PROJECT_CODE "sb7"/.test(r.out) && listing() === before, r.out);
+  r = runWith("DEMO_X", p);
+  check("código con guion bajo: error", r.code === 1 && /PROJECT_CODE "DEMO_X"/.test(r.out), r.out);
+
+  fs.writeFileSync(path.join(p, ENVF), "# variables del proyecto\nPROJECT_CODE=DEMO\nLOCAL__ENVIRONMENT=local\n");
+  r = runWith(null, p, "--check");
+  check("lo toma de la línea sin prefijo del archivo de variables", r.code === 0, r.out);
+  fs.writeFileSync(path.join(p, ENVF), "LOCAL__PROJECT_CODE=DEMO\n");
+  r = runWith(null, p);
+  check("solo con prefijo de rama: error (es el mismo en todas las ramas)", r.code === 1 && /LOCAL__PROJECT_CODE/.test(r.out), r.out);
+  fs.writeFileSync(path.join(p, ENVF), "PROJECT_CODE=\"SB7\"\n");
+  r = runWith("DEMO", p, "--check");
+  check("la variable de entorno gana al archivo", r.code === 0, r.out);
+
+  p = copyFixture();
+  r = runWith("SB7", p);
+  const names = fs.readdirSync(proc(p, "01_base_demo", "dataFAST", "workflows"));
+  check("otro código: ejecutor con ese código y se borra el anterior", r.code === 0 && names.join() === "SB7_DMS_01_base_demo.json"
+    && /✖ .*DEMO_DMS_01_base_demo.json \(borrado/.test(r.out), names.join() + r.out);
+  const test = JSON.parse(fs.readFileSync(proc(p, "02_resumen_demo", "dataFAST", "test", "01_resume.json"), "utf8"));
+  check("prueba con ese código", test.name === "SB7_DMS_02_resumen_demo_test_01_resume", test.name);
 }
 
 console.log(`\n${total - fails}/${total} comprobaciones correctas`);

@@ -7,9 +7,16 @@
  *     operations/mongo/NN_nombre.mongodb   una operación por archivo (o una carpeta NN_nombre/ si es compuesta, D4)
  *     dataFAST/blueprint.csv               solo lo que la carpeta no dice (etapas, dependencias, tipo, lotes…)
  *     dataFAST/Datafastprocess.json           GENERADO: el documento de Datafastprocess, sin valores de ambiente
- *     dataFAST/workflows/<módulo>_<proceso>.json   GENERADO: el ejecutor del proceso, con el nodo de cada operación
+ *     dataFAST/workflows/<CÓDIGO>_<módulo>_<proceso>.json   GENERADO: el ejecutor del proceso, con el nodo de
+ *                                          cada operación
  *     dataFAST/test/<operación>.json        GENERADO: workflow de prueba de la operación (disparador manual + el
- *                                          mismo nodo); lo despliega deploy.py --only test
+ *                                          mismo nodo), <CÓDIGO>_<módulo>_<proceso>_test_<operación>; lo despliega
+ *                                          deploy.py --only test
+ *
+ * <CÓDIGO> es PROJECT_CODE (decisión T51 de la plantilla): la variable de entorno o, si no está, la línea sin
+ * prefijo de rama del .env del proyecto, donde la pone la plantilla (no es secreto, T39). Si falta, no se genera
+ * nada. Al escribir se borran de dataFAST/workflows/ y dataFAST/test/ los .json que ya no genera ningún blueprint
+ * (p. ej. los de nombre anterior a T51), y se dice cuáles.
  *
  * La forma n8n de cada operación sale de operations/mongo/ con adapt_operation.js (OPERACIONES-N8N) y solo vive en
  * esos dos generados. Si una operación todavía no se adapta sola, el ejecutor lleva el nodo vacío de siempre y se
@@ -58,6 +65,8 @@ const FORBIDDEN_COLUMNS = {
 const INT_PROCESS_FIELDS = ["moduleStage", "version", "batchSize"];
 
 const OPERATION_ENTRY = /^\d+[_-].+/; // NN_nombre[.ext] o carpeta NN_nombre/
+// La regla de project_code en el copier.yml de la plantilla
+const PROJECT_CODE_RULE = /^[A-Z][A-Z0-9]{1,9}$/;
 const OPERATION_EXT = /\.(mongodb|js|json)$/i;
 
 function parseArgs(argv) {
@@ -73,6 +82,39 @@ function parseArgs(argv) {
   opts.project = path.resolve(opts.project);
   if (!fs.existsSync(path.join(opts.project, "src"))) throw new Error(`${opts.project} no tiene carpeta src/: ¿es la raíz del proyecto?`);
   return opts;
+}
+
+/**
+ * Código del proyecto (T51): PROJECT_CODE de la variable de entorno o, si no está, la línea sin prefijo del .env
+ * del proyecto. Lanza un error si falta o no cumple la regla de la plantilla. Del .env solo se lee esa línea.
+ */
+function readProjectCode(projectRoot, env = process.env) {
+  let value = (env.PROJECT_CODE || "").trim();
+  let where = "la variable de entorno PROJECT_CODE";
+  const envFile = path.join(projectRoot, ".env");
+  const prefixed = [];
+  if (!value && fs.existsSync(envFile)) {
+    where = "el .env del proyecto";
+    for (const line of fs.readFileSync(envFile, "utf8").split(/\r?\n/)) {
+      const m = line.trim().match(/^(?:export\s+)?(?:([A-Za-z0-9_]+?)__)?PROJECT_CODE=(.*)$/);
+      if (!m) continue;
+      let v = m[2].trim();
+      if (v.length >= 2 && v[0] === v[v.length - 1] && `"'`.includes(v[0])) v = v.slice(1, -1);
+      if (m[1]) prefixed.push(`${m[1]}__PROJECT_CODE`);
+      else value = v.trim();
+    }
+  }
+  if (!value && prefixed.length) {
+    throw new Error(`PROJECT_CODE solo está con prefijo de rama en el .env (${prefixed.join(", ")}): es el mismo en todas las ramas y va sin prefijo, PROJECT_CODE=<código>. No se genera nada.`);
+  }
+  if (!value) {
+    throw new Error("falta PROJECT_CODE, el código del proyecto que va delante del nombre de sus workflows (T51). " +
+      "La plantilla lo pone en el .env del proyecto, sin prefijo de rama (PROJECT_CODE=SB7); también vale como variable de entorno. No se genera nada.");
+  }
+  if (!PROJECT_CODE_RULE.test(value)) {
+    throw new Error(`PROJECT_CODE "${value}" (de ${where}) no vale: solo mayúsculas y números, de 2 a 10 caracteres, empezando por letra (la regla de la plantilla). No se genera nada.`);
+  }
+  return value;
 }
 
 /** Procesos de dataFAST del proyecto: src/<módulo>/<proceso>/dataFAST/blueprint.csv */
@@ -198,23 +240,24 @@ function adaptOperations(proc, doc) {
 }
 
 /** Archivos que deben existir para un proceso: { ruta absoluta -> contenido }, y avisos. */
-function renderProcess(proc, doc, schema) {
+function renderProcess(proc, doc, schema, projectCode) {
   const rootSpec = { bsonType: "object", properties: schema.properties };
   const outDir = path.join(proc.dir, "dataFAST");
   const { nodes, warnings } = adaptOperations(proc, doc);
-  const executor = buildExecutorWorkflow(doc, PLACEHOLDER_CREDENTIALS, { deterministic: true, operationNodes: nodes });
+  const executor = buildExecutorWorkflow(doc, PLACEHOLDER_CREDENTIALS, { deterministic: true, operationNodes: nodes, projectCode });
   const files = {
     [path.join(outDir, "Datafastprocess.json")]: JSON.stringify([toEjson(doc, rootSpec)], null, 2) + "\n",
     [path.join(outDir, "workflows", `${executor.name}.json`)]: JSON.stringify(executor, null, 2) + "\n",
   };
   for (const [operationName, node] of Object.entries(nodes)) {
-    const test = buildOperationTestWorkflow(doc, node, operationName);
+    const test = buildOperationTestWorkflow(doc, node, operationName, { projectCode });
     files[path.join(outDir, "test", `${operationName}.json`)] = JSON.stringify(test, null, 2) + "\n";
   }
   return { files, warnings };
 }
 
 function build(opts) {
+  const projectCode = readProjectCode(opts.project);
   const schema = JSON.parse(fs.readFileSync(schemaPath, "utf8")).$jsonSchema;
   let procs = findProcesses(opts.project);
   if (procs.length === 0) throw new Error(`No hay procesos de dataFAST en ${opts.project}/src (ninguna carpeta <módulo>/<proceso>/dataFAST/blueprint.csv).`);
@@ -241,13 +284,29 @@ function build(opts) {
     errors.push(...r.errors);
     warnings.push(...r.warnings);
     if (r.errors.length === 0) {
-      const rendered = renderProcess(proc, r.doc, schema);
+      const rendered = renderProcess(proc, r.doc, schema, projectCode);
       Object.assign(files, rendered.files);
       warnings.push(...rendered.warnings);
       built.push(r);
     }
   }
-  return { files, built, errors, warnings };
+  return { files, built, errors, warnings, projectCode, leftovers: leftovers(opts.project, built, files) };
+}
+
+/** .json de dataFAST/workflows/ y dataFAST/test/ de los procesos generados que ya no genera ningún blueprint. */
+function leftovers(projectRoot, built, files) {
+  const out = [];
+  for (const r of built) {
+    for (const sub of ["workflows", "test"]) {
+      const dir = path.join(projectRoot, "src", r.doc.moduleName, r.doc.processName, "dataFAST", sub);
+      if (!fs.existsSync(dir)) continue;
+      for (const f of fs.readdirSync(dir).sort()) {
+        const full = path.join(dir, f);
+        if (f.endsWith(".json") && !files[full]) out.push(full);
+      }
+    }
+  }
+  return out;
 }
 
 function main() {
@@ -255,7 +314,7 @@ function main() {
   try { opts = parseArgs(process.argv.slice(2)); } catch (e) { console.error("❌ " + e.message); process.exit(1); }
   let result;
   try { result = build(opts); } catch (e) { console.error("❌ " + e.message); process.exit(1); }
-  const { files, built, errors, warnings } = result;
+  const { files, built, errors, warnings, projectCode } = result;
   const rel = (f) => path.relative(opts.project, f);
 
   for (const w of warnings) console.log("⚠ " + w);
@@ -271,23 +330,15 @@ function main() {
       if (!fs.existsSync(file)) stale.push(`${rel(file)} (no existe)`);
       else if (fs.readFileSync(file, "utf8") !== content) stale.push(`${rel(file)} (difiere de lo que genera su blueprint)`);
     }
-    // Generados sobrantes en dataFAST/workflows/ y dataFAST/test/ (p. ej. tras renombrar el módulo o una operación)
-    for (const r of built) {
-      for (const sub of ["workflows", "test"]) {
-        const wfDir = path.join(opts.project, "src", r.doc.moduleName, r.doc.processName, "dataFAST", sub);
-        if (!fs.existsSync(wfDir)) continue;
-        for (const f of fs.readdirSync(wfDir)) {
-          const full = path.join(wfDir, f);
-          if (f.endsWith(".json") && !files[full]) stale.push(`${rel(full)} (sobra: no lo genera ningún blueprint)`);
-        }
-      }
-    }
+    // Generados sobrantes en dataFAST/workflows/ y dataFAST/test/ (p. ej. tras renombrar el módulo o una
+    // operación, o los de nombre anterior a T51)
+    for (const full of result.leftovers) stale.push(`${rel(full)} (sobra: no lo genera ningún blueprint)`);
     if (stale.length) {
       console.error(`❌ ${stale.length} generado(s) desactualizado(s). Ejecuta build_project.js --project ${opts.project} y revisa el diff:`);
       for (const s of stale) console.error("   - " + s);
       process.exit(1);
     }
-    console.log(`✅ ${built.length} proceso(s) al día.`);
+    console.log(`✅ ${built.length} proceso(s) al día (PROJECT_CODE ${projectCode}).`);
     return;
   }
 
@@ -297,9 +348,13 @@ function main() {
     if (changed) fs.writeFileSync(file, content);
     console.log(`${changed ? "↻" : "✔"} ${rel(file)}`);
   }
-  console.log(`✅ ${built.length} proceso(s): ${built.map((r) => r.label).join(", ")}`);
+  for (const full of result.leftovers) {
+    fs.unlinkSync(full);
+    console.log(`✖ ${rel(full)} (borrado: ya no lo genera ningún blueprint)`);
+  }
+  console.log(`✅ ${built.length} proceso(s) con PROJECT_CODE ${projectCode}: ${built.map((r) => r.label).join(", ")}`);
 }
 
 if (require.main === module) main();
 
-module.exports = { build, findProcesses, listOperations, buildProcessDoc, adaptOperations, PLACEHOLDER_CREDENTIALS, FORBIDDEN_COLUMNS };
+module.exports = { build, readProjectCode, findProcesses, listOperations, buildProcessDoc, adaptOperations, PLACEHOLDER_CREDENTIALS, FORBIDDEN_COLUMNS };

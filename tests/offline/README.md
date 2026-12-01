@@ -10,7 +10,7 @@ Solo para ambiente de **desarrollo**. El agente escribe; **tú ejecutas**. Plan 
 | `check_docs_sync.js` | `node` · compara los nodos de cada workflow con su doc y la fecha del doc con la del último commit. Sin BD. |
 | `validator_probe.js` | `_MONGOSH` · lee los validators **reales**, crea colecciones temporales `zz_probe_*`, prueba documentos candidatos y las elimina. |
 | `seed_test_process.js` | `_MONGOSH` · blueprint de prueba (`seed_ok`, `seed_fail`, `cleanup`) para `processName = webhook-process`. |
-| `test_dfa_build_project.js` | `node` · generador de proyectos (`build_project.js`, plan `INTEGRACION-DFA`): blueprint desde la carpeta, filas ↔ operaciones, columnas prohibidas, `processName` único y `--check`, sobre copias de `tests/proyecto_dfa/`. Sin BD ni n8n. |
+| `test_dfa_build_project.js` | `node` · generador de proyectos (`build_project.js`, plan `INTEGRACION-DFA`): blueprint desde la carpeta, filas ↔ operaciones, columnas prohibidas, `processName` único, `--check` y el código del proyecto (`PROJECT_CODE`, T51), sobre copias de `tests/proyecto_dfa/`. Sin BD ni n8n. |
 | `test_dfa_deploy.py` | `python3 -I` · despliegue (`deploy/deploy.py`) contra un n8n falso en memoria: orden, IDs y credenciales por nombre, URL interna, `local`, idempotencia, protecciones y registro. Sin BD (`--skip-mongo`). |
 
 ## Orden recomendado

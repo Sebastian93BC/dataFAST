@@ -125,7 +125,7 @@ def make_project(tmp, env_text):
 
 
 def run(proj, *args, api_key=API_KEY):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("N8N_", "DATAFAST_", "MONGODB_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("N8N_", "DATAFAST_", "MONGODB_", "PROJECT_CODE"))}
     if api_key:
         env["N8N_API_KEY"] = api_key
     r = subprocess.run([sys.executable, "-I", str(DEPLOY), "--project", str(proj), "--skip-mongo", *args],
@@ -138,7 +138,8 @@ def repo_hashes():
     return {str(f): hashlib.sha256(f.read_bytes()).hexdigest() for f in files if ".deploy" not in f.parts}
 
 
-ENV = """# no secretos, con prefijo por rama
+ENV = """# no secretos, con prefijo por rama; PROJECT_CODE sin prefijo, como lo pone la plantilla (T51)
+PROJECT_CODE=DEMO
 LOCAL__N8N_API_URL={url}
 LOCAL__N8N_BASE_URL=http://localhost:5678
 LOCAL__N8N_MONGO_CRED_NAME=Mongo dummy
@@ -264,7 +265,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("rama sin valores en el .env aborta", code == 1 and "QUALITY__" in out)
     code, out = run(proj, "--branch", "development", api_key="")
     check("sin N8N_API_KEY aborta", code == 1 and "N8N_API_KEY" in out)
-    wf = proj / "src" / "DMS" / "01_base_demo" / "dataFAST" / "workflows" / "DMS_01_base_demo.json"
+    wf = proj / "src" / "DMS" / "01_base_demo" / "dataFAST" / "workflows" / "DEMO_DMS_01_base_demo.json"
     original = wf.read_text()
     wf.write_text(original.replace('"Code_PrepareRunning"', '"Code_PrepareRunning_editado"', 1))
     code, out = run(proj, "--branch", "development")
@@ -309,7 +310,7 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(proj, "--branch", "development", "--process", "01_base_demo")
     sent = [p for m, p in fake.calls if m in ("PUT", "POST") and "/activate" not in p]
     check("--process por nombre: termina sin error", code == 0, out[-600:])
-    check("solo envía el ejecutor de ese proceso", len(sent) == 1 and fake.workflows[sent[0].rsplit("/", 1)[1]]["name"] == "DMS_01_base_demo", sent)
+    check("solo envía el ejecutor de ese proceso", len(sent) == 1 and fake.workflows[sent[0].rsplit("/", 1)[1]]["name"] == "DEMO_DMS_01_base_demo", sent)
     result = json.loads((proj / "dataFAST" / ".deploy" / "development" / "deploy-result.json").read_text())
     check("el registro anota la selección", result.get("selection") == ["DMS/01_base_demo"], result.get("selection"))
     fake.calls.clear()
@@ -320,13 +321,13 @@ with tempfile.TemporaryDirectory() as tmp:
     check("proceso inexistente: aborta y lista los que hay", code == 1 and "no_existe" in out and "DMS/02_resumen_demo" in out, out[-300:])
     code, out = run(proj, "--branch", "development", "--process", "01_base_demo", "--only", "general")
     check("--only general con selección: aborta", code == 1 and "no se combina" in out, out[-300:])
-    wf2 = proj / "src" / "DMS" / "02_resumen_demo" / "dataFAST" / "workflows" / "DMS_02_resumen_demo.json"
+    wf2 = proj / "src" / "DMS" / "02_resumen_demo" / "dataFAST" / "workflows" / "DEMO_DMS_02_resumen_demo.json"
     wf2.write_text(wf2.read_text().replace('"Code_PrepareRunning"', '"Code_PrepareRunning_editado"', 1))
     code, out = run(proj, "--branch", "development", "--process", "src/DMS/01_base_demo")
     check("otro proceso desactualizado no bloquea la selección", code == 0, out[-500:])
     code, out = run(proj, "--branch", "development", "--process", "DMS/02_resumen_demo")
     check("pero el seleccionado sí se comprueba", code == 1 and "no está al día" in out, out[-300:])
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("N8N_", "DATAFAST_", "MONGODB_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("N8N_", "DATAFAST_", "MONGODB_", "PROJECT_CODE"))}
     r = subprocess.run([sys.executable, "-I", str(DEPLOY), "--project", str(proj), "--branch", "development", "--dry-run",
                         "--only", "mongo", "--process", "01_base_demo"], capture_output=True, text=True, env=env)
     seeded = [l for l in r.stdout.splitlines() if "Datafastprocess upsert" in l]
@@ -457,18 +458,52 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(proj, "--branch", "development", "--only", "test")
     tests = {w["name"]: w for w in fake.workflows.values() if "_test_" in w["name"]}
     check("--only test despliega uno por operación", code == 0 and sorted(tests) == [
-        "DMS_01_base_demo_test_01_normaliza", "DMS_01_base_demo_test_02_enriquece", "DMS_02_resumen_demo_test_01_resume"],
+        "DEMO_DMS_01_base_demo_test_01_normaliza", "DEMO_DMS_01_base_demo_test_02_enriquece", "DEMO_DMS_02_resumen_demo_test_01_resume"],
           (sorted(tests), out[-300:]))
     check("y no los activa (disparador manual)", not any(i in fake.active for i, w in fake.workflows.items() if "_test_" in w["name"]))
-    ex = fake.by_name("DMS_01_base_demo")[1]
+    ex = fake.by_name("DEMO_DMS_01_base_demo")[1]
     strip = lambda n: {k: v for k, v in n.items() if k not in ("id", "position")}
     same = all(strip(next(n for n in ex["nodes"] if n["name"] == f"MongoDB_{op}"))
-               == strip(next(n for n in tests[f"DMS_01_base_demo_test_{op}"]["nodes"] if n["name"] == f"MongoDB_{op}"))
+               == strip(next(n for n in tests[f"DEMO_DMS_01_base_demo_test_{op}"]["nodes"] if n["name"] == f"MongoDB_{op}"))
                for op in ("01_normaliza", "02_enriquece"))
     check("el nodo desplegado en la prueba es idéntico al del ejecutor, credencial incluida", same)
     code, out = run(proj, "--branch", "development", "--only", "test", "--process", "02_resumen_demo")
-    check("--only test respeta --process", code == 0 and "DMS_02_resumen_demo_test_01_resume" in out
+    check("--only test respeta --process", code == 0 and "DEMO_DMS_02_resumen_demo_test_01_resume" in out
           and "DMS_01_base_demo_test" not in out, out[-300:])
+    fake.stop()
+
+print("R. El código del proyecto delante de sus workflows (PROJECT_CODE, T51)")
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url))
+    code, out = run(proj, "--branch", "development", "--dry-run", api_key="")
+    check("--dry-run lista el ejecutor con el código", code == 0 and "[dry-run] DEMO_DMS_01_base_demo " in out
+          and "[dry-run] DEMO_DMS_02_resumen_demo " in out, out[-600:])
+    code, out = run(proj, "--branch", "development", "--dry-run", "--only", "test", api_key="")
+    check("--dry-run --only test lista las pruebas con el código", code == 0
+          and "[dry-run] DEMO_DMS_01_base_demo_test_01_normaliza " in out, out[-600:])
+    (proj / ".env").write_text(ENV.format(url=fake.url).replace("PROJECT_CODE=DEMO\n", ""))
+    code, out = run(proj, "--branch", "development", "--dry-run", api_key="")
+    check("sin PROJECT_CODE aborta en la comprobación (paso 0)", code == 1 and "falta PROJECT_CODE" in out, out[-400:])
+    other = Path(tmp) / "variables-aparte"
+    other.write_text(ENV.format(url=fake.url))
+    code, out = run(proj, "--branch", "development", "--dry-run", "--env-file", str(other), api_key="")
+    check("con --env-file el código sale de ese archivo", code == 0 and "[dry-run] DEMO_DMS_01_base_demo " in out, out[-400:])
+    (proj / ".env").write_text(ENV.format(url=fake.url))
+
+    fake.workflows["OLD-EX"] = {"name": "DMS_01_base_demo", "nodes": [], "connections": {}}
+    fake.workflows["OLD-T"] = {"name": "DMS_01_base_demo_test_01_normaliza", "nodes": [], "connections": {}}
+    code, out = run(proj, "--branch", "development")
+    check("n8n con el ejecutor de nombre anterior: aborta y lo nombra", code == 1
+          and "DMS_01_base_demo (ahora DEMO_DMS_01_base_demo)" in out and "--allow-legacy" in out, out[-500:])
+    check("y no despliega nada", len(fake.workflows) == 2)
+    code, out = run(proj, "--branch", "development", "--only", "test")
+    check("--only test: la prueba de nombre anterior solo da un aviso", code == 0
+          and "DMS_01_base_demo_test_01_normaliza. No tienen webhook" in out, out[-500:])
+    del fake.workflows["OLD-T"]
+    code, out = run(proj, "--branch", "development", "--allow-legacy")
+    check("con --allow-legacy despliega y avisa", code == 0 and fake.by_name("DEMO_DMS_01_base_demo")[0]
+          and "nombre anterior a T51 (--allow-legacy)" in out, out[-500:])
     fake.stop()
 
 print("O. workflow-ids.json: IDs acumulados entre despliegues parciales")
@@ -482,7 +517,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("tras --only process conserva el ID del ErrorHandler", code == 0 and idx.get("dataFAST_ErrorHandler", {}).get("id") == eh_id, sorted(idx))
     check("y tiene los 8", len(idx) == 8, sorted(idx))
     r = subprocess.run([sys.executable, "-I", str(DEPLOY), "--project", str(proj), "--branch", "development", "--dry-run", "--skip-mongo"],
-                       capture_output=True, text=True, env={k: v for k, v in os.environ.items() if not k.startswith(("N8N_", "DATAFAST_", "MONGODB_"))})
+                       capture_output=True, text=True, env={k: v for k, v in os.environ.items() if not k.startswith(("N8N_", "DATAFAST_", "MONGODB_", "PROJECT_CODE"))})
     idx2 = json.loads((proj / "dataFAST" / ".deploy" / "development" / "workflow-ids.json").read_text())["workflows"]
     check("un dry-run no lo toca", idx2 == idx)
     fake.stop()

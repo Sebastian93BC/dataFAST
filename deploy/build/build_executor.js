@@ -10,6 +10,9 @@
  *
  * Con options.deterministic los ids de nodo salen de un hash del processName (mismo blueprint,
  * mismo JSON), para que build_project.js --check pueda comparar lo versionado con lo regenerado.
+ *
+ * Nombre: <módulo>_<proceso>; con options.projectCode (build_project.js, decisión T51 de la plantilla),
+ * <PROJECT_CODE>_<módulo>_<proceso>. El código solo va en el nombre: la ruta del webhook sigue siendo el processName.
  */
 
 const crypto = require("crypto");
@@ -153,7 +156,7 @@ connections["Switch_RouteOperation"].main.push([{ "node": "Code_UnroutedFailure"
 // 6. Payload Final
 return {
   json: {
-    name: `${moduleName}_${processName}`,
+    name: workflowName(options.projectCode, moduleName, processName),
     active: true,
     nodes: nodes,
     connections: connections,
@@ -164,6 +167,11 @@ return {
 };
 }
 
+/** Nombre del workflow de un proceso: <PROJECT_CODE>_<módulo>_<proceso>, o sin código (T51). */
+function workflowName(projectCode, moduleName, processName) {
+  return `${projectCode ? projectCode + "_" : ""}${moduleName || "DefaultModule"}_${processName}`;
+}
+
 function buildExecutorWorkflow(blueprint, credentials, options) {
   return buildWorkflowOutput(blueprint, credentials, options).json;
 }
@@ -171,9 +179,9 @@ function buildExecutorWorkflow(blueprint, credentials, options) {
 /**
  * Workflow de prueba de una operación (OPERACIONES-N8N): disparador manual + el mismo nodo que lleva el
  * ejecutor, para probar la operación sola en n8n antes de desplegar el proceso. Sin errorWorkflow: no hay log
- * que sellar. Ids deterministas (build_project.js --check).
+ * que sellar. Ids deterministas (build_project.js --check). Nombre: el del ejecutor + _test_<operación>.
  */
-function buildOperationTestWorkflow(blueprint, opNode, operationName) {
+function buildOperationTestWorkflow(blueprint, opNode, operationName, options = {}) {
   const key = `${blueprint.moduleName || "DefaultModule"}/${blueprint.processName}/test/${operationName}`;
   let n = 0;
   const id = () => {
@@ -183,7 +191,7 @@ function buildOperationTestWorkflow(blueprint, opNode, operationName) {
   const trigger = { parameters: {}, type: "n8n-nodes-base.manualTrigger", typeVersion: 1, position: [0, 0], id: id(), name: "Trigger_Manual" };
   const node = { ...JSON.parse(JSON.stringify(opNode)), position: [240, 0], id: id() };
   return {
-    name: `${blueprint.moduleName || "DefaultModule"}_${blueprint.processName}_test_${operationName}`,
+    name: `${workflowName(options.projectCode, blueprint.moduleName, blueprint.processName)}_test_${operationName}`,
     active: false,
     nodes: [trigger, node],
     connections: { [trigger.name]: { main: [[{ node: node.name, type: "main", index: 0 }]] } },
@@ -193,4 +201,4 @@ function buildOperationTestWorkflow(blueprint, opNode, operationName) {
   };
 }
 
-module.exports = { buildExecutorWorkflow, buildOperationTestWorkflow };
+module.exports = { buildExecutorWorkflow, buildOperationTestWorkflow, workflowName };
