@@ -14,7 +14,7 @@ El generador de los artefactos de cada proceso es [`deploy/build/build_project.j
 
 ## La regla
 
-Lo que es igual para todos los proyectos vive en dataFAST (el submódulo `.modules/dataFAST`); lo que es de un proyecto vive en el proyecto; lo que depende del ambiente no se versiona: se calcula al desplegar. Por eso los JSON versionados (los de este repo y los generados en cada proceso) son iguales en las cuatro ramas, y el despliegue trabaja siempre sobre **copias** en `dataFAST/.deploy/<rama>/` del proyecto, que debe estar en su `.gitignore`.
+Lo que es igual para todos los proyectos vive en dataFAST (el submódulo `.modules/dataFAST`); lo que es de un proyecto vive en el proyecto; lo que depende del ambiente no se versiona: se calcula al desplegar. Por eso los JSON versionados (los de este repo y los generados en cada proceso) son iguales en las cuatro ramas, y el despliegue trabaja siempre sobre **copias** en `dataFAST/.deploy/<rama>/` del proyecto. Esa carpeta se ignora sola: el despliegue deja dentro `dataFAST/.deploy/.gitignore` con una sola línea, `*`, así que el proyecto no tiene que añadir nada a su `.gitignore`.
 
 ## Uso
 

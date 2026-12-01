@@ -76,7 +76,7 @@ Si el proyecto no trae la base (caso B), añade también `<RAMA>__MONGODB_DATABA
   - En los demás, como variable de entorno (recomendado) o en el `.env` **solo si git lo ignora**, con un aviso; si el `.env` está versionado y los contiene, el despliegue se niega.
   - La variable de entorno gana. Nunca se imprimen ni se escriben en las copias desplegadas.
 - **Referencias a credenciales de n8n** (`N8N_*_CRED_NAME`): no son secretos. El despliegue busca el ID por nombre en ese n8n; `N8N_*_CRED_ID` solo hace falta si la API de esa versión de n8n no permite listar credenciales. **n8n 1.89 no las lista** (comprobado el 2026-11-26 en su `openapi.yml`: `/credentials` solo admite `POST`; `GET` da 405): con esa versión van el nombre **y** el ID. El ID aparece en la URL al abrir la credencial en n8n (`/home/credentials/<ID>`).
-- **Nada del ambiente va en git**: ni URLs, ni IDs de credencial, ni IDs de workflow. El despliegue los pone en copias (`dataFAST/.deploy/<rama>/`, ignorada por git).
+- **Nada del ambiente va en git**: ni URLs, ni IDs de credencial, ni IDs de workflow. El despliegue los pone en copias (`dataFAST/.deploy/<rama>/`), y esa carpeta se ignora sola: el despliegue deja dentro un `.gitignore` con `*`. No hace falta añadirla al `.gitignore` del proyecto.
 
 ## Variables
 

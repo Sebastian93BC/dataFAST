@@ -125,6 +125,7 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 
 ### Changed
 
+- **`dataFAST/.deploy/` se ignora sola:** `deploy.py` deja dentro `dataFAST/.deploy/.gitignore` con `*`, así que el proyecto ya no tiene que añadir la línea a su `.gitignore` (la plantilla no conoce la herramienta de ETL de cada proyecto). La comprobación de que está ignorada sigue, con un mensaje para los dos casos en que puede fallar.
 - **Una sola rama `main`** (decisión del usuario, 2026-11-30): sin `quality`/`production` propias; PR a `main` y versiones como etiquetas `vX.Y.Z`. El submódulo `universal-ide-agents` sigue `main`. `tests/deploy_local.py` y `tests/simulation/lib.js` usan el ambiente `local` por defecto (antes, la rama activa de dataFAST); `--branch`/`DFA_BRANCH` lo cambian.
 - **ErrorHandler sin correo (beta 0.2.4, decisión del usuario):** el nodo `Gmail` pasa a `NoOp_Notify`, punto del aviso para otro canal de mensajería; fuera `DATAFAST_ALERT_EMAIL` y el parcheo del destinatario. El formato del aviso queda en su documentación.
 - **Sin URLs de la instancia vieja en los JSON:** notas adhesivas de `dataFAST`, `splitter`, `ModuleOrchestrator` y `sequential_dates_controller` sin enlaces a `app.sidis.ai`; `Config.baseUrl` del panel de control con la URL interna de ejemplo.

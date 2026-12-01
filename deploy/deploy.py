@@ -29,7 +29,8 @@ del módulo). Orden de precedencia: variable de entorno > <RAMA>__VAR del .env >
 Los secretos (N8N_API_KEY, DATAFAST_MONGO_URI) pueden venir del entorno (lo que hace `dfa`) o del .env del
 proyecto SOLO si ese .env está ignorado por git; si está versionado y los contiene, se aborta.
 
-Las copias parcheadas se escriben en dataFAST/.deploy/<rama>/, que debe estar ignorada por git.
+Las copias parcheadas se escriben en dataFAST/.deploy/<rama>/. La carpeta se ignora sola: el despliegue deja
+dentro un .gitignore con «*», así que el proyecto no tiene que añadir nada a su .gitignore.
 Ningún valor secreto se imprime ni se escribe en disco.
 """
 
@@ -389,14 +390,31 @@ def seed_documents(cfg):
     return docs
 
 
+DEPLOY_GITIGNORE = "*\n"
+
+
+def ensure_deploy_dir(cfg):
+    """Crea dataFAST/.deploy/<rama>/ y deja en dataFAST/.deploy/ un .gitignore con «*»: la carpeta se ignora
+    sola en cualquier proyecto, sin tocar el .gitignore del proyecto. Un .gitignore que ya exista no se toca."""
+    root = cfg.project / "dataFAST" / ".deploy"
+    root.mkdir(parents=True, exist_ok=True)
+    marker = root / ".gitignore"
+    if not marker.exists():
+        marker.write_text(DEPLOY_GITIGNORE)
+    cfg.out_dir.mkdir(parents=True, exist_ok=True)
+
+
 def ensure_ignored(cfg):
-    """Las copias llevan IDs del ambiente: dataFAST/.deploy/ no se versiona."""
+    """Las copias llevan IDs del ambiente: dataFAST/.deploy/ no se versiona. Se comprueba aunque
+    ensure_deploy_dir la deje ignorada, por si alguien cambió ese .gitignore o versionó copias antes."""
     if git(cfg.project, "rev-parse", "--is-inside-work-tree") != "true":
         return
     probe = cfg.out_dir / "deploy-result.json"
     if subprocess.run(["git", "-C", str(cfg.project), "check-ignore", "-q", str(probe)]).returncode != 0:
-        raise DeployError(f"{probe.parent.relative_to(cfg.project)} no está ignorada por git: añade "
-                          f"'dataFAST/.deploy/' al .gitignore del proyecto antes de desplegar.")
+        rel = probe.parent.relative_to(cfg.project)
+        raise DeployError(f"{rel} no está ignorada por git. dataFAST/.deploy/.gitignore debe contener solo «*» "
+                          f"(bórralo y el despliegue lo vuelve a crear); si hay copias versionadas, sácalas del "
+                          f"índice con 'git rm -r --cached dataFAST/.deploy'.")
 
 
 # ---------------------------------------------------------------- MongoDB
@@ -568,8 +586,8 @@ def main(argv=None):
         cfg.selection = select_processes(cfg, args.process, args.module)
         if cfg.selection is not None and args.only == "general":
             raise DeployError("--only general no se combina con --process ni --module.")
+        ensure_deploy_dir(cfg)
         ensure_ignored(cfg)
-        cfg.out_dir.mkdir(parents=True, exist_ok=True)
         commit = git(REPO, "rev-parse", "HEAD")
         dirty = bool(git(REPO, "status", "--porcelain"))
         print("==================================================")

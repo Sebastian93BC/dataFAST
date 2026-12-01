@@ -424,6 +424,29 @@ with tempfile.TemporaryDirectory() as tmp:
     check("baseUrl = N8N_BASE_URL/webhook", code == 0 and base == "http://n8n-dev.svc.cluster.local:5678/webhook", (base, out[-300:]))
     fake.stop()
 
+print("P. dataFAST/.deploy/ se ignora sola (sin tocar el .gitignore del proyecto)")
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url))
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
+    (proj / ".gitignore").write_text(".env\n")  # sin la línea dataFAST/.deploy/
+    code, out = run(proj, "--branch", "development", "--dry-run", api_key="")
+    check("proyecto sin la línea en su .gitignore: --dry-run pasa", code == 0, out[-400:])
+    marker = proj / "dataFAST" / ".deploy" / ".gitignore"
+    check("deja dataFAST/.deploy/.gitignore con una sola línea, '*'", marker.exists() and marker.read_text() == "*\n")
+    st = subprocess.run(["git", "-C", str(proj), "status", "--porcelain", "--untracked-files=all"],
+                        capture_output=True, text=True).stdout
+    check("git status no muestra nada de dataFAST/.deploy/", "dataFAST/.deploy" not in st and "dataFAST/" in st, st)
+    code, out = run(proj, "--branch", "development")
+    st = subprocess.run(["git", "-C", str(proj), "status", "--porcelain", "--untracked-files=all"],
+                        capture_output=True, text=True).stdout
+    check("y tras un despliegue real con copias, tampoco", code == 0 and "dataFAST/.deploy" not in st, (st, out[-300:]))
+    marker.write_text("# vaciado a mano\n")
+    code, out = run(proj, "--branch", "development", "--dry-run", api_key="")
+    check("si alguien vacía ese .gitignore, aborta (la comprobación sigue)", code == 1 and "no está ignorada por git" in out, out[-300:])
+    check("y no lo reescribe", marker.read_text() == "# vaciado a mano\n")
+    fake.stop()
+
 print("O. workflow-ids.json: IDs acumulados entre despliegues parciales")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
