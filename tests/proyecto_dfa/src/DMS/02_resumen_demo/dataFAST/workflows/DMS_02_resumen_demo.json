@@ -196,15 +196,26 @@
       }
     },
     {
-      "parameters": {},
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "base_demo",
+        "query": "={{ JSON.stringify(\n// 01_resume: generado por build_project.js desde operations/mongo/01_resume.mongodb. No editar: se edita la operación y se regenera.\n[\n  { \"$group\": { \"_id\": \"$day\", \"total\": { \"$sum\": \"$amount\" } } },\n  {\n    \"$merge\": { \"into\": \"resumen_demo\", \"on\": \"_id\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" }\n  }\n]\n) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "name": "MongoDB_01_resume",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
       "position": [
         2180,
         740
       ],
-      "id": "d31a1add-1261-49b5-9a5d-a0e1b9dbbff6",
-      "name": "NoOp_01_resume_aggregation"
+      "id": "d31a1add-1261-49b5-9a5d-a0e1b9dbbff6"
     }
   ],
   "connections": {
@@ -256,7 +267,7 @@
       "main": [
         [
           {
-            "node": "NoOp_01_resume_aggregation",
+            "node": "MongoDB_01_resume",
             "type": "main",
             "index": 0
           }
@@ -292,7 +303,7 @@
         ]
       ]
     },
-    "NoOp_01_resume_aggregation": {
+    "MongoDB_01_resume": {
       "main": [
         [
           {

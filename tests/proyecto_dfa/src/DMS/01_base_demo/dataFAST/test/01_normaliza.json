@@ -1,0 +1,60 @@
+{
+  "name": "DMS_01_base_demo_test_01_normaliza",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "498709b7-abb5-4415-a9a7-2310a1fd3ceb",
+      "name": "Trigger_Manual"
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "raw_demo",
+        "query": "={{ JSON.stringify(\n// 01_normaliza: generado por build_project.js desde operations/mongo/01_normaliza.mongodb. No editar: se edita la operación y se regenera.\n[\n  { \"$match\": { \"day\": \"2026-03-01\" } },\n  { \"$project\": { \"_id\": 1, \"amount\": 1, \"day\": 1 } },\n  {\n    \"$merge\": { \"into\": \"base_demo\", \"on\": \"_id\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" }\n  }\n]\n) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "name": "MongoDB_01_normaliza",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "position": [
+        240,
+        0
+      ],
+      "id": "da3f146e-2610-44ba-9cc8-f28ea618cbf0"
+    }
+  ],
+  "connections": {
+    "Trigger_Manual": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_01_normaliza",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

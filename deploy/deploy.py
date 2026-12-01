@@ -5,12 +5,15 @@ deploy.py — despliega dataFAST en el ambiente de la rama actual de un proyecto
 Lo llama `dfa deploy` desde la raíz del proyecto, con el submódulo en .modules/dataFAST:
 
     python3 .modules/dataFAST/deploy/deploy.py --project . [--branch RAMA] [--dry-run]
-        [--only general|process|mongo] [--process NOMBRE ...] [--module NOMBRE ...]
+        [--only general|process|mongo|test] [--process NOMBRE ...] [--module NOMBRE ...]
         [--skip-mongo] [--skip-check] [--allow-legacy] [--result ARCHIVO]
 
 Con --process o --module (repetibles) se despliegan solo los blueprints y los ejecutores de esos procesos:
 ni los generales, ni el panel de control, ni los workflows del proyecto entero. Con --only mongo, solo sus
-blueprints; con --only process, solo sus ejecutores.
+blueprints; con --only process, solo sus ejecutores. Con --only test, solo los workflows de prueba de sus
+operaciones (dataFAST/test/<operación>.json: disparador manual + el mismo nodo que el ejecutor), parcheados igual
+que el ejecutor y sin activar: se prueban en n8n antes de desplegar el proceso. Un despliegue sin --only no los
+incluye.
 
 Orden (sección 4.5 del plan):
   0. Comprueba que lo generado está al día (build_project.js --check).
@@ -343,11 +346,18 @@ def collect_workflows(cfg, only):
     if selection is not None:
         if only == "general":
             raise DeployError("--only general no se combina con --process ni --module.")
+        sub = "test" if only == "test" else "workflows"
         for d in selection:
-            for f in sorted((d / "dataFAST" / "workflows").glob("*.json")):
+            for f in sorted((d / "dataFAST" / sub).glob("*.json")):
                 wf = load_json(f)
                 wf["name"] = wf.get("name") or f.stem
                 items.append((str(f.relative_to(cfg.project)), wf["name"], wf))
+        return items
+    if only == "test":
+        for f in sorted((cfg.project / "src").glob("*/*/dataFAST/test/*.json")):
+            wf = load_json(f)
+            wf["name"] = wf.get("name") or f.stem
+            items.append((str(f.relative_to(cfg.project)), wf["name"], wf))
         return items
     if only in (None, "general"):
         for rel, name in GENERALS:
@@ -567,7 +577,7 @@ def main(argv=None):
     ap.add_argument("--branch", help="rama/ambiente (por defecto, la rama actual del proyecto)")
     ap.add_argument("--env-file", help="archivo de variables (por defecto, <proyecto>/.env)")
     ap.add_argument("--dry-run", action="store_true", help="muestra lo que haría; no llama a n8n ni a MongoDB")
-    ap.add_argument("--only", choices=["general", "process", "mongo"])
+    ap.add_argument("--only", choices=["general", "process", "mongo", "test"])
     ap.add_argument("--process", action="append", metavar="NOMBRE",
                     help="solo este proceso: su nombre, <módulo>/<proceso> o src/<módulo>/<proceso> (repetible)")
     ap.add_argument("--module", action="append", metavar="NOMBRE", help="solo los procesos de este módulo (repetible)")

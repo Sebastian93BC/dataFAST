@@ -123,9 +123,12 @@ const connections = {
 
 const switchNodeRef = nodes.find(n => n.name === "Switch_RouteOperation");
 
-// 5. Inyección de Sub-Operaciones
+// 5. Inyección de Sub-Operaciones: el nodo de la operación (OPERACIONES-N8N, desde operations/mongo/ por
+// adapt_operation.js) o, si todavía no se adapta, el nodo vacío de siempre
+const operationNodes = options.operationNodes || {};
 operations.forEach((op, index) => {
-  const noOpName = `NoOp_${op.operationName}_${op.operationType}`;
+  const opNode = operationNodes[op.operationName];
+  const noOpName = opNode ? opNode.name : `NoOp_${op.operationName}_${op.operationType}`;
   const noOpId = generateN8nId();
   const fixedX = 2180;
   const computedY = 740 + Math.round((index - (N - 1) / 2) * 160);
@@ -138,7 +141,8 @@ operations.forEach((op, index) => {
     },
     "renameOutput": true, "outputKey": op.operationName
   });
-  nodes.push({ "parameters": {}, "type": "n8n-nodes-base.noOp", "typeVersion": 1, "position": [fixedX, computedY], "id": noOpId, "name": noOpName });
+  if (opNode) nodes.push({ ...JSON.parse(JSON.stringify(opNode)), "position": [fixedX, computedY], "id": noOpId });
+  else nodes.push({ "parameters": {}, "type": "n8n-nodes-base.noOp", "typeVersion": 1, "position": [fixedX, computedY], "id": noOpId, "name": noOpName });
   connections["Switch_RouteOperation"].main.push([{ "node": noOpName, "type": "main", "index": 0 }]);
   connections[noOpName] = { "main": [[{ "node": "Code_CalculateDuration", "type": "main", "index": 0 }]] };
 });
@@ -164,4 +168,29 @@ function buildExecutorWorkflow(blueprint, credentials, options) {
   return buildWorkflowOutput(blueprint, credentials, options).json;
 }
 
-module.exports = { buildExecutorWorkflow };
+/**
+ * Workflow de prueba de una operación (OPERACIONES-N8N): disparador manual + el mismo nodo que lleva el
+ * ejecutor, para probar la operación sola en n8n antes de desplegar el proceso. Sin errorWorkflow: no hay log
+ * que sellar. Ids deterministas (build_project.js --check).
+ */
+function buildOperationTestWorkflow(blueprint, opNode, operationName) {
+  const key = `${blueprint.moduleName || "DefaultModule"}/${blueprint.processName}/test/${operationName}`;
+  let n = 0;
+  const id = () => {
+    const h = crypto.createHash("sha256").update(`${key}#${n++}`).digest("hex");
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${"89ab"[parseInt(h[16], 16) & 3]}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  };
+  const trigger = { parameters: {}, type: "n8n-nodes-base.manualTrigger", typeVersion: 1, position: [0, 0], id: id(), name: "Trigger_Manual" };
+  const node = { ...JSON.parse(JSON.stringify(opNode)), position: [240, 0], id: id() };
+  return {
+    name: `${blueprint.moduleName || "DefaultModule"}_${blueprint.processName}_test_${operationName}`,
+    active: false,
+    nodes: [trigger, node],
+    connections: { [trigger.name]: { main: [[{ node: node.name, type: "main", index: 0 }]] } },
+    pinData: {},
+    settings: { executionOrder: "v1", saveManualExecutions: true },
+    meta: { templateCredsSetupCompleted: true },
+  };
+}
+
+module.exports = { buildExecutorWorkflow, buildOperationTestWorkflow };

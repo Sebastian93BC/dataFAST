@@ -1,0 +1,79 @@
+// DEMO-DMS-01-00  00_tasas_demo  v1.0.0
+// Input: tasas_demo_raw (origen) · tasas_demo (cruce: campos de creación)
+// Output: tasas_demo (destino, $merge por moneda + dia)
+// Parámetros: MONEDAS (monedas en alcance), TOOL y RUN_ID (trazabilidad), MODE ("run" | "dry-run")
+// Fixture de tests/offline/test_adapt_operation.js: la forma de desarrollo de la plantilla
+// (docs/standards/operation-development.md) con un Infinity dentro de $expr.
+
+// ── Parámetros ──────────────────────────────────────────────────────────────
+const DB_NAME = "demo_dummy";
+const SOURCE = "tasas_demo_raw";
+const TARGET = "tasas_demo";
+const MONEDAS = ["USD", "EUR"];
+const OP_ID = "DEMO-DMS-01-00";
+const OP_NAME = "00_tasas_demo";
+const OP_VERSION = "1.0.0";
+const TOOL = "manual";
+const RUN_ID = null;
+const MODE = "run"; // "run": escribe con $merge · "dry-run": no escribe
+
+// ── Pipeline ────────────────────────────────────────────────────────────────
+const PIPELINE = [
+  { $match: { $expr: { $and: [
+      { $in: ["$moneda", MONEDAS] },
+      { $isNumber: "$tasa" },
+      { $gt: ["$tasa", 0] },
+      { $lt: ["$tasa", Infinity] },
+  ] } } },
+  { $group: {
+      _id: { moneda: "$moneda", dia: { $dateTrunc: { date: "$fecha", unit: "day", timezone: "UTC" } } },
+      win: { $top: { sortBy: { publicadoEn: -1, _id: -1 }, output: { tasa: "$tasa", publicadoEn: "$publicadoEn" } } },
+  } },
+  { $project: { _id: 0, moneda: "$_id.moneda", dia: "$_id.dia", tasa: "$win.tasa", publicadoEn: "$win.publicadoEn" } },
+  { $lookup: {
+      from: TARGET, localField: "dia", foreignField: "dia", let: { m: "$moneda" },
+      pipeline: [
+        { $match: { $expr: { $eq: ["$moneda", "$$m"] } } },
+        { $project: { _id: 0, createdAt: 1, createdBy: 1, userId: 1, userName: 1 } },
+      ],
+      as: "Existing",
+  } },
+  { $set: {
+      createdAt: { $ifNull: [{ $first: "$Existing.createdAt" }, "$$NOW"] },
+      createdBy: { $ifNull: [{ $first: "$Existing.createdBy" }, OP_ID] },
+      userId: { $ifNull: [{ $first: "$Existing.userId" }, TOOL] },
+      userName: { $ifNull: [{ $first: "$Existing.userName" }, TOOL] },
+      updatedAt: "$$NOW",
+      updatedBy: OP_ID,
+      lastUserId: TOOL,
+      lastUserName: TOOL,
+      blame_00_tasas_demo: { operation: OP_NAME, version: OP_VERSION, tool: TOOL, runId: { $literal: RUN_ID }, updatedAt: "$$NOW" },
+  } },
+  { $unset: "Existing" },
+];
+
+const MERGE = { $merge: {
+  into: TARGET,
+  on: ["moneda", "dia"],
+  whenNotMatched: "insert",
+  whenMatched: [{ $set: {
+    tasa: "$$new.tasa",
+    publicadoEn: "$$new.publicadoEn",
+    updatedAt: "$$new.updatedAt",
+    updatedBy: "$$new.updatedBy",
+    lastUserId: "$$new.lastUserId",
+    lastUserName: "$$new.lastUserName",
+    blame_00_tasas_demo: "$$new.blame_00_tasas_demo",
+  } }],
+} };
+
+// ── Ejecución ───────────────────────────────────────────────────────────────
+const target = db.getSiblingDB(DB_NAME);
+if (MODE === "dry-run") {
+  printjson(target.getCollection(SOURCE).aggregate(PIPELINE).toArray());
+} else if (MODE === "run") {
+  target.getCollection(SOURCE).aggregate([...PIPELINE, MERGE]).toArray();
+  print(`${OP_ID} run: ${target.getCollection(TARGET).countDocuments({})} documentos en ${TARGET}.`);
+} else {
+  throw new Error(`MODE desconocido: ${MODE}`);
+}

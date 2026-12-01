@@ -447,6 +447,30 @@ with tempfile.TemporaryDirectory() as tmp:
     check("y no lo reescribe", marker.read_text() == "# vaciado a mano\n")
     fake.stop()
 
+print("Q. --only test: workflows de prueba de cada operación (OPERACIONES-N8N)")
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url))
+    code, out = run(proj, "--branch", "development")
+    check("un despliegue completo no incluye los workflows de prueba", code == 0 and len(fake.workflows) == 8
+          and not any("_test_" in w["name"] for w in fake.workflows.values()), (len(fake.workflows), out[-300:]))
+    code, out = run(proj, "--branch", "development", "--only", "test")
+    tests = {w["name"]: w for w in fake.workflows.values() if "_test_" in w["name"]}
+    check("--only test despliega uno por operación", code == 0 and sorted(tests) == [
+        "DMS_01_base_demo_test_01_normaliza", "DMS_01_base_demo_test_02_enriquece", "DMS_02_resumen_demo_test_01_resume"],
+          (sorted(tests), out[-300:]))
+    check("y no los activa (disparador manual)", not any(i in fake.active for i, w in fake.workflows.items() if "_test_" in w["name"]))
+    ex = fake.by_name("DMS_01_base_demo")[1]
+    strip = lambda n: {k: v for k, v in n.items() if k not in ("id", "position")}
+    same = all(strip(next(n for n in ex["nodes"] if n["name"] == f"MongoDB_{op}"))
+               == strip(next(n for n in tests[f"DMS_01_base_demo_test_{op}"]["nodes"] if n["name"] == f"MongoDB_{op}"))
+               for op in ("01_normaliza", "02_enriquece"))
+    check("el nodo desplegado en la prueba es idéntico al del ejecutor, credencial incluida", same)
+    code, out = run(proj, "--branch", "development", "--only", "test", "--process", "02_resumen_demo")
+    check("--only test respeta --process", code == 0 and "DMS_02_resumen_demo_test_01_resume" in out
+          and "DMS_01_base_demo_test" not in out, out[-300:])
+    fake.stop()
+
 print("O. workflow-ids.json: IDs acumulados entre despliegues parciales")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()

@@ -220,26 +220,48 @@
       }
     },
     {
-      "parameters": {},
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "raw_demo",
+        "query": "={{ JSON.stringify(\n// 01_normaliza: generado por build_project.js desde operations/mongo/01_normaliza.mongodb. No editar: se edita la operación y se regenera.\n[\n  { \"$match\": { \"day\": \"2026-03-01\" } },\n  { \"$project\": { \"_id\": 1, \"amount\": 1, \"day\": 1 } },\n  {\n    \"$merge\": { \"into\": \"base_demo\", \"on\": \"_id\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" }\n  }\n]\n) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "name": "MongoDB_01_normaliza",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
       "position": [
         2180,
         660
       ],
-      "id": "c4b3c19d-2091-412f-a46a-bdd523c717fb",
-      "name": "NoOp_01_normaliza_aggregation"
+      "id": "c4b3c19d-2091-412f-a46a-bdd523c717fb"
     },
     {
-      "parameters": {},
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "base_demo",
+        "query": "={{ JSON.stringify(\n// 02_enriquece: generado por build_project.js desde operations/mongo/02_enriquece.mongodb. No editar: se edita la operación y se regenera.\n[\n  { \"$set\": { \"amountUsd\": { \"$divide\": [\"$amount\", 36.5] } } },\n  {\n    \"$merge\": { \"into\": \"base_demo\", \"on\": \"_id\", \"whenMatched\": \"merge\", \"whenNotMatched\": \"discard\" }\n  }\n]\n) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "name": "MongoDB_02_enriquece",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
       "position": [
         2180,
         820
       ],
-      "id": "a9f6b248-4603-4e84-a870-817e45972b0d",
-      "name": "NoOp_02_enriquece_aggregation"
+      "id": "a9f6b248-4603-4e84-a870-817e45972b0d"
     }
   ],
   "connections": {
@@ -291,14 +313,14 @@
       "main": [
         [
           {
-            "node": "NoOp_01_normaliza_aggregation",
+            "node": "MongoDB_01_normaliza",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "NoOp_02_enriquece_aggregation",
+            "node": "MongoDB_02_enriquece",
             "type": "main",
             "index": 0
           }
@@ -334,7 +356,7 @@
         ]
       ]
     },
-    "NoOp_01_normaliza_aggregation": {
+    "MongoDB_01_normaliza": {
       "main": [
         [
           {
@@ -345,7 +367,7 @@
         ]
       ]
     },
-    "NoOp_02_enriquece_aggregation": {
+    "MongoDB_02_enriquece": {
       "main": [
         [
           {

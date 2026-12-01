@@ -13,7 +13,7 @@
 - `RETRY_FULL` selecciona todo lo que esté `PENDING`: una operación no pedida no puede quedar `PENDING`.
 - El splitter envía el documento del log como `operationConfig`: lo que se guarde en el log llega al ejecutor sin tocar el splitter.
 - `Datafastprocessmetrics` tiene un documento por proceso; el módulo y el controlador de fechas esperan leyéndolo.
-- **El ejecutor generado trae un nodo vacío por operación.** `operations/mongo/` todavía no llega a n8n (I6 pendiente) y un despliegue reemplaza lo añadido a mano. Sin I6, simulación y prueba no tienen dónde aplicarse en `DailyExecution`.
+- **(Actualizado el 2026-12-01: `OPERACIONES-N8N` adelantó la inyección; el ejecutor lleva el nodo de cada operación que se adapta sola, y la plantilla JSON del ejecutor y el envoltorio de modo siguen en F3.)** **El ejecutor generado trae un nodo vacío por operación.** `operations/mongo/` todavía no llega a n8n (I6 pendiente) y un despliegue reemplaza lo añadido a mano. Sin I6, simulación y prueba no tienen dónde aplicarse en `DailyExecution`.
 
 ## 3. Contrato de la llamada
 

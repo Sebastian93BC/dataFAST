@@ -4,6 +4,18 @@ Paso D5 de `INTEGRACION-DFA`. Cada operación de un proceso se escribe primero e
 
 **La fuente es la forma de desarrollo.** Se edita esa y se adapta; nunca al revés. En un proyecto real, las tres versiones de un archivo de n8n que se editaron por separado quedaron más viejas que su original de Compass.
 
+**La adapta el generador** (`deploy/build/adapt_operation.js`, que llama `build_project.js`). La forma n8n de una operación no se guarda aparte. Vive solo en dos generados del proceso, en `src/<módulo>/<proceso>/dataFAST/` (T21 de la plantilla), y en los dos es el mismo nodo:
+- el ejecutor, `workflows/<módulo>_<proceso>.json`, con un nodo `MongoDB_<operación>` en la rama de cada operación;
+- un workflow de prueba por operación, `test/<operación>.json`, con un disparador manual y ese nodo.
+
+`build_project.js --check` falla si alguno no está al día con `operations/mongo/`. El orden de trabajo es este:
+1. `build_project.js` genera los dos workflows.
+2. `deploy.py --only test` despliega los workflows de prueba.
+3. En n8n se prueba la operación sola (*Test workflow*).
+4. `deploy.py` despliega el proceso, con el mismo nodo.
+
+Lo que el generador todavía no adapta queda con el nodo vacío de antes (`NoOp_<operación>_<tipo>`) y un aviso con el motivo (§1.9).
+
 Trazabilidad: el estándar es de la plantilla; la extensión n8n, en [`n8n-traceability.md`](n8n-traceability.md).
 
 ## 1. Reglas
@@ -81,6 +93,42 @@ Un `$merge` no devuelve documentos. Sin **Always Output Data** en el nodo, n8n c
 
 Una operación con piezas (lectura de reglas o percentiles, validación, la operación, una poda) sigue siendo una fila del blueprint. En n8n es una cadena de nodos dentro de su rama del ejecutor, en orden. La forma de carpeta con piezas `NN_nombre/a_…`, `b_…` (D4) todavía no la ha usado ningún proyecto.
 
+### 1.8 Valores que `JSON.stringify` no conserva
+
+Dentro de `={{ JSON.stringify(...) }}` hay valores de JavaScript que no sobreviven: `Infinity`, `-Infinity` y `NaN` se vuelven `null`, un `Date` se vuelve texto, y `undefined` o una función desaparecen. El nodo no da error: ejecuta otra consulta.
+
+Caso real: un filtro `{ $lt: ["$rate", Infinity] }` llega como `{ $lt: ["$rate", null] }`. Ningún número es menor que `null` en el orden de BSON, así que no pasa ningún documento, y el nodo termina en verde sin escribir nada.
+
+| Valor | Dentro de una expresión (`$expr`, `$set`, `$project`, `$group`…) | Dentro de un filtro de consulta (`$match` sin `$expr`) |
+| :--- | :--- | :--- |
+| `Infinity`, `-Infinity`, `NaN` | `{ $toDouble: "Infinity" }` (o `"-Infinity"`, `"NaN"`) | No hay sustituto: se pasa la condición a `$expr` |
+| `Date` | `{ $toDate: "<ISO>" }` (y §1.3) | Se pasa a `$expr` con `$dateFromString` (§1.3) |
+| `undefined`, funciones, expresiones regulares, `NumberDecimal`/`ObjectId`… de mongosh | Se reescribe sin ellos: `null`, `{ $toDecimal: "…" }`, `{ $toObjectId: "…" }` | Igual |
+
+El generador hace solo la columna de las expresiones y anota cada conversión en la cabecera del `query` del nodo. Todo lo demás lo trata como error de la operación: el nodo queda vacío y el aviso dice dónde está el valor (por ejemplo `pipeline[1].$match.$expr.$and[5].$lt[1]`).
+
+### 1.9 Constantes que sustituye dataFAST
+
+La forma de desarrollo declara sus parámetros arriba, como constantes (`operation-development.md` de la plantilla). El generador ejecuta el archivo aislado, sin conectar a ninguna base, y toma el pipeline de su único `aggregate` en modo `run`. Antes cambia solo estas constantes:
+
+| Constante | En n8n |
+| :--- | :--- |
+| `TOOL` | `"dataFAST"` |
+| `RUN_ID` | `$execution.id` |
+| `MODE` | `"run"` |
+| `DB_NAME` | no se usa: la base es la de la credencial del nodo |
+
+El resto queda con su valor: los parámetros de negocio, `OP_ID` y la colección. A cada `blame_*` le añade el subobjeto `n8n` ([`n8n-traceability.md`](n8n-traceability.md) §2). Si un blame no usa `TOOL` o `RUN_ID`, avisa.
+
+Todavía no se adaptan solas, y quedan con el nodo vacío y un aviso:
+- los parámetros que cambian en cada corrida, como la fecha `D` (§1.2);
+- un borrado previo u otra escritura fuera del pipeline (§1.5);
+- más de un `aggregate`;
+- las operaciones compuestas (§1.7);
+- los `.js` y `.json`.
+
+Son los casos que resolverá la cabecera de §2.
+
 ## 2. Qué se adapta solo y qué necesita revisión
 
 | Transformación | Tipo | Observado |
@@ -112,7 +160,7 @@ Resultado: 27 de 30 operaciones se adaptaron solo con reglas mecánicas, y en ni
 // RunsWhen: esFinDeMes                       (opcional)
 ```
 
-Con esa cabecera, el generador de ejecutores (I6) puede crear el nodo de parámetros, el borrado previo y el IF, y validar que cada parámetro tiene origen. Es la entrada que espera la inyección de `operations/mongo/` en el ejecutor (backlog: plantilla JSON del ejecutor).
+Con esa cabecera, el generador podrá crear también el nodo de parámetros, el borrado previo y el IF, y validar que cada parámetro tiene origen. Hoy ya inyecta en el ejecutor las operaciones que no los necesitan (§1.9).
 
 ## 3. Base de la evaluación
 

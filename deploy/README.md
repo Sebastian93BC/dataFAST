@@ -22,11 +22,16 @@ Desde la raíz del proyecto, en la rama del ambiente:
 
 ```bash
 node .modules/dataFAST/deploy/build/build_project.js --project .          # genera; revisa el diff y haz commit
+python3 .modules/dataFAST/deploy/deploy.py --project . --only test --process <proceso>   # workflows de prueba de sus operaciones
 python3 .modules/dataFAST/deploy/deploy.py --project . --dry-run                  # muestra lo que haría
 python3 .modules/dataFAST/deploy/deploy.py --project .                            # despliega (lo normal: dfa deploy)
 ```
 
-Opciones: `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only general|process|mongo`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`.
+Opciones: `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only general|process|mongo|test`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`.
+
+### Probar una operación antes de desplegar el proceso
+
+`build_project.js` pone en el ejecutor el nodo de cada operación de `operations/mongo/` (`MongoDB_<operación>`) y genera, además, un workflow de prueba por operación en `src/<módulo>/<proceso>/dataFAST/test/<operación>.json`: un disparador manual y **el mismo nodo**. `--only test` despliega solo esos workflows, parcheados como el ejecutor (la misma credencial) y sin activar. En n8n se abre el de la operación y se ejecuta con *Test workflow*. Después se despliega el proceso: el nodo es idéntico. Un despliegue sin `--only test` no los incluye. Cómo se adapta cada operación y qué queda todavía con el nodo vacío: [`docs/guides/n8n-adaptation.md`](../docs/guides/n8n-adaptation.md) §1.8 y §1.9.
 
 ### Actualizar solo uno o varios blueprints
 
@@ -90,3 +95,4 @@ Todo sale de variables con nombres normalizados: la tabla completa, la precedenc
 
 - `python3 -I tests/offline/test_dfa_deploy.py`: el despliegue completo contra un n8n falso en memoria (sin MongoDB).
 - `node tests/offline/test_dfa_build_project.js`: el generador.
+- `node tests/offline/test_adapt_operation.js`: de la forma de desarrollo al nodo de n8n, el ejecutor y el workflow de prueba con el mismo nodo.

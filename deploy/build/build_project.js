@@ -7,7 +7,13 @@
  *     operations/mongo/NN_nombre.mongodb   una operación por archivo (o una carpeta NN_nombre/ si es compuesta, D4)
  *     dataFAST/blueprint.csv               solo lo que la carpeta no dice (etapas, dependencias, tipo, lotes…)
  *     dataFAST/Datafastprocess.json           GENERADO: el documento de Datafastprocess, sin valores de ambiente
- *     dataFAST/workflows/<módulo>_<proceso>.json   GENERADO: el ejecutor del proceso
+ *     dataFAST/workflows/<módulo>_<proceso>.json   GENERADO: el ejecutor del proceso, con el nodo de cada operación
+ *     dataFAST/test/<operación>.json        GENERADO: workflow de prueba de la operación (disparador manual + el
+ *                                          mismo nodo); lo despliega deploy.py --only test
+ *
+ * La forma n8n de cada operación sale de operations/mongo/ con adapt_operation.js (OPERACIONES-N8N) y solo vive en
+ * esos dos generados. Si una operación todavía no se adapta sola, el ejecutor lleva el nodo vacío de siempre y se
+ * avisa del motivo.
  *
  * De la carpeta salen processName (nombre de la carpeta del proceso), moduleName (la del módulo) y los
  * nombres de las operaciones. Un proceso es de dataFAST si tiene dataFAST/blueprint.csv.
@@ -27,7 +33,8 @@
 const fs = require("fs");
 const path = require("path");
 const { validateProcess, toEjson, readCsvFile, toInt, str, schemaPath } = require("./generate_process_json");
-const { buildExecutorWorkflow } = require("./build_executor");
+const { buildExecutorWorkflow, buildOperationTestWorkflow } = require("./build_executor");
+const { adaptOperation } = require("./adapt_operation");
 
 // Credencial de ejemplo, la misma de los workflows generales (D15): el despliegue la reemplaza en la copia
 const PLACEHOLDER_CREDENTIALS = { mongoDb: { id: "1", name: "MongoDB_example" } };
@@ -172,15 +179,39 @@ function buildProcessDoc(proc, schema) {
   return { doc, errors, warnings, label };
 }
 
-/** Archivos que deben existir para un proceso: { ruta absoluta -> contenido } */
+/** Nodo n8n de cada operación del proceso: { operationName -> nodo }, y los avisos de las que no se adaptan. */
+function adaptOperations(proc, doc) {
+  const label = `src/${proc.moduleName}/${proc.processName}`;
+  const files = Object.fromEntries(listOperations(proc.dir).map((o) => [o.name, o.file]));
+  const nodes = {};
+  const warnings = [];
+  for (const op of doc.operations) {
+    if (!files[op.operationName]) continue;
+    const file = path.join(proc.dir, "operations", "mongo", files[op.operationName]);
+    const r = adaptOperation(file, { operationName: op.operationName, credentials: PLACEHOLDER_CREDENTIALS,
+      sourceLabel: `${label}/operations/mongo/${files[op.operationName]}` });
+    warnings.push(...r.warnings);
+    if (r.node) nodes[op.operationName] = r.node;
+    else warnings.push(`${label}: ${op.operationName} queda con el nodo vacío: ${r.reason}.`);
+  }
+  return { nodes, warnings };
+}
+
+/** Archivos que deben existir para un proceso: { ruta absoluta -> contenido }, y avisos. */
 function renderProcess(proc, doc, schema) {
   const rootSpec = { bsonType: "object", properties: schema.properties };
   const outDir = path.join(proc.dir, "dataFAST");
-  const executor = buildExecutorWorkflow(doc, PLACEHOLDER_CREDENTIALS, { deterministic: true });
-  return {
+  const { nodes, warnings } = adaptOperations(proc, doc);
+  const executor = buildExecutorWorkflow(doc, PLACEHOLDER_CREDENTIALS, { deterministic: true, operationNodes: nodes });
+  const files = {
     [path.join(outDir, "Datafastprocess.json")]: JSON.stringify([toEjson(doc, rootSpec)], null, 2) + "\n",
     [path.join(outDir, "workflows", `${executor.name}.json`)]: JSON.stringify(executor, null, 2) + "\n",
   };
+  for (const [operationName, node] of Object.entries(nodes)) {
+    const test = buildOperationTestWorkflow(doc, node, operationName);
+    files[path.join(outDir, "test", `${operationName}.json`)] = JSON.stringify(test, null, 2) + "\n";
+  }
+  return { files, warnings };
 }
 
 function build(opts) {
@@ -210,7 +241,9 @@ function build(opts) {
     errors.push(...r.errors);
     warnings.push(...r.warnings);
     if (r.errors.length === 0) {
-      Object.assign(files, renderProcess(proc, r.doc, schema));
+      const rendered = renderProcess(proc, r.doc, schema);
+      Object.assign(files, rendered.files);
+      warnings.push(...rendered.warnings);
       built.push(r);
     }
   }
@@ -238,13 +271,15 @@ function main() {
       if (!fs.existsSync(file)) stale.push(`${rel(file)} (no existe)`);
       else if (fs.readFileSync(file, "utf8") !== content) stale.push(`${rel(file)} (difiere de lo que genera su blueprint)`);
     }
-    // Ejecutores sobrantes en dataFAST/workflows/ (p. ej. tras renombrar el módulo)
+    // Generados sobrantes en dataFAST/workflows/ y dataFAST/test/ (p. ej. tras renombrar el módulo o una operación)
     for (const r of built) {
-      const wfDir = path.join(opts.project, "src", r.doc.moduleName, r.doc.processName, "dataFAST", "workflows");
-      if (!fs.existsSync(wfDir)) continue;
-      for (const f of fs.readdirSync(wfDir)) {
-        const full = path.join(wfDir, f);
-        if (f.endsWith(".json") && !files[full]) stale.push(`${rel(full)} (sobra: no lo genera ningún blueprint)`);
+      for (const sub of ["workflows", "test"]) {
+        const wfDir = path.join(opts.project, "src", r.doc.moduleName, r.doc.processName, "dataFAST", sub);
+        if (!fs.existsSync(wfDir)) continue;
+        for (const f of fs.readdirSync(wfDir)) {
+          const full = path.join(wfDir, f);
+          if (f.endsWith(".json") && !files[full]) stale.push(`${rel(full)} (sobra: no lo genera ningún blueprint)`);
+        }
       }
     }
     if (stale.length) {
@@ -267,4 +302,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { build, findProcesses, listOperations, buildProcessDoc, PLACEHOLDER_CREDENTIALS, FORBIDDEN_COLUMNS };
+module.exports = { build, findProcesses, listOperations, buildProcessDoc, adaptOperations, PLACEHOLDER_CREDENTIALS, FORBIDDEN_COLUMNS };
