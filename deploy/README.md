@@ -10,7 +10,7 @@ Cómo despliega un proyecto de `template-data-flow-automation` sus procesos de d
 | `patch.py` | El parcheo de una copia de cada workflow para un ambiente: URL interna, credenciales, `errorWorkflow`, referencias entre workflows y ajustes de `local`. Funciones puras. |
 | `seed_datafastprocess.js` | Upsert de los blueprints en `Datafastprocess` (lo ejecuta `deploy.py` con `mongosh`). |
 
-El generador de los artefactos de cada proceso es [`deploy/build/build_project.js`](../deploy/build/build_project.js), y el n8n de la rama `local`, [`deploy/local/docker-compose.yml`](../deploy/local/README.md).
+El generador de los artefactos de cada proceso es [`deploy/build/build_project.js`](../deploy/build/build_project.js), y el n8n de la rama `local`, [`deploy/local/docker-compose.yml`](../deploy/local/README.md). Qué lleva el `blueprint.csv` de un proceso, columna por columna: [`docs/guides/blueprint.md`](../docs/guides/blueprint.md).
 
 ## La regla
 

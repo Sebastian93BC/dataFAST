@@ -117,7 +117,7 @@ console.log("F. --check");
   check("generado editado a mano: falla", r.code === 1 && /DEMO_DMS_02_resumen_demo.json \(difiere/.test(r.out), r.out);
   run(p);
   const csv = proc(p, "02_resumen_demo", "dataFAST", "blueprint.csv");
-  fs.writeFileSync(csv, fs.readFileSync(csv, "utf8").replace(",1,0,true,DailyExecution", ",1,3,true,DailyExecution"));
+  fs.writeFileSync(csv, fs.readFileSync(csv, "utf8").replace(",1,3,true,DailyExecution", ",1,2,true,DailyExecution"));
   r = run(p, "--check");
   check("blueprint cambiado sin regenerar: falla", r.code === 1 && /Datafastprocess.json \(difiere/.test(r.out), r.out);
   run(p);

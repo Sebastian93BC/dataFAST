@@ -4,7 +4,7 @@
 
 ## Preguntas al usuario
 
-(ninguna abierta)
+- **`retryAttempts` con la celda vacía (2026-12-01, `GUIA-BLUEPRINT`).** `build_project.js` y `generate_process_json.js` escriben `0` (ningún reintento: 409), pero `dataFAST` usa `3` cuando el campo falta en `Datafastprocess` (`Code_PreExpandLogs`). ¿Se alinea el generador a `3`, o se deja en `0` y la columna pasa a ser obligatoria? Hoy la guía `docs/guides/blueprint.md` pide escribirla siempre y recomienda `3`. Cambiarlo altera el `Datafastprocess.json` generado de los procesos que la dejaron vacía.
 
 ## Pendientes de ejecución
 

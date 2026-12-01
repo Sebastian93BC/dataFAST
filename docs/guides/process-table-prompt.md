@@ -62,7 +62,7 @@ Usa exactamente estas 17 columnas, en este orden:
 | G | `processStage` | Entero ≥ 1. Etapa de la operación dentro del proceso. |
 | H | `dependencies` | Nombres de operaciones de las que depende, separados por coma. Vacío si no tiene. |
 | I | `parallelBatchCount` | Entero ≥ 1. De la estructura de origen; por defecto `1`. |
-| J | `retryAttempts` | Entero ≥ 0. De la estructura de origen; por defecto `0`. |
+| J | `retryAttempts` | Entero ≥ 0. Reintentos manuales que admite la operación: con `0`, dataFAST rechaza cualquier reintento (HTTP 409). De la estructura de origen; si no lo dice, `3` y dilo en las notas. |
 | K | `version` | Entero ≥ 1. Por defecto `1`. |
 | L | `isActive` | `TRUE` o `FALSE`. Por defecto `TRUE`. |
 | M | `createAt` | Fecha `DD-MM-YYYY` (día y mes de dos dígitos, año de cuatro; no `20/11/26`). Si no se indica, vacío. Opcional: si queda vacía, la pone el generador. |
@@ -155,7 +155,7 @@ Notas:
 
 ## Variante `blueprint.csv` (un archivo por proceso)
 
-Para proyectos con `src/<módulo>/<proceso>/operations/mongo/` (lo lee `deploy/build/build_project.js`):
+Para proyectos con `src/<módulo>/<proceso>/operations/mongo/` (lo lee `deploy/build/build_project.js`). Cada columna, sus valores, su valor por defecto y qué hace dataFAST con ella: [`blueprint.md`](blueprint.md).
 
 - Un archivo `src/<módulo>/<proceso>/dataFAST/blueprint.csv`, una fila por operación.
 - Columnas: `operationName`, `operationType`, `processStage`, `dependencies`, `parallelBatchCount`, `retryAttempts`, `isActive` (de operación) y `processType`, `moduleStage`, `version`, `collectionName`, `batchSize`, `processDescription` (de proceso: basta con ponerlas en la primera fila).

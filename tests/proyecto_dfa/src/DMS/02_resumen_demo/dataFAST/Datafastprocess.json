@@ -23,7 +23,7 @@
           "$numberInt": "1"
         },
         "retryAttempts": {
-          "$numberInt": "0"
+          "$numberInt": "3"
         },
         "isActive": true
       }

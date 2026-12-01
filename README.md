@@ -15,7 +15,7 @@ dataFAST se usa como **módulo de un proyecto de datos** (por ejemplo, como subm
 | `deploy/local/` | n8n local en Docker para desarrollar y probar sin tocar ambientes reales. Guía: [`deploy/local/README.md`](deploy/local/README.md). |
 | `docs/` | Conocimiento versionado: [`docs/knowledge/architecture.md`](docs/knowledge/architecture.md), [`docs/knowledge/design-decisions.md`](docs/knowledge/design-decisions.md) (qué es intencional y qué es defecto) y el histórico [`docs/INCIDENT_REPORT.md`](docs/INCIDENT_REPORT.md). |
 | `tests/` | Pruebas sin conexión (`tests/offline/`, incluido un n8n falso en memoria), banco de simulación (`tests/simulation/`) y un proyecto de ejemplo (`tests/proyecto_dfa/`). |
-| `docs/guides/` | Configuración del entorno, migración desde `sidis_dataFAST`, extensión n8n de la trazabilidad, adaptación de operaciones a n8n, ficha de workflow, y el prompt y la planilla de ejemplo para definir procesos en tabla. |
+| `docs/guides/` | Configuración del entorno, el `blueprint.csv` de un proceso columna por columna, migración desde `sidis_dataFAST`, extensión n8n de la trazabilidad, adaptación de operaciones a n8n, ficha de workflow, y el prompt y la planilla de ejemplo para definir procesos en tabla. |
 
 ## Uso rápido (como módulo de un proyecto)
 

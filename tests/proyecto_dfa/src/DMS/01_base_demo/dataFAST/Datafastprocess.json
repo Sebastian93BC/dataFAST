@@ -23,7 +23,7 @@
           "$numberInt": "1"
         },
         "retryAttempts": {
-          "$numberInt": "0"
+          "$numberInt": "3"
         },
         "isActive": true
       },
@@ -45,7 +45,6 @@
         "isActive": true
       }
     ],
-    "collectionName": "raw_demo",
     "processDescription": "Proceso de ejemplo del banco de pruebas de INTEGRACION-DFA"
   }
 ]
