@@ -15,12 +15,28 @@ En n8n el pipeline va en el parámetro `query` del nodo (operación *Aggregate*)
 ```javascript
 ={{ JSON.stringify([
   { $match: { dia: $('Code_DateParams').first().json.dia } },
-  { $merge: { into: "base_demo", on: "_id", whenMatched: "merge", whenNotMatched: "insert" } }
+  // ... etapas de la operación y su $set de trazabilidad (creación y modificación) ...
+  { $merge: {
+      into: "base_demo",
+      on: "_id",
+      whenNotMatched: "insert",
+      // T47: solo los campos de esta operación y los de la modificación; los de creación no se nombran
+      whenMatched: [{ $set: {
+        amountUsd:     "$$new.amountUsd",
+        updatedAt:     "$$new.updatedAt",
+        updatedAtDate: "$$new.updatedAtDate",
+        updatedBy:     "$$new.updatedBy",
+        lastUserId:    "$$new.lastUserId",
+        lastUserName:  "$$new.lastUserName",
+        blame_02_enriquece: "$$new.blame_02_enriquece"
+      } }]
+  } }
 ]) }}
 ```
 
 - El `db.getCollection("x").aggregate([...])` de desarrollo se quita. La colección va en el parámetro `collection` del nodo y conviene declararla en la cabecera del archivo (`// Source Collection: x`).
 - Dentro del envoltorio se escribe JavaScript: las claves pueden ir sin comillas y los comentarios son válidos, pero se pierden al serializar.
+- El `$merge` que escribe documentos con trazabilidad sigue la forma de la decisión T47 de la plantilla (`docs/standards/traceability-metadata.md` del proyecto): `whenNotMatched: "insert"` y `whenMatched` como pipeline `$set` que nombra solo los campos de negocio de la operación y los de la modificación, cada uno con `"$$new.<campo>"`. Nunca `whenMatched: "merge"`, que al actualizar copia también `createdAt`, `createdBy`, `userId` y `userName`, ni `"replace"`, que borra lo que el documento nuevo no trae. Los campos de trazabilidad en n8n: [`n8n-traceability.md`](n8n-traceability.md). Lo mismo vale para la operación de negocio que ocupe el hueco `MongoDB_ExecuteBatchBusinessPipeline` de `template_datafast_batch`: el `$merge` con `"merge"` que trae la plantilla solo marca el lote sobre el mismo documento y no escribe trazabilidad.
 
 ### 1.2 Parámetros
 

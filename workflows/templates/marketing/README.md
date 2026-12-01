@@ -73,6 +73,8 @@ El usuario los crea en cada proyecto. Nombres con la convención del repo (`ix_`
 
 Los únicos que exige `$merge` probablemente ya existen (sin ellos las operaciones fallan); si están con otro nombre no hace falta duplicarlos.
 
+Las operaciones que actualizan `People` y `Company` (`MKT_01_06`, `MKT_01_07` y `MKT_02` 01 a 04) escriben con la forma T47 del estándar de trazabilidad: `whenMatched` es un pipeline `$set` que nombra solo sus campos (`campaignStatus`, `emailResult`) y los de la modificación (`updatedAt`, `updatedAtDate`, `updatedBy`, `lastUserId`, `lastUserName`, su `blame_*`) con `"$$new.<campo>"`; los de creación no se tocan. Con `whenNotMatched: "discard"` no crean documentos. `emailResult` se reemplaza entero, como antes.
+
 ## Primera prueba
 
 Probado en un proyecto de cliente el 2026-11-23 (paso E9 del plan): funciona. De esa prueba salió que el proceso 3 no lleva workflow propio.
