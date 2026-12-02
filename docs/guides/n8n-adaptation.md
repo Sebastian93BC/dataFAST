@@ -10,7 +10,7 @@ Esta guía no define otra. Dice qué hace dataFAST con esa forma para llevarla a
 - qué deja con el nodo vacío;
 - qué hace falta en n8n mientras tanto.
 
-Lo que el generador necesita y el estándar todavía no dice está en §3, como peticiones a la plantilla.
+En §3 está lo que la plantilla respondió a las peticiones de esta guía (su commit 650c871) y lo que le falta al generador para aprovecharlo.
 
 **La fuente es la forma de desarrollo.** Se edita esa y se regenera; nunca al revés. En un proyecto real, tres archivos de n8n editados por separado quedaron más viejos que su original de Compass.
 
@@ -62,7 +62,7 @@ El estándar pone los parámetros arriba, como constantes, para que la herramien
 
 Todas las demás se quedan con su valor: los parámetros de negocio, el identificador de la operación y la colección. Una constante con la base de datos no se usa, porque la base es la de la credencial.
 
-A cada `blame_*` (un objeto con `operation`, `tool` y `runId`) le añade el subobjeto `n8n` ([`n8n-traceability.md`](n8n-traceability.md) §2). Si `tool` o `runId` no salen de esas constantes, como en el ejemplo del estándar (`tool: "manual"`, `runId: null`), avisa: el nodo escribiría `"manual"` y `null`. Esos nombres no están en el estándar; ver §3.
+A cada `blame_*` (un objeto con `operation`, `tool` y `runId`) le añade el subobjeto `n8n` ([`n8n-traceability.md`](n8n-traceability.md) §2). Si `tool` o `runId` no salen de esas constantes (un `"manual"` o un `null` escrito a mano), avisa: el nodo escribiría `"manual"` y `null`. Desde el commit 650c871 de la plantilla, el estándar exige las constantes y prohíbe los literales (§3).
 
 ### 1.3 Lo que convierte: valores que `JSON.stringify` no conserva
 
@@ -85,7 +85,7 @@ Cuando deja el nodo vacío, el aviso dice dónde está el valor; por ejemplo, `p
 
 En estos casos, el ejecutor lleva el nodo vacío de antes (`NoOp_<operación>_<tipo>`) y `build_project.js` da un aviso con el motivo. La operación se hace a mano en n8n (§2), o espera a que el generador la cubra:
 
-- **Una fecha en el pipeline** (`Date`), sea en una expresión o en un filtro. Casi siempre es la fecha de la corrida (la `D` del estándar). El generador todavía no la sustituye por la del log, y convertirla la dejaría fija en el valor de ejemplo. Hasta el 2026-12-01 la convertía, y ese fallo se corrigió. Una fecha escrita como texto (`"2026-03-01"`) no se puede distinguir de otro texto: se queda fija, sin aviso.
+- **Una fecha en el pipeline** (`Date`), sea en una expresión o en un filtro. Casi siempre es la fecha de la corrida (la `D` del estándar). El generador todavía no la sustituye por la del log (plan `CABECERA-GENERADOR`, §3), y convertirla la dejaría fija en el valor de ejemplo. Hasta el 2026-12-01 la convertía, y ese fallo se corrigió. Una fecha escrita como texto (`"2026-03-01"`) no se puede distinguir de otro texto: se queda fija, sin aviso.
 - **Una escritura fuera del pipeline**, como un borrado previo (`deleteMany`) u otra.
 - **Más de un `aggregate`** en el archivo.
 - **Una operación compuesta** (una carpeta con piezas `a_`, `b_`…).
@@ -131,19 +131,22 @@ En el ejecutor generado, `operationConfig` es el documento del log que despachó
 
 Una operación con piezas sigue siendo una fila del blueprint. En n8n es una cadena de nodos dentro de su rama del ejecutor, en el orden de las piezas.
 
-## 3. Peticiones a la plantilla
+## 3. Lo que respondió la plantilla y lo que falta en el generador
 
-Lo que el generador necesita de la forma de desarrollo y el estándar todavía no dice. Son peticiones, no reglas: hasta que el estándar lo diga, el generador hace lo que describe §1.
+Las cuatro peticiones que estaban aquí las respondió la plantilla en su commit 650c871 (`docs/standards/operation-development.md` y `traceability-metadata.md`). Ya son reglas del estándar, no peticiones:
 
-1. **Las constantes de la herramienta.** El ejemplo del estándar escribe como literales `tool: "manual"`, `runId: null` y `userId`, `userName`, `lastUserId` y `lastUserName` con `"manual"`. Un `"manual"` de trazabilidad no se distingue de otro texto, así que el generador solo puede cambiarlos si salen de constantes. Petición: que el bloque de parámetros declare `TOOL = "manual"` y `RUN_ID = null`, y que toda la trazabilidad los use (el blame, el historial y los campos de autoría). Si la operación tiene un modo de prueba que no escribe, que sea una constante `MODE` (`"run"` | `"dry-run"`), que el generador fija en `"run"`.
-2. **La fecha de la corrida.** Para sustituirla por la fecha del log (`operationSpecificDate`) hacen falta tres cosas:
-   - un nombre fijo para la constante (por ejemplo `D`, declarada con `new Date("…")`, como ya hace el estándar);
-   - que las fechas derivadas (D-1, inicio de mes, D-29) se calculen desde `D` dentro del pipeline (`$dateSubtract`, `$dateTrunc`), y no como otras constantes de JavaScript;
-   - que toda comparación con una fecha vaya dentro de `$expr`, porque en un filtro directo el nodo de n8n no puede escribir una fecha.
+| Petición | Lo que dice ahora el estándar | Lo que hace hoy el generador | Lo que falta |
+| :--- | :--- | :--- | :--- |
+| 1. Las constantes de la herramienta | `const TOOL = "manual";`, `const RUN_ID = null;` y, si hay modo de prueba, `const MODE = "run";`. Toda la trazabilidad sale de ellas (el blame, el historial y los campos de autoría), nunca de literales. `version` del blame es texto | Las sustituye (§1.2) y avisa si un blame no sale de ellas | Nada |
+| 2. La fecha de la corrida | Se llama `D`: `const D = new Date("2026-11-01T00:00:00Z");`. Las fechas derivadas se calculan en el pipeline desde `D` (`$dateSubtract`, `$dateTrunc`). Toda comparación con una fecha, y con `Infinity` o `NaN`, va dentro de `$expr` | Convierte `Infinity` y `NaN` (§1.3). Con una fecha deja el nodo vacío (§1.4) | Sustituir `D` por la fecha del log |
+| 3. Una escritura por operación | Una sola llamada `aggregate` por operación o por pieza; la que escribe termina en `$merge` | Toma esa única llamada; con más de una, nodo vacío; avisa si no termina en `$merge` u `$out` | Nada |
+| 4. Lo que va fuera del pipeline | La cabecera tiene forma fija: `// Parámetros: D <- fecha de la corrida · rates <- pieza a_exchange_rates`, `// Cadencia: diaria \| semanal (<día>) \| fin de mes \| catálogo` y `// Borrado previo: ninguno \| <colección> { <filtro> }` (nunca un filtro vacío) | No lee la cabecera. Un `deleteMany` en el archivo deja el nodo vacío (§1.4) | Leer y validar la cabecera; crear el borrado previo y la condición de calendario |
 
-   Lo mismo vale para `Infinity` y `NaN`. Con eso, el generador podrá sustituir `D` y dejar de poner el nodo vacío (§1.4).
-3. **Una escritura por operación.** Que cada operación, o cada pieza de una compuesta, haga una sola llamada `aggregate`, la que escribe con `$merge`. El generador espera exactamente una.
-4. **Lo que va fuera del pipeline.** Un borrado previo, los parámetros que salen de otra consulta y una condición de calendario hoy se escriben como comentarios libres. Con eso el generador no puede crear sus nodos (§2). Petición: una forma fija de declararlos en la cabecera de la operación. Por ejemplo, el origen de cada parámetro en la línea `Parámetros`, la colección y el filtro del borrado previo, y la condición de calendario. Con eso el generador crearía el nodo de parámetros, el borrado y el IF, y comprobaría que cada parámetro tiene origen.
+Lo que falta (la sustitución de `D`, la lectura de la cabecera, el borrado previo y la cadencia) está planificado en `plans/2026-12-02-cabecera-operacion-generador_plan.md` (`CABECERA-GENERADOR`). Se implementa lo que el usuario apruebe de ese plan; hasta entonces, el generador hace lo que describe §1 y esos casos se resuelven a mano en n8n (§2).
+
+Dos orígenes de parámetro de la línea `Parámetros` siguen fuera del generador incluso con ese plan: `pieza <letra>_<nombre>` (las operaciones compuestas siguen con el nodo vacío) y `operación <NN>_<nombre>` (el valor sale de lo que escribió otra operación, y el nodo que lo lee se hace a mano, §2.1). El generador los reconocerá y avisará.
+
+Las operaciones escritas antes del 650c871 no traen las líneas `Cadencia` y `Borrado previo`, y su línea `Parámetros` no tiene la forma `<-`. Por ejemplo, `00_bcv_rates` del piloto. Qué hace el generador con ellas también lo decide el plan.
 
 ## 4. Base de la evaluación
 
