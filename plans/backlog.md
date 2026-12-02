@@ -1,6 +1,6 @@
 # Backlog de pendientes
 
-`lastUpdated: 2026-11-26`
+`lastUpdated: 2026-12-02`
 
 Fuente única de ideas y pendientes que todavía no tienen plan propio. Sustituye a `roadmap_pendientes.md`, `todo.md` y `todo_list.md`; su contenido se conserva aquí y la versión anterior queda en git.
 
@@ -186,4 +186,5 @@ El plan cerró con la fase 1 hecha ([plan](historyPlans/2026-11-25-integracion-t
 | **I8.** **Limpieza** (`notas`): borrar `archivos_temporales/` (versionado; sus muestras ya están en `templates_marketing`) y la carpeta vacía `scratch/`, con confirmación. Vaciar `proyectos/` cuando cada cliente tenga su repositorio. | `INTEGRACION-DFA` fase 2 | `Abierto` | Repo sin restos |
 | **D13.** **Panel de control del proyecto** (4.2): generar `dataFAST/control.json` desde `template_sidis_control` y rehacerlo cuando la plantilla padre cambie, conservando lo editado (técnica de `build_marketing_templates.js`). | `INTEGRACION-DFA` fase 2 | `Abierto` | Cada proyecto tiene su panel y lo actualiza sin perder sus cron |
 | **I9.** **Documentación y pruebas**: docs de cada plantilla y de `deploy/`, `CHANGELOG.md`, `CLAUDE.md` (plantillas, catálogo y despliegue por la API en lugar de la importación a mano). | `INTEGRACION-DFA` fase 2 | `Abierto` | - |
-| **Despliegue del piloto.** Desplegar con `dataFAST` un proceso real del piloto de `template-data-flow-automation` en su n8n local (cierre pendiente de la fase 1 que depende del piloto) | `INTEGRACION-DFA` fase 1 | `Abierto` | Espera a que el piloto tenga procesos (su paso 2) |
+| **Despliegue del piloto.** **(Hecho el 2026-12-02, en la segunda prueba de la plantilla.)** Desplegar con `dataFAST` un proceso real del piloto de `template-data-flow-automation` en su n8n local (cierre pendiente de la fase 1 que depende del piloto) | `INTEGRACION-DFA` fase 1 | `Hecho` | `00_bcv_rates` quedó `COMPLETED` en 4,35 s: lanzado desde `/webhook/datafast-entry` y escrito por el ejecutor `SB7_DMS_01_transactions` |
+| **Un n8n para varios proyectos con bases distintas** (nota del usuario, 2026-12-02: "En una misma intancia de n8n se pueden tener proyecto que apunten a diferentes bbdd") | A20 de la plantilla | `En plan` | Respondida con el modelo del usuario: un n8n por proyecto y ambiente, base de control `dataFAST` aparte y bases operativas desde `module.yaml`. Plan [`N8N-MULTIPROYECTO`](2026-12-02-n8n-varios-proyectos_plan.md) |

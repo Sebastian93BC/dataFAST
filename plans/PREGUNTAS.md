@@ -4,7 +4,7 @@
 
 ## Preguntas al usuario
 
-- **Un n8n para varios proyectos (`N8N-MULTIPROYECTO`, A20 de la plantilla):** opción A (generales por proyecto, recomendada), B, C o D; qué mecanismos de visibilidad (nombre de la credencial con la base y etiquetas, recomendados); prefijo de ruta siempre o solo en instancias compartidas; migración de los generales sin prefijo. Detalle en §6 de [`2026-12-02-n8n-varios-proyectos_plan.md`](2026-12-02-n8n-varios-proyectos_plan.md).
+- **Un n8n por proyecto con base de control propia (`N8N-MULTIPROYECTO`):** aprobar el plan reescrito con el modelo del usuario y sus seis decisiones: IDs de credencial por variable `N8N_MONGO_CRED_ID_<BASE>` o creadas por el despliegue; nombre de la credencial en `local`; cuándo sale el `collection_management` de una base nueva; base de los workflows del proyecto; documentos sin `projectCode`; `--general` o subcomando. Detalle en §6 de [`2026-12-02-n8n-varios-proyectos_plan.md`](2026-12-02-n8n-varios-proyectos_plan.md).
 
 ## Pendientes de ejecución
 
