@@ -97,7 +97,7 @@
         }
       },
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         1500,
         0
@@ -114,7 +114,7 @@
         }
       },
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         1500,
         220

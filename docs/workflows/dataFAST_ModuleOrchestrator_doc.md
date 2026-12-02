@@ -16,6 +16,7 @@
 
 | Versión | Fecha | Autor | Descripción | Tasks |
 | :--- | :--- | :--- | :--- | :--- |
+| `beta 0.0.15` | 2026-12-02 | Claude Code | Nodos `Respond_*` en `respondToWebhook` **1.1** (antes 1.2): n8n 1.89.0 no trae la 1.2 y su editor los pintaba con "?" e "Install this node to use it", aunque en ejecución respondían. Mismo comportamiento (D25 en `docs/knowledge/design-decisions.md`). | `RESPOND-1.1` |
 | `beta 0.0.14` | 2026-11-26 | Claude Code | Notas adhesivas sin enlaces a la instancia vieja (`app.sidis.ai` con IDs de workflow): nombran el workflow como texto. Regla: ningún valor del ambiente en los JSON. Lienzo reordenado con `deploy/build/layout_workflows.js` (columnas por distancia al disparador, ramas debajo, sin solapes; solo cambian posiciones). | `ENTORNOS-PRUEBAS` |
 | `beta 0.0.13 (D22)` | 2026-11-26 | Claude Code | Renombrado `sidis` → `dataFAST` (D22 en `docs/knowledge/design-decisions.md`): nombres de workflows, colecciones `Datafast*` y rutas `datafast-*`. Sin cambios de lógica. | `INTEGRACION-DFA` |
 | `beta 0.0.13` | 2026-11-21 | Claude Code | G3 (limpieza): se eliminan `Trigger_Manual_Test`, `Code_TestWebhookFixture` y `NoOp_ModuleSuccessEnd` (25 a 22 nodos). Se prueba con `curl` (§2.1). Pendiente de subir a n8n. | `ROBUSTEZ-PENDIENTES` |

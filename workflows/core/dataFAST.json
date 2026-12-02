@@ -98,7 +98,7 @@
         }
       },
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         2400,
         0
@@ -558,7 +558,7 @@
         }
       },
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         2700,
         440
@@ -888,7 +888,7 @@
         }
       },
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         600,
         220
@@ -906,7 +906,7 @@
         }
       },
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         1800,
         220
@@ -924,7 +924,7 @@
         }
       },
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         1200,
         660
@@ -942,7 +942,7 @@
         }
       },
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         2100,
         660
@@ -960,7 +960,7 @@
         }
       },
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         1500,
         660
@@ -977,7 +977,7 @@
         }
       },
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         2400,
         660
@@ -994,7 +994,7 @@
         }
       },
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         1800,
         660

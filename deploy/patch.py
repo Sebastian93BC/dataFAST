@@ -28,7 +28,10 @@ API_DROP_SETTINGS = ("callerPolicy",)
 # quien opera el ambiente los habilita en n8n a propósito. Incluye el reconciliador del ErrorHandler
 # (Schedule_Reconcile, cada 10 min): sin él, una ejecución muerta no se sella sola.
 DISABLE_TYPES = {"scheduleTrigger", "cron", "gmail", "gmailTrigger"}
-# n8n local 1.89.0 no trae algunas versiones de nodo; se bajan solo si el nodo no usa parámetros de la nueva
+# n8n 1.89.0 no trae algunas versiones de nodo: su editor pinta el nodo con "?" ("Install this node to use it"),
+# aunque en ejecución funcione. Los JSON de dataFAST ya traen 1.1 (RESPOND-1.1; lo vigila
+# tests/offline/test_n8n_node_versions.js); esto queda para lo del proyecto editado en un n8n nuevo (control.json).
+# Se bajan solo si el nodo no usa parámetros de la nueva.
 LOCAL_DOWNGRADE = {"n8n-nodes-base.respondToWebhook": (1.2, 1.1, {"respondWith", "responseBody", "options"})}
 
 # Nodos que n8n necesita activos para escuchar (webhook o disparador por tiempo)

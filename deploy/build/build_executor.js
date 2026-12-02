@@ -68,7 +68,7 @@ const nodes = [
   },
   {
     "parameters": { "respondWith": "json", "responseBody": "={\n  \"n8nExecutionId\": \"{{ $execution.id }}\"\n}", "options": { "responseCode": 200 } },
-    "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.2, "position": [1240, 760], "id": respondId,
+    "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.1, "position": [1240, 760], "id": respondId,
     "name": "Respond_ReturnExecutionId", "alwaysOutputData": true
   },
   {

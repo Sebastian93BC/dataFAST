@@ -145,7 +145,7 @@
       "id": "16566c7d-4ea5-46cc-87ed-5437f469fe96",
       "name": "Respond_ErrorInvalidProcess",
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         3800,
         1300
@@ -162,7 +162,7 @@
       "id": "681bd401-749e-45cb-bdd8-5e9d69af7291",
       "name": "Respond_ControllerAck",
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         3800,
         1040
@@ -548,7 +548,7 @@
       "id": "0b8eff80-c0e9-46c0-94e7-05ffce0c1922",
       "name": "Respond_WorkerAck",
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         3360,
         2000

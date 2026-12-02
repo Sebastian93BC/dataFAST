@@ -67,7 +67,8 @@ ALIASES = {"N8N_MONGO_CRED_ID": "N8N_MONGODB_CRED_ID", "N8N_MONGO_CRED_NAME": "N
 MONGO_NAMES = {"uri": ("DATAFAST_MONGO_URI", "MONGODB_URI"), "db": ("DATAFAST_MONGO_DB", "MONGODB_DATABASE")}
 # Proyecto generado por la plantilla: sus secretos llegan solo del llavero, vía dfa, como variables de entorno (T30)
 TEMPLATE_MARKER = ".copier-answers.yml"
-# n8n 1.89.x no trae respondToWebhook 1.2: con N8N_VERSION <= 1.89 (o en la rama local) se bajan esos nodos
+# n8n 1.89.x no trae respondToWebhook 1.2: con N8N_VERSION <= 1.89 (o en la rama local) se bajan esos nodos.
+# Los de dataFAST ya vienen en 1.1 (RESPOND-1.1): la bajada cubre lo del proyecto editado en un n8n nuevo.
 COMPAT_MAX_VERSION = (1, 89)
 CRED_TYPES = {"mongoDb": "MONGO", "n8nApi": "API", "gmailOAuth2": "GMAIL"}
 

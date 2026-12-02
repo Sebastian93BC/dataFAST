@@ -8,6 +8,7 @@
 
 | Versión | Fecha | Autor | Descripción | Tasks |
 | :--- | :--- | :--- | :--- | :--- |
+| `2.1.12` | 2026-12-02 | Claude Code | Nodos `Respond_*` en `respondToWebhook` **1.1** (antes 1.2): n8n 1.89.0 no trae la 1.2 y su editor los pintaba con "?" e "Install this node to use it", aunque en ejecución respondían. Mismo comportamiento (D25 en `docs/knowledge/design-decisions.md`). | `RESPOND-1.1` |
 | `2.1.11` | 2026-11-26 | Claude Code | Lienzo reordenado con `deploy/build/layout_workflows.js` (columnas por distancia al disparador, ramas debajo, sin solapes; solo cambian posiciones). Se separan `MongoDB_InitMetrics`, `MongoDB_FetchDatafastprocess` y `MongoDB_FetchDatabasecollection`, que estaban montados. | `ENTORNOS-PRUEBAS` |
 | `2.1.10` | 2026-11-26 | Claude Code | Pasa de `workflows/templates/template_datafast_collection_management.json` a **`workflows/core/dataFAST_collection_management.json`**: se despliega tal cual, una vez por instancia (lo configura `Databasecollection`), no se adapta por proceso. El JSON lleva ya su nombre de n8n. | `INTEGRACION-DFA` |
 | `2.1.9` | 2026-11-26 | Claude Code | Credencial MongoDB de ejemplo (`MongoDB_example`, como el resto) en lugar de la de un cliente; el despliegue pone la del ambiente (`N8N_MONGO_CRED_NAME`). | `INTEGRACION-DFA` |

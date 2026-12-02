@@ -101,7 +101,7 @@ Todo sale de variables con nombres normalizados: la tabla completa, la precedenc
 | Llamadas entre workflows | los `executeWorkflow` apuntan al ID que tiene en ese n8n el workflow de su `cachedResultName` |
 | Panel de control | `Config.baseUrl` = `http://localhost:5678/webhook` → `N8N_BASE_URL` + `/webhook` |
 | Cron y correo | **desactivados en todos los ambientes** (decisión del usuario, 2026-11-26): quien opera el ambiente los habilita en n8n a propósito. Ojo: incluye `Schedule_Reconcile` del `ErrorHandler` (el reconciliador que cada 10 min sella las ejecuciones muertas o detenidas a mano): actívalo al habilitar un ambiente real |
-| Solo en `local` | `respondToWebhook` 1.2 → 1.1 para el n8n 1.89 local |
+| Solo en `local` (o con `N8N_VERSION` ≤ 1.89) | `respondToWebhook` 1.2 → 1.1 para n8n 1.89. Los JSON de dataFAST ya traen 1.1 (RESPOND-1.1): la bajada queda para lo del proyecto editado en un n8n nuevo, como su `control.json` |
 | Para la API | sin `id`, `active`, `meta`, `pinData`, `versionId`… ni `settings.callerPolicy` |
 
 ## Aprendizajes de la API v1 (de SUICHE7B)

@@ -124,6 +124,17 @@ def make_project(tmp, env_text):
     return proj
 
 
+def add_control_v12(proj):
+    """Panel de control del proyecto con su Respond en 1.2, como si se hubiera editado en un n8n nuevo: el núcleo
+    y los generados ya traen 1.1 (RESPOND-1.1), así que este es el caso que la bajada de versión todavía cubre."""
+    ctl = json.loads((ROOT / "workflows" / "templates" / "template_datafast_control.json").read_text())
+    for n in ctl["nodes"]:
+        if n["type"] == "n8n-nodes-base.respondToWebhook":
+            n["typeVersion"] = 1.2
+    (proj / "dataFAST").mkdir(exist_ok=True)
+    (proj / "dataFAST" / "control.json").write_text(json.dumps(ctl))
+
+
 def run(proj, *args, api_key=API_KEY):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("N8N_", "DATAFAST_", "MONGODB_", "PROJECT_CODE"))}
     if api_key:
@@ -205,13 +216,14 @@ print("C. Rama local: además, nodos ajustados al n8n 1.89")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url))
+    add_control_v12(proj)
     code, out = run(proj, "--branch", "local")
     check("termina sin error", code == 0, out[-1500:])
     eh = fake.by_name("dataFAST_ErrorHandler")[1]
     sched = [n for w in fake.workflows.values() for n in w["nodes"] if n["type"].endswith(("scheduleTrigger", "gmail"))]
     check("schedule desactivado", sched and all(n.get("disabled") for n in sched))
     rtw = [n["typeVersion"] for w in fake.workflows.values() for n in w["nodes"] if n["type"] == "n8n-nodes-base.respondToWebhook"]
-    check("respondToWebhook bajado a 1.1", rtw and set(rtw) == {1.1}, set(rtw))
+    check("respondToWebhook en 1.1 (el 1.2 del panel, bajado)", rtw and set(rtw) == {1.1}, set(rtw))
     check("URL interna local", "http://localhost:5678/webhook/webhook-splitter" in json.dumps(fake.workflows))
     fake.stop()
 
@@ -401,15 +413,17 @@ print("M. N8N_VERSION <= 1.89: nodos ajustados aunque la rama no sea local")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url) + "LOCAL__N8N_VERSION=1.89.0\nDEVELOPMENT__N8N_VERSION=1.89.0\n")
+    add_control_v12(proj)
     code, out = run(proj, "--branch", "development")
     rtw = {n["typeVersion"] for w in fake.workflows.values() for n in w["nodes"] if n["type"] == "n8n-nodes-base.respondToWebhook"}
     check("development contra n8n 1.89: respondToWebhook 1.1", code == 0 and rtw == {1.1}, (rtw, out[-300:]))
     fake.stop()
     fake = FakeN8n()
     proj2 = make_project(tmp + "/b", ENV.format(url=fake.url) + "LOCAL__N8N_VERSION=1.95.1\nDEVELOPMENT__N8N_VERSION=1.95.1\n")
+    add_control_v12(proj2)
     code, out = run(proj2, "--branch", "development")
     rtw = {n["typeVersion"] for w in fake.workflows.values() for n in w["nodes"] if n["type"] == "n8n-nodes-base.respondToWebhook"}
-    check("versión posterior: los deja en 1.2", code == 0 and rtw == {1.2}, (rtw, out[-300:]))
+    check("versión posterior: no toca versiones (núcleo 1.1, panel 1.2)", code == 0 and rtw == {1.1, 1.2}, (rtw, out[-300:]))
     fake.stop()
 
 print("N. Panel de control: Config.baseUrl de ejemplo -> URL del ambiente")
