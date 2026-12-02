@@ -61,7 +61,7 @@ for (const f of walk(path.join(root, "docs", "guides"), ".md")) {
 check("ningún bloque de código de docs/guides/ usa whenMatched \"merge\" o \"replace\"", guideHits.length === 0, guideHits.join("; "));
 const adapt = fs.readFileSync(path.join(root, "docs", "guides", "n8n-adaptation.md"), "utf8");
 check("el ejemplo de n8n-adaptation.md §1.1 usa whenNotMatched \"insert\" y un $set con $$new",
-  /whenNotMatched:\s*"insert"/.test(adapt) && /whenMatched:\s*\[\{\s*\$set:/.test(adapt) && /"\$\$new\.updatedAt"/.test(adapt));
+  /"?whenNotMatched"?:\s*"insert"/.test(adapt) && /"?whenMatched"?:\s*\[\{\s*"?\$set"?:/.test(adapt) && /"\$\$new\.updatedAt"/.test(adapt));
 
 console.log("C. Marketing: whenMatched en la forma T47, evaluado como en n8n");
 const MKT = {

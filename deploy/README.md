@@ -50,7 +50,7 @@ Qué cambia con el nombre y qué no:
 
 ### Probar una operación antes de desplegar el proceso
 
-`build_project.js` pone en el ejecutor el nodo de cada operación de `operations/mongo/` (`MongoDB_<operación>`) y genera, además, un workflow de prueba por operación en `src/<módulo>/<proceso>/dataFAST/test/<operación>.json`: un disparador manual y **el mismo nodo**. `--only test` despliega solo esos workflows, parcheados como el ejecutor (la misma credencial) y sin activar. En n8n se abre el de la operación y se ejecuta con *Test workflow*. Después se despliega el proceso: el nodo es idéntico. Un despliegue sin `--only test` no los incluye. Cómo se adapta cada operación y qué queda todavía con el nodo vacío: [`docs/guides/n8n-adaptation.md`](../docs/guides/n8n-adaptation.md) §1.8 y §1.9.
+`build_project.js` pone en el ejecutor el nodo de cada operación de `operations/mongo/` (`MongoDB_<operación>`) y genera, además, un workflow de prueba por operación en `src/<módulo>/<proceso>/dataFAST/test/<operación>.json`: un disparador manual y **el mismo nodo**. `--only test` despliega solo esos workflows, parcheados como el ejecutor (la misma credencial) y sin activar. En n8n se abre el de la operación y se ejecuta con *Test workflow*. Después se despliega el proceso: el nodo es idéntico. Un despliegue sin `--only test` no los incluye. Qué adapta el generador de cada operación y qué deja todavía con el nodo vacío: [`docs/guides/n8n-adaptation.md`](../docs/guides/n8n-adaptation.md) §1.
 
 ### Actualizar solo uno o varios blueprints
 

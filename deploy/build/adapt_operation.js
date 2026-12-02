@@ -4,14 +4,17 @@
  * Plan OPERACIONES-N8N (adelanta I6). Guía: docs/guides/n8n-adaptation.md.
  *
  * Cómo lo hace, sin reescribir el texto de la operación:
- *   1. Sustituye solo las constantes del contrato (CONTRACT): TOOL, RUN_ID y MODE. El resto de constantes
+ *   La forma de desarrollo la define la plantilla (docs/standards/operation-development.md y
+ *   traceability-metadata.md del proyecto); aquí solo se adapta.
+ *   1. Si la operación declara las constantes TOOL, RUN_ID y MODE (CONTRACT), las sustituye. El resto de constantes
  *      (los parámetros de negocio, OP_ID, la colección…) son de la operación y se quedan como están.
  *   2. Ejecuta el archivo en un contexto aislado de Node (vm) con un `db` simulado que captura la colección y el
  *      pipeline de su único aggregate. No conecta a ninguna base.
  *   3. Añade el subobjeto `n8n` a cada blame (docs/guides/n8n-traceability.md §2).
- *   4. Revisa los valores que JSON.stringify no conserva (guía §1.8): Infinity/-Infinity/NaN y Date se
- *      convierten en una expresión de agregación ({ $toDouble: "Infinity" }, { $toDate: "<ISO>" }) cuando están
- *      dentro de una expresión; dentro de un filtro de consulta, o si son de otro tipo, es un error.
+ *   4. Revisa los valores que JSON.stringify no conserva (guía §1.3): Infinity/-Infinity/NaN se convierten en
+ *      { $toDouble: "Infinity" } cuando están dentro de una expresión; dentro de un filtro de consulta, o si son de
+ *      otro tipo, es un error. Una fecha (Date) es siempre motivo de nodo vacío: casi siempre es la fecha de la
+ *      corrida, y convertirla la dejaría fija en el valor de ejemplo (FORMA-DESARROLLO-T49).
  *   5. Escribe el nodo.
  *
  * adaptOperation() devuelve { node, warnings } si la operación se puede adaptar, o { node: null, reason, warnings }
@@ -27,7 +30,7 @@ const MARK = "⁣n8n:";
 const expr = (code) => `${MARK}${code}${MARK}`;
 const isExpr = (v) => typeof v === "string" && v.startsWith(MARK) && v.endsWith(MARK) && v.length > 2 * MARK.length;
 
-/** Constantes de la forma de desarrollo que dataFAST sustituye (guía §1.9). */
+/** Constantes que dataFAST sustituye si la operación las declara (guía §1.2). */
 const CONTRACT = {
   TOOL: JSON.stringify("dataFAST"),
   RUN_ID: JSON.stringify(expr("$execution.id")),
@@ -97,15 +100,21 @@ function addBlameN8n(value, warnings, at) {
   if (!value || tagOf(value) !== "Object") return;
   if ("operation" in value && "tool" in value && "runId" in value) {
     if (!("n8n" in value)) value.n8n = { ...BLAME_N8N };
-    if (value.tool !== "dataFAST") warnings.push(`${at}: el blame tiene tool ${JSON.stringify(value.tool)}; usa la constante TOOL para que n8n escriba "dataFAST" (guía §1.9).`);
+    if (value.tool !== "dataFAST") warnings.push(`${at}: el blame tiene tool ${JSON.stringify(value.tool)} y n8n lo escribirá así: el generador solo lo cambia si sale de la constante TOOL (guía §1.2).`);
     if (!JSON.stringify(value.runId === undefined ? null : value.runId).includes("$execution.id")) {
-      warnings.push(`${at}: el runId del blame no es la ejecución de n8n; usa la constante RUN_ID (guía §1.9).`);
+      warnings.push(`${at}: el runId del blame no será la ejecución de n8n: el generador solo lo cambia si sale de la constante RUN_ID (guía §1.2).`);
     }
   }
   for (const [k, v] of Object.entries(value)) addBlameN8n(v, warnings, `${at}.${k}`);
 }
 
 const NON_FINITE = (n) => (Number.isNaN(n) ? "NaN" : n > 0 ? "Infinity" : "-Infinity");
+
+/** Una fecha en el pipeline: casi siempre la de la corrida, que el generador todavía no sustituye. */
+function dateError(v, at) {
+  const iso = Number.isNaN(v.getTime()) ? "inválida" : v.toISOString();
+  return new AdaptError(`${at}: una fecha (${iso}). Si es la fecha de la corrida, el generador todavía no la sustituye por la del log y el nodo la dejaría fija en este valor (guía §1.4)`);
+}
 
 /** Valor que JSON no puede llevar: devuelve la descripción, o null si se conserva. */
 function lossy(v) {
@@ -127,13 +136,9 @@ function walkExpr(v, at, conv) {
     conv.push(`${at}: ${NON_FINITE(v)} → { $toDouble: "${NON_FINITE(v)}" }`);
     return { $toDouble: NON_FINITE(v) };
   }
-  if (tagOf(v) === "Date") {
-    if (Number.isNaN(v.getTime())) throw new AdaptError(`${at}: fecha inválida`);
-    conv.push(`${at}: Date → { $toDate: "${v.toISOString()}" }`);
-    return { $toDate: v.toISOString() };
-  }
+  if (tagOf(v) === "Date") throw dateError(v, at);
   const bad = lossy(v);
-  if (bad) throw new AdaptError(`${at}: ${bad} no se conserva en JSON.stringify (guía §1.8)`);
+  if (bad) throw new AdaptError(`${at}: ${bad} no se conserva en JSON.stringify (guía §1.3)`);
   if (Array.isArray(v)) return v.map((x, i) => walkExpr(x, `${at}[${i}]`, conv));
   if (v && typeof v === "object") {
     const out = {};
@@ -146,9 +151,10 @@ function walkExpr(v, at, conv) {
 /** Valores que van tal cual (filtros de consulta, $literal, nombres): cualquier pérdida es error. */
 function walkLiteral(v, at, context = "aquí") {
   if (isExpr(v)) return v;
+  if (tagOf(v) === "Date") throw dateError(v, at);
   const bad = lossy(v);
   if (bad) {
-    const hint = context === "consulta" ? " En un filtro de consulta no hay expresión que lo sustituya: pásalo a $expr (guía §1.3 y §1.8)." : "";
+    const hint = context === "consulta" ? " En un filtro de consulta no hay expresión que lo sustituya (guía §1.3)." : "";
     throw new AdaptError(`${at}: ${bad} no se conserva en JSON.stringify.${hint}`);
   }
   if (Array.isArray(v)) return v.map((x, i) => walkLiteral(x, `${at}[${i}]`, context));
@@ -244,12 +250,12 @@ function toJs(v, indent = "") {
 function adaptOperation(file, opts) {
   const warnings = [];
   const label = opts.sourceLabel || path.basename(file);
-  if (fs.statSync(file).isDirectory()) return { node: null, reason: "operación compuesta (carpeta): todavía no se adapta sola (guía §1.7)", warnings };
+  if (fs.statSync(file).isDirectory()) return { node: null, reason: "operación compuesta (carpeta): todavía no se adapta sola (guía §1.4)", warnings };
   if (!/\.mongodb$/i.test(file)) return { node: null, reason: `${path.extname(file)}: solo se adaptan operaciones .mongodb`, warnings };
   try {
     const [source] = applyContract(fs.readFileSync(file, "utf8"));
     const { aggregates, writes } = capture(source, label);
-    if (writes.length) throw new AdaptError(`escribe fuera del pipeline (${writes.join(", ")}): un borrado previo u otra escritura es un nodo aparte que todavía no se genera (guía §1.5)`);
+    if (writes.length) throw new AdaptError(`escribe fuera del pipeline (${writes.join(", ")}): un borrado previo u otra escritura es un nodo aparte que todavía no se genera (guía §1.4)`);
     if (aggregates.length !== 1) throw new AdaptError(`ejecuta ${aggregates.length} aggregate en modo "run"; se espera exactamente uno`);
     const { collection, pipeline } = aggregates[0];
     const plain = Array.isArray(pipeline) ? [...pipeline] : pipeline;
@@ -259,7 +265,7 @@ function adaptOperation(file, opts) {
     const last = stages[stages.length - 1] || {};
     if (!last.$merge && !last.$out) warnings.push(`${label}: el pipeline no termina en $merge; el nodo no escribe nada.`);
     const header = [`// ${opts.operationName}: generado por build_project.js desde operations/mongo/${path.basename(file)}. No editar: se edita la operación y se regenera.`];
-    for (const c of conversions) header.push(`// Convertido (guía §1.8): ${c}`);
+    for (const c of conversions) header.push(`// Convertido (guía §1.3): ${c}`);
     const node = {
       parameters: { operation: "aggregate", collection, query: `={{ JSON.stringify(\n${header.join("\n")}\n${toJs(stages)}\n) }}` },
       type: "n8n-nodes-base.mongoDb",
