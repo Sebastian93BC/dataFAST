@@ -25,7 +25,8 @@
         "retryAttempts": {
           "$numberInt": "3"
         },
-        "isActive": true
+        "isActive": true,
+        "cadence": "semanal (lunes)"
       },
       {
         "operationName": "02_enriquece",
@@ -42,7 +43,8 @@
         "retryAttempts": {
           "$numberInt": "1"
         },
-        "isActive": true
+        "isActive": true,
+        "cadence": "diaria"
       }
     ],
     "processDescription": "Proceso de ejemplo del banco de pruebas de INTEGRACION-DFA"

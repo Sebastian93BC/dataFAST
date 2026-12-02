@@ -90,7 +90,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "9fde2383-f082-43bd-b485-2d0621744957",
+                    "id": "76668c82-b13e-4c54-88f2-ccaacf3cc6e9",
                     "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
                     "rightValue": "01_normaliza",
                     "operator": {
@@ -114,7 +114,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "76668c82-b13e-4c54-88f2-ccaacf3cc6e9",
+                    "id": "3a10b669-0f9a-4d5a-8f68-23c6ae3a99ec",
                     "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
                     "rightValue": "02_enriquece",
                     "operator": {
@@ -137,11 +137,34 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        1880,
+        2120,
         740
       ],
       "id": "bd501286-412e-4b47-a271-1bb95c5ddc18",
       "name": "Switch_RouteOperation"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9fde2383-f082-43bd-b485-2d0621744957",
+              "name": "D",
+              "value": "={{ isNaN(new Date($('Code_PrepareRunning').first().json.operationConfig.operationSpecificDate)) ? '' : new Date($('Code_PrepareRunning').first().json.operationConfig.operationSpecificDate).toISOString().slice(0, 10) + 'T00:00:00.000Z' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1900,
+        760
+      ],
+      "id": "c4b3c19d-2091-412f-a46a-bdd523c717fb",
+      "name": "Set_RunDate"
     },
     {
       "parameters": {
@@ -150,7 +173,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2420,
+        2880,
         760
       ],
       "id": "1e568ccb-41ca-4301-b25e-87f3c56993a2",
@@ -169,7 +192,7 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2640,
+        3100,
         760
       ],
       "id": "cfc5c8a2-9fb2-42fa-9fc0-135c7ffbc09b",
@@ -188,7 +211,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2180,
+        2400,
         1020
       ],
       "id": "9e829165-e67c-4196-bf38-1dfd0e4029a6",
@@ -207,7 +230,7 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2400,
+        2620,
         1020
       ],
       "id": "ae48744b-e6a1-48d5-afbc-b502cfe60872",
@@ -223,7 +246,7 @@
       "parameters": {
         "operation": "aggregate",
         "collection": "raw_demo",
-        "query": "={{ JSON.stringify(\n// 01_normaliza: generado por build_project.js desde operations/mongo/01_normaliza.mongodb. No editar: se edita la operación y se regenera.\n[\n  { \"$match\": { \"day\": \"2026-03-01\" } },\n  { \"$project\": { \"_id\": 1, \"amount\": 1, \"day\": 1 } },\n  {\n    \"$merge\": { \"into\": \"base_demo\", \"on\": \"_id\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" }\n  }\n]\n) }}"
+        "query": "={{ JSON.stringify(\n// 01_normaliza: generado por build_project.js desde operations/mongo/01_normaliza.mongodb. No editar: se edita la operación y se regenera.\n// D, la fecha de la corrida, sale del nodo Set_RunDate (guía §1.4)\n[\n  {\n    \"$match\": {\n      \"$expr\": {\n        \"$eq\": [\n          \"$day\",\n          {\n            \"$dateFromString\": {\n              \"dateString\": $('Set_RunDate').first().json.D\n            }\n          }\n        ]\n      }\n    }\n  },\n  { \"$project\": { \"_id\": 1, \"amount\": 1, \"day\": 1 } },\n  {\n    \"$merge\": { \"into\": \"base_demo\", \"on\": \"_id\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" }\n  }\n]\n) }}"
       },
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
@@ -236,10 +259,32 @@
         }
       },
       "position": [
-        2180,
+        2640,
         660
       ],
-      "id": "c4b3c19d-2091-412f-a46a-bdd523c717fb"
+      "id": "a9f6b248-4603-4e84-a870-817e45972b0d"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "collection": "base_demo",
+        "query": "={{ JSON.stringify(\n// 01_normaliza: borrado previo de la cabecera (Borrado previo: base_demo { day: D }). No editar: se edita la operación y se regenera.\n{\n  \"$expr\": {\n    \"$eq\": [\n      \"$day\",\n      {\n        \"$dateFromString\": {\n          \"dateString\": $('Set_RunDate').first().json.D\n        }\n      }\n    ]\n  }\n}\n) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "name": "MongoDB_01_normaliza_BorradoPrevio",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "position": [
+        2400,
+        660
+      ],
+      "id": "d55648b6-2d47-4eb1-b6fe-db6809a7dc3d"
     },
     {
       "parameters": {
@@ -258,10 +303,10 @@
         }
       },
       "position": [
-        2180,
+        2640,
         820
       ],
-      "id": "a9f6b248-4603-4e84-a870-817e45972b0d"
+      "id": "bd4ec66f-0050-440c-aee3-2d675e1f5261"
     }
   ],
   "connections": {
@@ -302,6 +347,17 @@
       "main": [
         [
           {
+            "node": "Set_RunDate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set_RunDate": {
+      "main": [
+        [
+          {
             "node": "Switch_RouteOperation",
             "type": "main",
             "index": 0
@@ -313,7 +369,7 @@
       "main": [
         [
           {
-            "node": "MongoDB_01_normaliza",
+            "node": "MongoDB_01_normaliza_BorradoPrevio",
             "type": "main",
             "index": 0
           }
@@ -350,6 +406,17 @@
         [
           {
             "node": "MongoDB_MarkUnrouted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_01_normaliza_BorradoPrevio": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_01_normaliza",
             "type": "main",
             "index": 0
           }

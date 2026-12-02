@@ -25,7 +25,8 @@
         "retryAttempts": {
           "$numberInt": "3"
         },
-        "isActive": true
+        "isActive": true,
+        "cadence": "diaria"
       }
     ],
     "processDescription": "Resumen diario de ejemplo"

@@ -13,6 +13,10 @@
  *
  * Nombre: <módulo>_<proceso>; con options.projectCode (build_project.js, decisión T51 de la plantilla),
  * <PROJECT_CODE>_<módulo>_<proceso>. El código solo va en el nombre: la ruta del webhook sigue siendo el processName.
+ *
+ * Set_RunDate (CABECERA-GENERADOR): entre MongoDB_UpdateToRunning y el Switch, da D, la fecha de la corrida, desde
+ * operationConfig.operationSpecificDate del log (el día en UTC, a las 00:00). El nodo de cada operación la lee con
+ * $('Set_RunDate').first().json.D. Con options.priorNodes, la rama de la operación lleva antes su borrado previo.
  */
 
 const crypto = require("crypto");
@@ -53,6 +57,16 @@ const calcDurationId = generateN8nId();
 const mongoCompletedId = generateN8nId();
 const unroutedCodeId = generateN8nId();
 const unroutedMongoId = generateN8nId();
+const runDateId = generateN8nId();
+const runDateAssignId = generateN8nId();
+
+// Columnas del lienzo: el Switch, el borrado previo (si alguna operación lo tiene), la operación y el cierre del log
+const priorNodes = options.priorNodes || {};
+const hasPrior = operations.some((op) => priorNodes[op.operationName]);
+const X_SWITCH = 2120;
+const X_PRIOR = 2400;
+const X_OP = hasPrior ? 2640 : 2400;
+const X_DURATION = X_OP + 240;
 
 const instanceId = "7b9f51c8c39f06d251205ec27e32f910984f59469ae5a191564680e513534c03";
 
@@ -87,15 +101,17 @@ const nodes = [
   },
   {
     "parameters": { "rules": { "values": [] }, "options": { "fallbackOutput": "extra" } },
-    "type": "n8n-nodes-base.switch", "typeVersion": 3.2, "position": [1880, 740], "id": switchId, "name": "Switch_RouteOperation"
+    "type": "n8n-nodes-base.switch", "typeVersion": 3.2, "position": [X_SWITCH, 740], "id": switchId, "name": "Switch_RouteOperation"
   },
+  runDateNode("={{ isNaN(new Date($('Code_PrepareRunning').first().json.operationConfig.operationSpecificDate)) ? '' : new Date($('Code_PrepareRunning').first().json.operationConfig.operationSpecificDate).toISOString().slice(0, 10) + 'T00:00:00.000Z' }}",
+    [1900, 760], runDateId, runDateAssignId),
   {
     "parameters": { "jsCode": "// Recuperación segura de contexto absoluto\nconst startIso = $('Code_PrepareRunning').first().json.startTimestamp;\nconst configId = $('Code_PrepareRunning').first().json._id;\n\nconst startTime = new Date(startIso).getTime();\nconst endTime = new Date().getTime();\n\nconst durationSeconds = (endTime - startTime) / 1000;\n\nreturn {\n  json: {\n    _id: configId,\n    status: \"COMPLETED\",\n    endTimestamp: new Date(endTime).toISOString(),\n    durationSeconds: durationSeconds,\n    updatedAt: new Date(endTime).toISOString()\n  }\n};" },
-    "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [2420, 760], "id": calcDurationId, "name": "Code_CalculateDuration"
+    "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [X_DURATION, 760], "id": calcDurationId, "name": "Code_CalculateDuration"
   },
   {
     "parameters": { "operation": "update", "collection": "Datafastoperationlogs", "updateKey": "_id", "fields": "status,endTimestamp,durationSeconds,updatedAt", "options": { "dateFields": "endTimestamp,updatedAt" } },
-    "type": "n8n-nodes-base.mongoDb", "typeVersion": 1.1, "position": [2640, 760], "id": mongoCompletedId,
+    "type": "n8n-nodes-base.mongoDb", "typeVersion": 1.1, "position": [X_DURATION + 220, 760], "id": mongoCompletedId,
     "name": "MongoDB_UpdateToCompleted", "credentials": mongoCredentials
   }
 ];
@@ -105,11 +121,11 @@ const unroutedY = 740 + Math.round(((N - 1) / 2) * 160) + 200;
 
 nodes.push({
   "parameters": { "jsCode": "const cfg = $('Code_PrepareRunning').first().json;\nconst now = new Date().toISOString();\n\nreturn {\n  json: {\n    _id: cfg._id,\n    status: \"FAILED\",\n    errorMessage: \"operationName sin ruta en el ejecutor: \" + cfg.operationConfig.operationName,\n    updatedAt: now\n  }\n};" },
-  "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [2180, unroutedY], "id": unroutedCodeId, "name": "Code_UnroutedFailure"
+  "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [X_PRIOR, unroutedY], "id": unroutedCodeId, "name": "Code_UnroutedFailure"
 });
 nodes.push({
   "parameters": { "operation": "update", "collection": "Datafastoperationlogs", "updateKey": "_id", "fields": "status,errorMessage,updatedAt", "options": { "dateFields": "updatedAt" } },
-  "type": "n8n-nodes-base.mongoDb", "typeVersion": 1.1, "position": [2400, unroutedY], "id": unroutedMongoId,
+  "type": "n8n-nodes-base.mongoDb", "typeVersion": 1.1, "position": [X_PRIOR + 220, unroutedY], "id": unroutedMongoId,
   "name": "MongoDB_MarkUnrouted", "credentials": mongoCredentials
 });
 
@@ -118,7 +134,8 @@ const connections = {
   "Webhook_ReceiveSingleOp": { "main": [[{ "node": "Respond_ReturnExecutionId", "type": "main", "index": 0 }]] },
   "Respond_ReturnExecutionId": { "main": [[{ "node": "Code_PrepareRunning", "type": "main", "index": 0 }]] },
   "Code_PrepareRunning": { "main": [[{ "node": "MongoDB_UpdateToRunning", "type": "main", "index": 0 }]] },
-  "MongoDB_UpdateToRunning": { "main": [[{ "node": "Switch_RouteOperation", "type": "main", "index": 0 }]] },
+  "MongoDB_UpdateToRunning": { "main": [[{ "node": "Set_RunDate", "type": "main", "index": 0 }]] },
+  "Set_RunDate": { "main": [[{ "node": "Switch_RouteOperation", "type": "main", "index": 0 }]] },
   "Switch_RouteOperation": { "main": [] },
   "Code_CalculateDuration": { "main": [[{ "node": "MongoDB_UpdateToCompleted", "type": "main", "index": 0 }]] },
   "Code_UnroutedFailure": { "main": [[{ "node": "MongoDB_MarkUnrouted", "type": "main", "index": 0 }]] }
@@ -133,7 +150,7 @@ operations.forEach((op, index) => {
   const opNode = operationNodes[op.operationName];
   const noOpName = opNode ? opNode.name : `NoOp_${op.operationName}_${op.operationType}`;
   const noOpId = generateN8nId();
-  const fixedX = 2180;
+  const fixedX = X_OP;
   const computedY = 740 + Math.round((index - (N - 1) / 2) * 160);
 
   switchNodeRef.parameters.rules.values.push({
@@ -146,7 +163,15 @@ operations.forEach((op, index) => {
   });
   if (opNode) nodes.push({ ...JSON.parse(JSON.stringify(opNode)), "position": [fixedX, computedY], "id": noOpId });
   else nodes.push({ "parameters": {}, "type": "n8n-nodes-base.noOp", "typeVersion": 1, "position": [fixedX, computedY], "id": noOpId, "name": noOpName });
-  connections["Switch_RouteOperation"].main.push([{ "node": noOpName, "type": "main", "index": 0 }]);
+  // Borrado previo de la cabecera (CABECERA-GENERADOR): el Switch entra al borrado y el borrado a la operación
+  const prior = opNode && priorNodes[op.operationName];
+  let entry = noOpName;
+  if (prior) {
+    nodes.push({ ...JSON.parse(JSON.stringify(prior)), "position": [X_PRIOR, computedY], "id": generateN8nId() });
+    connections[prior.name] = { "main": [[{ "node": noOpName, "type": "main", "index": 0 }]] };
+    entry = prior.name;
+  }
+  connections["Switch_RouteOperation"].main.push([{ "node": entry, "type": "main", "index": 0 }]);
   connections[noOpName] = { "main": [[{ "node": "Code_CalculateDuration", "type": "main", "index": 0 }]] };
 });
 
@@ -167,6 +192,14 @@ return {
 };
 }
 
+/** Nodo Set_RunDate: D, la fecha de la corrida (texto ISO), que el nodo de la operación lee con $dateFromString. */
+function runDateNode(value, position, id, assignmentId) {
+  return {
+    "parameters": { "assignments": { "assignments": [{ "id": assignmentId, "name": "D", "value": value, "type": "string" }] }, "options": {} },
+    "type": "n8n-nodes-base.set", "typeVersion": 3.4, "position": position, "id": id, "name": "Set_RunDate"
+  };
+}
+
 /** Nombre del workflow de un proceso: <PROJECT_CODE>_<módulo>_<proceso>, o sin código (T51). */
 function workflowName(projectCode, moduleName, processName) {
   return `${projectCode ? projectCode + "_" : ""}${moduleName || "DefaultModule"}_${processName}`;
@@ -180,6 +213,9 @@ function buildExecutorWorkflow(blueprint, credentials, options) {
  * Workflow de prueba de una operación (OPERACIONES-N8N): disparador manual + el mismo nodo que lleva el
  * ejecutor, para probar la operación sola en n8n antes de desplegar el proceso. Sin errorWorkflow: no hay log
  * que sellar. Ids deterministas (build_project.js --check). Nombre: el del ejecutor + _test_<operación>.
+ * CABECERA-GENERADOR: si la operación declara D, lleva Set_RunDate con su fecha de ejemplo (se cambia en n8n
+ * antes de Test workflow); si tiene borrado previo, también lo lleva, como en el ejecutor (decisión del usuario).
+ * options: { projectCode, prior, runDate }.
  */
 function buildOperationTestWorkflow(blueprint, opNode, operationName, options = {}) {
   const key = `${blueprint.moduleName || "DefaultModule"}/${blueprint.processName}/test/${operationName}`;
@@ -190,11 +226,18 @@ function buildOperationTestWorkflow(blueprint, opNode, operationName, options = 
   };
   const trigger = { parameters: {}, type: "n8n-nodes-base.manualTrigger", typeVersion: 1, position: [0, 0], id: id(), name: "Trigger_Manual" };
   const node = { ...JSON.parse(JSON.stringify(opNode)), position: [240, 0], id: id() };
+  const chain = [trigger];
+  if (options.runDate) chain.push(runDateNode(options.runDate, [0, 0], id(), id()));
+  if (options.prior) chain.push({ ...JSON.parse(JSON.stringify(options.prior)), position: [0, 0], id: id() });
+  chain.push(node);
+  chain.forEach((n, i) => { n.position = [i * 240, 0]; });
+  const connections = {};
+  for (let i = 0; i < chain.length - 1; i++) connections[chain[i].name] = { main: [[{ node: chain[i + 1].name, type: "main", index: 0 }]] };
   return {
     name: `${workflowName(options.projectCode, blueprint.moduleName, blueprint.processName)}_test_${operationName}`,
     active: false,
-    nodes: [trigger, node],
-    connections: { [trigger.name]: { main: [[{ node: node.name, type: "main", index: 0 }]] } },
+    nodes: chain,
+    connections,
     pinData: {},
     settings: { executionOrder: "v1", saveManualExecutions: true },
     meta: { templateCredsSetupCompleted: true },

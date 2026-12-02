@@ -5,7 +5,7 @@
 > regeneracion. Para cambiar una descripcion, editar `collections/field-descriptions.json`
 > y correr `./collections/scripts/db.sh dict`.
 
-Generado el 2026-11-26 desde `collections/schemas/`.
+Generado el 2026-12-02 desde `collections/schemas/`.
 
 Sin snapshot disponible: no hay columna de ejemplos. Correr `db.sh inspect` para poblarla.
 
@@ -17,7 +17,7 @@ Sin snapshot disponible: no hay columna de ejemplos. Correr `db.sh inspect` para
 
 | Coleccion | Campos | Proposito |
 | :--- | ---: | :--- |
-| [Datafastoperationlogs](#datafastoperationlogs) | 33 | Maquina de estados en tiempo de ejecucion, una fila por operacion y lote. |
+| [Datafastoperationlogs](#datafastoperationlogs) | 34 | Maquina de estados en tiempo de ejecucion, una fila por operacion y lote. |
 | [Datafastprocess](#datafastprocess) | 15 | Blueprints: la definicion logica de cada proceso y sus operaciones. |
 | [Datafastprocessmetrics](#datafastprocessmetrics) | 25 | Estadisticas acumuladas y estado actual, un unico documento por proceso. |
 
@@ -55,6 +55,7 @@ Maquina de estados en tiempo de ejecucion, una fila por operacion y lote.
 | `processName` | string | **si** | — |  | Nombre del proceso. Clave funcional: unica en Datafastprocess y en Datafastprocessmetrics. |
 | `startTimestamp` | date \| null |  | — |  | Instante en que la operacion paso a RUNNING. |
 | `status` | string | **si** | `ix_n8nProcessExecutionId_status`*<br>`ix_moduleName_status`* |  | Estado de la maquina de estados: PENDING, QUEUED, RUNNING, COMPLETED, FAILED, SKIPPED. Terminales: COMPLETED, SKIPPED, FAILED. |
+| `skipReason` | string \| null |  | — |  | Por que la operacion quedo SKIPPED al expandirla: isActive false en el blueprint, o su cadencia no toca en la fecha de la corrida (p. ej. 'cadencia semanal (lunes): 2026-11-03 es martes'). null si no se salto. |
 | `triggeredBy` | string | **si** | — |  | Quien disparo la ejecucion: usuario, 'manual_datafast', 'manual_test' o un identificador de cron. |
 | `updatedAt` | date | **si** | — |  | Fecha de la ultima modificacion. |
 | `retryAttempts` | number |  | — |  | Reintentos permitidos por el blueprint para esta operacion. |
@@ -124,7 +125,7 @@ Blueprints: la definicion logica de cada proceso y sus operaciones.
 | `batchSize` | int |  | — |  | Maximo de documentos por lote. Obligatorio cuando processType es batch. |
 | `moduleName` | string | **si** | — |  | Modulo de negocio al que pertenece. 'STANDALONE' si la ejecucion no vino de un modulo. |
 | `moduleStage` | int | **si** | — |  | Etapa del modulo. Los procesos se ejecutan por etapa ascendente; dentro de una etapa van en paralelo. |
-| `operations` | array | **si** | — |  | Definicion ordenada de las operaciones del proceso: nombre, tipo, etapa, dependencias, paralelizacion y reintentos. Es la plantilla que dataFAST expande en Datafastoperationlogs. |
+| `operations` | array | **si** | — |  | Definicion ordenada de las operaciones del proceso: nombre, tipo, etapa, dependencias, paralelizacion, reintentos y cadencia (cadence: diaria, semanal (<dia>) o fin de mes, de la cabecera de la operacion; sin el campo, diaria). Es la plantilla que dataFAST expande en Datafastoperationlogs. |
 | `processDescription` | string |  | — |  | Descripcion funcional del proceso. |
 | `processName` | string | **si** | `ux_processName` (u) |  | Nombre del proceso. Clave funcional: unica en Datafastprocess y en Datafastprocessmetrics. |
 | `processType` | string | **si** | — |  | Clasificacion del proceso: Batch, Analytics, etc. |
@@ -144,6 +145,7 @@ Blueprints: la definicion logica de cada proceso y sus operaciones.
 | `parallelBatchCount` | int | **si** |  |
 | `processStage` | int | **si** |  |
 | `retryAttempts` | int | **si** |  |
+| `cadence` | string |  |  |
 
 ### Indices de `Datafastprocess`
 

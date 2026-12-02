@@ -11,8 +11,8 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        1000,
-        760
+        0,
+        0
       ],
       "id": "2a308503-f3af-4761-bbff-794f45e8a984",
       "name": "Webhook_ReceiveSingleOp",
@@ -29,8 +29,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        1240,
-        760
+        300,
+        0
       ],
       "id": "4da595a7-4131-4910-87f3-6ddd1032d8ee",
       "name": "Respond_ReturnExecutionId",
@@ -43,8 +43,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1460,
-        760
+        600,
+        0
       ],
       "id": "b5201490-ca85-4d58-afd7-82dab96cc821",
       "name": "Code_PrepareRunning"
@@ -63,8 +63,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        1680,
-        760
+        900,
+        0
       ],
       "id": "5d5f9a8a-6adb-4fec-a022-b35ae6ed8f4a",
       "name": "MongoDB_UpdateToRunning",
@@ -184,11 +184,34 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        1880,
-        740
+        1500,
+        0
       ],
       "id": "3183d200-d35c-43b9-937c-497fbd16ef8e",
       "name": "Switch_RouteOperation"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5633a8ba-5536-42c1-9ff8-c4ade57226b9",
+              "name": "D",
+              "value": "={{ isNaN(new Date($('Code_PrepareRunning').first().json.operationConfig.operationSpecificDate)) ? '' : new Date($('Code_PrepareRunning').first().json.operationConfig.operationSpecificDate).toISOString().slice(0, 10) + 'T00:00:00.000Z' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        0
+      ],
+      "id": "9cc83cbc-64d5-4b29-b35b-a6bce5213c98",
+      "name": "Set_RunDate"
     },
     {
       "parameters": {
@@ -197,8 +220,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2420,
-        760
+        2100,
+        0
       ],
       "id": "316a41d9-2276-4516-b932-4fd6f6df9ee9",
       "name": "Code_CalculateDuration"
@@ -216,8 +239,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2640,
-        760
+        2400,
+        0
       ],
       "id": "0e9e42e1-abd6-413e-bcc4-97fcf4bdfaf0",
       "name": "MongoDB_UpdateToCompleted",
@@ -235,8 +258,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2180,
-        1180
+        1800,
+        880
       ],
       "id": "1cbff782-8285-43a0-a590-3fa331c76dbc",
       "name": "Code_UnroutedFailure"
@@ -254,8 +277,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2400,
-        1180
+        2100,
+        880
       ],
       "id": "7607fe5a-d5b3-459c-9c07-910d427dfcd6",
       "name": "MongoDB_MarkUnrouted",
@@ -275,8 +298,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2180,
-        500
+        1800,
+        0
       ],
       "id": "8ed6559f-b99e-4f0c-8cbf-535c59b88a51",
       "name": "MongoDB_01_updated_graylist_people_aggregation",
@@ -297,8 +320,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2180,
-        660
+        1800,
+        220
       ],
       "id": "e363960a-b48f-4bb2-9ec8-1c293f58f3c8",
       "name": "MongoDB_02_updated_graylist_company_aggregation",
@@ -319,8 +342,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2180,
-        820
+        1800,
+        440
       ],
       "id": "c60ae598-e232-48d3-a162-425e7f8ed673",
       "name": "MongoDB_03_updated_email_blacklist_people_aggregation",
@@ -341,8 +364,8 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2180,
-        980
+        1800,
+        660
       ],
       "id": "a25541eb-18b7-4308-b480-f56845204aed",
       "name": "MongoDB_04_updated_email_blacklist_company_aggregation",
@@ -390,6 +413,17 @@
       ]
     },
     "MongoDB_UpdateToRunning": {
+      "main": [
+        [
+          {
+            "node": "Set_RunDate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set_RunDate": {
       "main": [
         [
           {

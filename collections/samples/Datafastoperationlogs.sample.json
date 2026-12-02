@@ -10,6 +10,7 @@
     "operationSpecificDate": "2026-06-26",
     "dependencies": [],
     "status": "COMPLETED",
+    "skipReason": null,
     "isSubOperation": false,
     "createdAt": {
       "$date": "2026-07-06T17:10:26.681Z"

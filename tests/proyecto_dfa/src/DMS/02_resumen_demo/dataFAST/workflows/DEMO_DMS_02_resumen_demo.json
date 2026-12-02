@@ -90,7 +90,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "864d424e-231f-451f-bb91-82bde6203396",
+                    "id": "b250afe7-7b82-4317-954c-8fd4f7a232c9",
                     "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
                     "rightValue": "01_resume",
                     "operator": {
@@ -113,11 +113,34 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        1880,
+        2120,
         740
       ],
       "id": "4e595171-7d8a-4e72-adfb-b504c5ad1c33",
       "name": "Switch_RouteOperation"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "864d424e-231f-451f-bb91-82bde6203396",
+              "name": "D",
+              "value": "={{ isNaN(new Date($('Code_PrepareRunning').first().json.operationConfig.operationSpecificDate)) ? '' : new Date($('Code_PrepareRunning').first().json.operationConfig.operationSpecificDate).toISOString().slice(0, 10) + 'T00:00:00.000Z' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1900,
+        760
+      ],
+      "id": "d31a1add-1261-49b5-9a5d-a0e1b9dbbff6",
+      "name": "Set_RunDate"
     },
     {
       "parameters": {
@@ -126,7 +149,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2420,
+        2640,
         760
       ],
       "id": "08c29eaa-2b73-4ba0-995d-84a0df8d76f5",
@@ -145,7 +168,7 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2640,
+        2860,
         760
       ],
       "id": "149a5a7d-5c0e-4e9c-b1c5-b0b924938b7e",
@@ -164,7 +187,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2180,
+        2400,
         940
       ],
       "id": "d1512146-bfdc-465f-9151-f81f4e13a42b",
@@ -183,7 +206,7 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2400,
+        2620,
         940
       ],
       "id": "0f043485-a182-443b-99ae-d2a8a6b387f1",
@@ -212,10 +235,10 @@
         }
       },
       "position": [
-        2180,
+        2400,
         740
       ],
-      "id": "d31a1add-1261-49b5-9a5d-a0e1b9dbbff6"
+      "id": "19517dd2-156d-4533-b10c-6a50922f75f9"
     }
   ],
   "connections": {
@@ -253,6 +276,17 @@
       ]
     },
     "MongoDB_UpdateToRunning": {
+      "main": [
+        [
+          {
+            "node": "Set_RunDate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set_RunDate": {
       "main": [
         [
           {

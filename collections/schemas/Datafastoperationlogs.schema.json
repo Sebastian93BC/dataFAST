@@ -207,6 +207,9 @@
       "status": {
         "bsonType": "string"
       },
+      "skipReason": {
+        "bsonType": ["string", "null"]
+      },
       "triggeredBy": {
         "bsonType": "string"
       },

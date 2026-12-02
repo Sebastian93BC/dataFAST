@@ -22,6 +22,11 @@
  * esos dos generados. Si una operación todavía no se adapta sola, el ejecutor lleva el nodo vacío de siempre y se
  * avisa del motivo.
  *
+ * La cabecera de cada operación (CABECERA-GENERADOR, estándar de la plantilla): su Cadencia va a la operación en
+ * Datafastprocess (cadence; dataFAST marca SKIPPED las que no tocan ese día), su Borrado previo es un nodo delante del
+ * de la operación y su D, la fecha de la corrida, sale del nodo Set_RunDate. Una cabecera vieja o sin esas líneas da
+ * aviso y toma diaria y ninguno; un valor que no vale (catálogo, un filtro vacío…) es un error.
+ *
  * De la carpeta salen processName (nombre de la carpeta del proceso), moduleName (la del módulo) y los
  * nombres de las operaciones. Un proceso es de dataFAST si tiene dataFAST/blueprint.csv.
  *
@@ -41,7 +46,7 @@ const fs = require("fs");
 const path = require("path");
 const { validateProcess, toEjson, readCsvFile, toInt, str, schemaPath } = require("./generate_process_json");
 const { buildExecutorWorkflow, buildOperationTestWorkflow } = require("./build_executor");
-const { adaptOperation } = require("./adapt_operation");
+const { adaptOperation, readHeader } = require("./adapt_operation");
 
 // Credencial de ejemplo, la misma de los workflows generales (D15): el despliegue la reemplaza en la copia
 const PLACEHOLDER_CREDENTIALS = { mongoDb: { id: "1", name: "MongoDB_example" } };
@@ -173,6 +178,15 @@ function buildProcessDoc(proc, schema) {
     operations: [],
   };
   const seen = {};
+  // Cabecera de cada operación de la carpeta (Cadencia, Borrado previo, Parámetros): sus avisos y errores se dan aquí
+  const headers = {};
+  for (const o of listOperations(proc.dir)) {
+    const h = operationHeader(proc, o, label);
+    if (!h) continue;
+    headers[o.name] = h;
+    errors.push(...h.errors);
+    warnings.push(...h.warnings);
+  }
   for (const { rowNumber, data } of rows) {
     for (const col of FOLDER_COLUMNS) {
       if (str(data[col]) && str(data[col]) !== proc[col]) {
@@ -206,6 +220,7 @@ function buildProcessDoc(proc, schema) {
       parallelBatchCount: toInt(data.parallelBatchCount, 1),
       retryAttempts: /^\d+$/.test(retry) ? parseInt(retry, 10) : 0,
       isActive: !(isActive === "false" || isActive === "0"),
+      cadence: headers[operationName] ? headers[operationName].cadence : "diaria",
     });
   }
 
@@ -226,42 +241,67 @@ function buildProcessDoc(proc, schema) {
   if (doc.operations.length === 0) errors.push(`${label}: blueprint.csv no tiene operaciones.`);
 
   validateProcess({ ...doc, ...DEPLOY_FIELDS }, schema, errors, warnings);
-  return { doc, errors, warnings, label };
+  return { doc, errors, warnings, label, headers };
 }
 
-/** Nodo n8n de cada operación del proceso: { operationName -> nodo }, y los avisos de las que no se adaptan. */
-function adaptOperations(proc, doc) {
+/**
+ * Cabecera de una operación: la del archivo, o la de la primera pieza de una compuesta (cada pieza lleva la suya;
+ * la cadencia es la de la operación). Un .json no tiene cabecera: diaria, sin aviso. null si no hay qué leer.
+ */
+function operationHeader(proc, o, label) {
+  const opsDir = path.join(proc.dir, "operations", "mongo");
+  let file = path.join(opsDir, o.file);
+  if (o.composite) {
+    const pieces = fs.readdirSync(file).filter((f) => /\.(mongodb|js)$/i.test(f)).sort();
+    if (!pieces.length) return null;
+    file = path.join(file, pieces[0]);
+  } else if (!/\.(mongodb|js)$/i.test(file)) return null;
+  return readHeader(fs.readFileSync(file, "utf8"), `${label}/operations/mongo/${path.relative(opsDir, file)}`);
+}
+
+/**
+ * Nodo n8n de cada operación del proceso: { operationName -> nodo }, sus borrados previos y fechas de ejemplo de D,
+ * los avisos de las que no se adaptan y los errores del contrato de la cabecera (borrado previo que no se puede escribir).
+ */
+function adaptOperations(proc, doc, headers = {}) {
   const label = `src/${proc.moduleName}/${proc.processName}`;
   const files = Object.fromEntries(listOperations(proc.dir).map((o) => [o.name, o.file]));
   const nodes = {};
+  const priors = {};
+  const runDates = {};
   const warnings = [];
+  const errors = [];
   for (const op of doc.operations) {
     if (!files[op.operationName]) continue;
     const file = path.join(proc.dir, "operations", "mongo", files[op.operationName]);
     const r = adaptOperation(file, { operationName: op.operationName, credentials: PLACEHOLDER_CREDENTIALS,
-      sourceLabel: `${label}/operations/mongo/${files[op.operationName]}` });
+      sourceLabel: `${label}/operations/mongo/${files[op.operationName]}`, header: headers[op.operationName] });
     warnings.push(...r.warnings);
-    if (r.node) nodes[op.operationName] = r.node;
-    else warnings.push(`${label}: ${op.operationName} queda con el nodo vacío: ${r.reason}.`);
+    errors.push(...(r.errors || []));
+    if (r.node) {
+      nodes[op.operationName] = r.node;
+      if (r.prior) priors[op.operationName] = r.prior;
+      if (r.runDate) runDates[op.operationName] = r.runDate;
+    } else if (!(r.errors || []).length) warnings.push(`${label}: ${op.operationName} queda con el nodo vacío: ${r.reason}.`);
   }
-  return { nodes, warnings };
+  return { nodes, priors, runDates, warnings, errors };
 }
 
 /** Archivos que deben existir para un proceso: { ruta absoluta -> contenido }, y avisos. */
-function renderProcess(proc, doc, schema, projectCode) {
+function renderProcess(proc, doc, schema, projectCode, headers) {
   const rootSpec = { bsonType: "object", properties: schema.properties };
   const outDir = path.join(proc.dir, "dataFAST");
-  const { nodes, warnings } = adaptOperations(proc, doc);
-  const executor = buildExecutorWorkflow(doc, PLACEHOLDER_CREDENTIALS, { deterministic: true, operationNodes: nodes, projectCode });
+  const { nodes, priors, runDates, warnings, errors } = adaptOperations(proc, doc, headers);
+  const executor = buildExecutorWorkflow(doc, PLACEHOLDER_CREDENTIALS, { deterministic: true, operationNodes: nodes, priorNodes: priors, projectCode });
   const files = {
     [path.join(outDir, "Datafastprocess.json")]: JSON.stringify([toEjson(doc, rootSpec)], null, 2) + "\n",
     [path.join(outDir, "workflows", `${executor.name}.json`)]: JSON.stringify(executor, null, 2) + "\n",
   };
   for (const [operationName, node] of Object.entries(nodes)) {
-    const test = buildOperationTestWorkflow(doc, node, operationName, { projectCode });
+    const test = buildOperationTestWorkflow(doc, node, operationName, { projectCode, prior: priors[operationName], runDate: runDates[operationName] });
     files[path.join(outDir, "test", `${operationName}.json`)] = JSON.stringify(test, null, 2) + "\n";
   }
-  return { files, warnings };
+  return { files, warnings, errors };
 }
 
 function build(opts) {
@@ -292,9 +332,11 @@ function build(opts) {
     errors.push(...r.errors);
     warnings.push(...r.warnings);
     if (r.errors.length === 0) {
-      const rendered = renderProcess(proc, r.doc, schema, projectCode);
-      Object.assign(files, rendered.files);
+      const rendered = renderProcess(proc, r.doc, schema, projectCode, r.headers);
       warnings.push(...rendered.warnings);
+      errors.push(...rendered.errors);
+      if (rendered.errors.length) continue;
+      Object.assign(files, rendered.files);
       built.push(r);
     }
   }

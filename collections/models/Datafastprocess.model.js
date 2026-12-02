@@ -186,6 +186,10 @@ db.getCollection("Model").updateOne(
             "validator": [
               "required"
             ]
+          },
+          "cadence": {
+            "title": "datafastprocesses.form.operations.cadence",
+            "type": "text"
           }
         }
       },
@@ -429,6 +433,9 @@ db.getCollection("Model").updateOne(
       "retryAttempts": {
         "type": "Number",
         "required": true
+      },
+      "cadence": {
+        "type": "String"
       }
     }
   },

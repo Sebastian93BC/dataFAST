@@ -1,6 +1,16 @@
-// Operación de ejemplo (forma de desarrollo, la que corre en Compass). Solo lectura de muestra.
+// DEMO-DMS-01-01  01_normaliza  v1.1.0
+// Input: raw_demo (origen)
+// Output: base_demo (destino, $merge por _id)
+// Parámetros: D <- fecha de la corrida
+// Cadencia: semanal (lunes)
+// Borrado previo: base_demo { day: D }
+// Ficha: operación de ejemplo del proyecto de prueba de dataFAST (sin ficha)
+
+// Copia a base_demo los movimientos del día D. Cada corrida rehace su día: el borrado previo lo vacía antes.
+const D = new Date("2026-03-02T00:00:00Z");
+
 db.getCollection("raw_demo").aggregate([
-  { $match: { day: "2026-03-01" } },
+  { $match: { $expr: { $eq: ["$day", D] } } },
   { $project: { _id: 1, amount: 1, day: 1 } },
   { $merge: { into: "base_demo", on: "_id", whenMatched: "replace", whenNotMatched: "insert" } }
 ]);

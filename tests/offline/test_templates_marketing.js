@@ -85,7 +85,7 @@ console.log("D. MKT_02_updateEmailResult");
 const gen = B.loadParent(specs.MKT_02_updateEmailResult);
 const infra = gen.nodes.filter((n) => !/^NoOp_/.test(n.name));
 const eqNoIds = (a, b) => JSON.stringify(a, (k, x) => (["id", "webhookId", "position", "credentials"].includes(k) ? undefined : x)) === JSON.stringify(b, (k, x) => (["id", "webhookId", "position", "credentials"].includes(k) ? undefined : x));
-check("los 9 nodos de infraestructura son los del generador de ejecutores", infra.length === 9 && infra.every((g) => node(mkt2, g.name) && eqNoIds(node(mkt2, g.name), g)));
+check("los 10 nodos de infraestructura son los del generador de ejecutores (Set_RunDate incluido)", infra.length === 10 && infra.every((g) => node(mkt2, g.name) && eqNoIds(node(mkt2, g.name), g)));
 const aggs = ["MongoDB_01_updated_graylist_people_aggregation", "MongoDB_02_updated_graylist_company_aggregation", "MongoDB_03_updated_email_blacklist_people_aggregation", "MongoDB_04_updated_email_blacklist_company_aggregation"];
 check("switch: salidas 0-3 a las 4 agregaciones y la 4 a Code_UnroutedFailure", aggs.every((n, i) => to(mkt2, "Switch_RouteOperation", i).join() === n) && to(mkt2, "Switch_RouteOperation", 4).join() === "Code_UnroutedFailure");
 check("cada agregacion termina en Code_CalculateDuration", aggs.every((n) => to(mkt2, n).join() === "Code_CalculateDuration"));

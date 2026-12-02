@@ -1,6 +1,6 @@
 # Plan: el generador lee la cabecera de la operación (`CABECERA-GENERADOR`)
 
-`ID: CABECERA-GENERADOR` | `Estado: En Progreso (plan; espera la aprobación del usuario, no se implementa nada)` | `Creado: 2026-12-02`
+`ID: CABECERA-GENERADOR` | `Estado: Completado (2026-12-02)` | `Creado: 2026-12-02`
 
 ## 1. Objetivo
 
@@ -51,6 +51,15 @@ La §3 de la guía ya está al día con la respuesta de la plantilla. Este plan 
 
 ## 5. Lo que decide el usuario
 
+**Decidido por el usuario el 2026-12-02:**
+1. `D` sale de un nodo `Set_RunDate` con el mismo nombre en el ejecutor y en el workflow de prueba.
+2. Cabeceras viejas o sin las líneas nuevas: aviso y valores por defecto (`diaria`, `ninguno`).
+3. El borrado previo corre también en el workflow de prueba.
+4. La cadencia se evalúa en el orquestador (opción a).
+5. No hay cadencia `catálogo`: la plantilla la quita de su estándar. Una operación que carga datos de referencia lleva `diaria`, `semanal (<día>)` o `fin de mes`. Si una cabecera trae `catálogo`, es un valor no válido.
+
+Las opciones que se plantearon:
+
 1. **`D` en n8n:** un nodo `Set_RunDate` con el mismo nombre en el ejecutor y en el workflow de prueba (recomendado), o que el nodo lea directamente del log (`Code_PrepareRunning`). Con esto último el workflow de prueba necesitaría otro nodo y dejaría de ser el mismo.
 2. **Cabeceras viejas o sin las líneas nuevas:** aviso y valores por defecto (`diaria`, `ninguno`) mientras los proyectos se ponen al día (recomendado), o error desde ya. Con error, `00_bcv_rates` del piloto no genera hasta que actualice su cabecera.
 3. **Borrado previo en el workflow de prueba:** sí, porque es la misma operación y la prueba la lanza una persona a propósito (recomendado), o no, para que la prueba nunca borre.
@@ -66,3 +75,19 @@ La §3 de la guía ya está al día con la respuesta de la plantilla. Este plan 
 - Las operaciones compuestas (`pieza …`) siguen con el nodo vacío (§1.4 de la guía).
 - Los parámetros que salen de otra operación (`operación …`) se leen con un nodo hecho a mano (§2.1).
 - Las ventanas de varios días ya funcionan si se derivan de `D` dentro del pipeline: con G1 no necesitan nada más.
+
+## 7. Resultado (2026-12-02)
+
+G1–G7 hechos con las cinco decisiones de §5.
+
+| Paso | Hecho |
+| :--- | :--- |
+| G1 | `adapt_operation.js` reconoce `D` por identidad: es el objeto de `const D` que queda en el contexto de la operación tras ejecutarla. Dentro de una expresión lo cambia por `$dateFromString` de `$('Set_RunDate').first().json.D`; en un filtro directo deja el nodo vacío con su ruta; otra `Date`, o una copia de `D`, también. `build_executor.js` pone `Set_RunDate` (Set 3.4) entre `MongoDB_UpdateToRunning` y el Switch, con el día UTC de `operationSpecificDate` a las 00:00, o vacío si no es una fecha. En el workflow de prueba lo pone con la fecha de ejemplo |
+| G2 | `readHeader()`: las tres líneas, con avisos para la cabecera vieja o sin las líneas, y errores para `catálogo`, un valor desconocido, `D` en la cabecera sin `const D` o al revés, la fecha de la corrida con otro nombre y un borrado previo vacío o sin forma. `build_project.js` da los avisos y, con un error, no escribe nada |
+| G3 | `MongoDB_<op>_BorradoPrevio` (*Delete*, *Always Output Data*): `campo: D` y `campo: { $gte: D }` pasan a `$expr`; el filtro se evalúa con las constantes de la operación; un filtro que no se puede escribir es un error. Va en la rama del ejecutor y en la prueba |
+| G4 | `cadence` en las operaciones de `Datafastprocess` (esquema con `pattern`, modelo, muestra, diccionario). `Code_PreExpandLogs` de `dataFAST` marca `SKIPPED` y rellena `skipReason`, campo nuevo de `Datafastoperationlogs` que es `null` en las operaciones que corren. Una cadencia desconocida se rechaza por `Respond_Rejected_PreExpandLogs` |
+| G5 | `test_cabecera_generador.js` (68 comprobaciones), `test_adapt_operation.js` y `test_dfa_build_project.js` al día; `test_templates_marketing.js` (MKT_02 lleva `Set_RunDate`, el lienzo reordenado); `test_n8n_node_versions.js` cubre Set 3.4 y el nodo *Delete*. Batería sin conexión en verde; `test_dfa_deploy.py` 96/96 |
+| G6 | `n8n-adaptation.md` (§1.1, §1.3, §1.4, §1.5 nueva, §2, §3), `blueprint.md`, `dataFAST_doc.md` (beta 0.0.18), `template_datafast_operations_doc.md` (beta 0.0.6), `deploy/README.md`, D26, README de las pruebas y de `tests/proyecto_dfa`, `CHANGELOG.md` |
+| G7 | `tests/proyecto_dfa` (`01_normaliza` con `D`, `Borrado previo: base_demo { day: D }` y `semanal (lunes)`). Se desplegó en un n8n 1.89.0 y un MongoDB 7 **desechables**, con una base propia (`dfa_g7`): no se usó el despliegue local del repo porque no se pudo confirmar a qué base apunta sin leer su archivo de variables. Lunes 2026-03-02: el borrado previo quitó el documento viejo del día, `D` filtró ese día y `02_enriquece` corrió. Martes 2026-03-03: `01_normaliza` `SKIPPED` con `cadencia semanal (lunes): 2026-03-03 es martes` y `02_enriquece` `COMPLETED`; métricas 2 de 2 en `SUCCESS`. Workflow de prueba: `Set_RunDate` con la fecha de ejemplo, borrado de 3 documentos del día y la operación los rehizo. Contenedores borrados al terminar |
+
+Queda para el piloto: `00_bcv_rates` tiene la cabecera vieja. Genera con un aviso y queda `diaria`, sin borrado previo, hasta que la ponga al día.

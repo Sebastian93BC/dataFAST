@@ -61,6 +61,11 @@ console.log("B. Lo que sale de la carpeta y del blueprint");
   const test = JSON.parse(fs.readFileSync(proc(p, "01_base_demo", "dataFAST", "test", "01_normaliza.json"), "utf8"));
   check("prueba <PROJECT_CODE>_<módulo>_<proceso>_test_<operación> (T51)", test.name === "DEMO_DMS_01_base_demo_test_01_normaliza", test.name);
   check("ejecutor con la credencial de ejemplo (la cambia el despliegue)", wf.nodes.filter((n) => n.credentials).every((n) => n.credentials.mongoDb.id === "1"));
+  // CABECERA-GENERADOR: la cabecera de 01_normaliza dice D, semanal (lunes) y base_demo { day: D }
+  check("cadencia de la cabecera en Datafastprocess (semanal (lunes) y diaria)", doc.operations.map((o) => o.cadence).join("|") === "semanal (lunes)|diaria");
+  check("ejecutor con Set_RunDate y el borrado previo de 01_normaliza en su rama", wf.nodes.some((n) => n.name === "Set_RunDate")
+    && wf.connections.Switch_RouteOperation.main[0][0].node === "MongoDB_01_normaliza_BorradoPrevio");
+  check("prueba de 01_normaliza con Set_RunDate y el borrado previo", test.nodes.map((n) => n.name).join() === "Trigger_Manual,Set_RunDate,MongoDB_01_normaliza_BorradoPrevio,MongoDB_01_normaliza");
   const again = run(p);
   check("regenerar no cambia nada (ids deterministas)", again.code === 0 && !again.out.includes("↻"), again.out);
 }

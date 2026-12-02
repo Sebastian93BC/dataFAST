@@ -1,7 +1,9 @@
 // DEMO-DMS-01-00  00_tasas_demo  v1.0.0
 // Input: tasas_demo_raw (origen) · tasas_demo (cruce: campos de creación)
 // Output: tasas_demo (destino, $merge por moneda + dia)
-// Parámetros: MONEDAS (monedas en alcance), TOOL y RUN_ID (trazabilidad), MODE ("run" | "dry-run")
+// Parámetros: MONEDAS <- constante
+// Cadencia: diaria
+// Borrado previo: ninguno
 // Fixture de tests/offline/test_adapt_operation.js: la forma de desarrollo de la plantilla
 // (docs/standards/operation-development.md) con un Infinity dentro de $expr.
 

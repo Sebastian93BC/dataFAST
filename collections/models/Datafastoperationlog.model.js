@@ -384,6 +384,14 @@ db.getCollection("Model").updateOne(
         "colspan": 6
       },
       {
+        "title": "datafastoperationlogs.form.skipReason",
+        "name": "skipReason",
+        "type": "text",
+        "visible": true,
+        "disabled": false,
+        "colspan": 6
+      },
+      {
         "title": "datafastoperationlogs.form.triggeredBy",
         "name": "triggeredBy",
         "type": "text",
@@ -660,6 +668,12 @@ db.getCollection("Model").updateOne(
     "width": "160"
   },
   {
+    "label": "datafastoperationlogs.form.skipReason",
+    "name": "skipReason",
+    "type": "text",
+    "width": "160"
+  },
+  {
     "label": "datafastoperationlogs.form.triggeredBy",
     "name": "triggeredBy",
     "type": "text",
@@ -874,6 +888,9 @@ db.getCollection("Model").updateOne(
   "status": {
     "type": "String",
     "required": true
+  },
+  "skipReason": {
+    "type": "String"
   },
   "triggeredBy": {
     "type": "String",

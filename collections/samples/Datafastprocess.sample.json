@@ -15,7 +15,8 @@
       "dependencies": [],
       "parallelBatchCount": 1,
       "retryAttempts": 3,
-      "isActive": true
+      "isActive": true,
+      "cadence": "diaria"
     },
     {
       "operationName": "op2_descarga_ventas_online",
@@ -24,7 +25,8 @@
       "dependencies": [],
       "parallelBatchCount": 1,
       "retryAttempts": 3,
-      "isActive": true
+      "isActive": true,
+      "cadence": "diaria"
     },
     {
       "operationName": "op3_transformacion_consolidada",

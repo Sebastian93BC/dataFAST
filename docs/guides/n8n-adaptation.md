@@ -10,13 +10,13 @@ Esta guía no define otra. Dice qué hace dataFAST con esa forma para llevarla a
 - qué deja con el nodo vacío;
 - qué hace falta en n8n mientras tanto.
 
-En §3 está lo que la plantilla respondió a las peticiones de esta guía (su commit 650c871) y lo que le falta al generador para aprovecharlo.
+En §3 está lo que la plantilla respondió a las peticiones de esta guía (su commit 650c871) y cómo lo usa el generador desde el plan `CABECERA-GENERADOR`.
 
 **La fuente es la forma de desarrollo.** Se edita esa y se regenera; nunca al revés. En un proyecto real, tres archivos de n8n editados por separado quedaron más viejos que su original de Compass.
 
 **La forma n8n no se guarda aparte.** La genera `deploy/build/adapt_operation.js`, al que llama `build_project.js`, y vive solo en dos generados del proceso, en `src/<módulo>/<proceso>/dataFAST/` (T21 de la plantilla). En los dos es el mismo nodo:
 - el ejecutor, `workflows/<PROJECT_CODE>_<módulo>_<proceso>.json`, con un nodo `MongoDB_<operación>` en la rama de cada operación;
-- un workflow de prueba por operación, `test/<operación>.json` (en n8n, `<PROJECT_CODE>_<módulo>_<proceso>_test_<operación>`), con un disparador manual y ese nodo.
+- un workflow de prueba por operación, `test/<operación>.json` (en n8n, `<PROJECT_CODE>_<módulo>_<proceso>_test_<operación>`), con un disparador manual y ese nodo. Si la operación usa `D`, lleva antes `Set_RunDate` con la fecha de ejemplo; si tiene borrado previo, también lo lleva (§1.5).
 
 El código del proyecto va delante de los dos nombres (T51 de la plantilla): ver [`deploy/README.md`](../../deploy/README.md#el-nombre-de-los-workflows-de-un-proceso-project_code). Las columnas del blueprint: [`blueprint.md`](blueprint.md).
 
@@ -30,9 +30,11 @@ El código del proyecto va delante de los dos nombres (T51 de la plantilla): ver
 
 ### 1.1 Cómo lee la operación
 
-1. Sustituye las constantes de §1.2, si la operación las declara.
-2. Ejecuta el archivo `.mongodb` en un contexto aislado de Node, con un `db` simulado. No conecta a ninguna base.
-3. Toma la colección y el pipeline de la única llamada `aggregate` que hace el archivo, `$merge` incluido. La base no la toma: es la de la credencial del nodo.
+1. Lee la cabecera: `Parámetros`, `Cadencia` y `Borrado previo` (§1.5).
+2. Sustituye las constantes de §1.2, si la operación las declara.
+3. Ejecuta el archivo `.mongodb` en un contexto aislado de Node, con un `db` simulado. No conecta a ninguna base.
+4. Toma la colección y el pipeline de la única llamada `aggregate` que hace el archivo, `$merge` incluido. La base no la toma: es la de la credencial del nodo.
+5. Sustituye `D`, la fecha de la corrida, por la del log (§1.5).
 
 El nodo que escribe es un MongoDB *Aggregate*. Su `query` es el pipeline dentro de `={{ JSON.stringify([...]) }}`, para que n8n evalúe las expresiones al construirlo. Lleva **Always Output Data**: un `$merge` no devuelve documentos, y sin esa opción n8n cortaría el flujo y el ejecutor no cerraría el log. La cabecera del `query` dice de qué archivo sale y cada conversión que hizo.
 
@@ -76,7 +78,8 @@ El nodo no da error: ejecuta otra consulta. Caso real: un filtro `{ $lt: ["$rate
 | Valor | Dentro de una expresión (`$expr`, `$set`, `$project`, `$group`…) | Dentro de un filtro de consulta (`$match` sin `$expr`) |
 | :--- | :--- | :--- |
 | `Infinity`, `-Infinity`, `NaN` | **lo convierte** en `{ $toDouble: "Infinity" }` (o `"-Infinity"`, `"NaN"`) y lo anota en la cabecera del `query` | nodo vacío: en un filtro no hay expresión que lo sustituya |
-| `Date` | nodo vacío (§1.4) | nodo vacío (§1.4) |
+| `D`, la fecha de la corrida | **la sustituye** por la fecha de `Set_RunDate` (§1.5) | nodo vacío: el estándar exige `$expr` |
+| otra `Date` | nodo vacío (§1.4) | nodo vacío (§1.4) |
 | `undefined`, funciones, expresiones regulares, `NumberDecimal`/`ObjectId`… de mongosh | nodo vacío | nodo vacío |
 
 Cuando deja el nodo vacío, el aviso dice dónde está el valor; por ejemplo, `pipeline[1].$match.$expr.$and[5].$lt[1]`. Se corrige en la forma de desarrollo.
@@ -85,8 +88,8 @@ Cuando deja el nodo vacío, el aviso dice dónde está el valor; por ejemplo, `p
 
 En estos casos, el ejecutor lleva el nodo vacío de antes (`NoOp_<operación>_<tipo>`) y `build_project.js` da un aviso con el motivo. La operación se hace a mano en n8n (§2), o espera a que el generador la cubra:
 
-- **Una fecha en el pipeline** (`Date`), sea en una expresión o en un filtro. Casi siempre es la fecha de la corrida (la `D` del estándar). El generador todavía no la sustituye por la del log (plan `CABECERA-GENERADOR`, §3), y convertirla la dejaría fija en el valor de ejemplo. Hasta el 2026-12-01 la convertía, y ese fallo se corrigió. Una fecha escrita como texto (`"2026-03-01"`) no se puede distinguir de otro texto: se queda fija, sin aviso.
-- **Una escritura fuera del pipeline**, como un borrado previo (`deleteMany`) u otra.
+- **Una fecha que no es `D`** (`Date`), sea en una expresión o en un filtro, y `D` en un filtro directo. Convertirla la dejaría fija en el valor de ejemplo: si es la fecha de la corrida, se escribe como `D`; si sale de ella, se calcula en el pipeline desde `D` (§1.5). Una copia (`new Date(D)`) tampoco es `D`. Una fecha escrita como texto (`"2026-03-01"`) no se puede distinguir de otro texto: se queda fija, sin aviso.
+- **Una escritura fuera del pipeline**, como un `deleteMany` en el cuerpo. El borrado previo se declara en la cabecera y el generador lo crea (§1.5).
 - **Más de un `aggregate`** en el archivo.
 - **Una operación compuesta** (una carpeta con piezas `a_`, `b_`…).
 - **Un archivo `.js` o `.json`**: solo adapta los `.mongodb`.
@@ -94,9 +97,45 @@ En estos casos, el ejecutor lleva el nodo vacío de antes (`NoOp_<operación>_<t
 
 Además avisa, sin dejar el nodo vacío, si el pipeline no termina en `$merge` o `$out`, porque entonces el nodo no escribe nada.
 
-## 2. En n8n, mientras el generador no lo hace
+### 1.5 La cabecera: la fecha de la corrida, el borrado previo y la cadencia
 
-Así se resuelven en el nodo de n8n hecho a mano los casos de §1.4. Este es el lado n8n, que es de dataFAST. La forma de desarrollo no cambia.
+Desde el plan `CABECERA-GENERADOR` (2026-12-02), el generador lee la cabecera con la forma fija del estándar de la plantilla (§3):
+
+```javascript
+// Parámetros: D <- fecha de la corrida · MONEDAS <- constante
+// Cadencia: semanal (lunes)
+// Borrado previo: payments { day: D }
+const D = new Date("2026-11-01T00:00:00Z");
+```
+
+**`D`, la fecha de la corrida.** El ejecutor tiene un nodo `Set_RunDate` entre `MongoDB_UpdateToRunning` y el Switch. Toma `operationConfig.operationSpecificDate` del log y lo deja en `D` como el día en UTC a las 00:00. Si no es una fecha, `D` queda vacío, para no romper las operaciones que no la usan. Cada `D` del pipeline que está dentro de una expresión pasa a ser:
+
+```javascript
+{ "$dateFromString": { "dateString": $('Set_RunDate').first().json.D } }
+```
+
+- **El workflow de prueba lleva el mismo `Set_RunDate`,** con la fecha de ejemplo de la operación. Se cambia en n8n antes de *Test workflow*, y el nodo de la operación es idéntico en los dos.
+- **Las fechas derivadas,** como el día anterior o el inicio del mes, se calculan en el pipeline desde `D` (`$dateSubtract`, `$dateTrunc`) y no necesitan nada más.
+- **`D` en un filtro directo** (`{ $match: { day: D } }`) deja el nodo vacío, con su ruta: el estándar exige `$expr`.
+
+**El borrado previo.** `Borrado previo: <colección> { <filtro> }` se convierte en un nodo MongoDB *Delete*, `MongoDB_<operación>_BorradoPrevio`, con *Always Output Data*. En el ejecutor va en la rama de la operación (`Switch` → borrado → operación). En el workflow de prueba va entre `Set_RunDate` y la operación: la prueba también borra (decisión del usuario, 2026-12-02).
+
+- **Las constantes:** el filtro se evalúa con las constantes de la operación.
+- **`D` en el filtro:** `campo: D` pasa a `$expr` con `$eq`, y `campo: { $gte: D }` (o `$gt`, `$lt`, `$lte`, `$ne`) con ese operador.
+- **Errores:** un filtro vacío, uno que no se puede evaluar, otra fecha en el filtro o `D` con otro operador son errores de `build_project.js`, que entonces no genera nada. Sin su borrado, reprocesar duplicaría.
+
+**La cadencia.** `build_project.js` lleva la `Cadencia` de cada operación a `Datafastprocess`, en el campo `cadence` de la operación: `diaria`, `semanal (<día>)` o `fin de mes`. `dataFAST` la evalúa al expandir los logs contra la fecha de la corrida, en UTC. Si a la operación no le toca ese día, la marca `SKIPPED` con su motivo en `skipReason`: no se despacha y cuenta como hecha para las dependencias. Para correrla fuera de su día se nombra en un `RETRY_GROUP` (`docs/workflows/dataFAST_doc.md`). La plantilla quitó `catálogo` de su estándar: una operación que carga datos de referencia lleva una de las tres. `catálogo`, o cualquier otro valor, es un error.
+
+**Los parámetros.** Los orígenes `pieza …` y `operación …` dan aviso: el generador no los crea, y en n8n se quedan con su valor de ejemplo (§2.1). Con la forma nueva de la línea, también es un error que la cabecera y el cuerpo no coincidan:
+- `D <- fecha de la corrida` sin `const D` en el cuerpo;
+- `const D` sin esa línea;
+- la fecha de la corrida con otro nombre que no sea `D`.
+
+**Cabeceras viejas.** Hay operaciones escritas antes del estándar 650c871, como `00_bcv_rates` del piloto, sin las líneas nuevas o con `Parámetros` sin `<-`. Dan un aviso y toman `Cadencia: diaria` y `Borrado previo: ninguno` mientras los proyectos se ponen al día (decisión del usuario, 2026-12-02). Su `const D`, si la tienen, también se sustituye.
+
+## 2. En n8n, lo que el generador no hace
+
+Así se resuelven en el nodo de n8n hecho a mano los casos de §1.4 y los parámetros que el generador no crea. Este es el lado n8n, que es de dataFAST. La forma de desarrollo no cambia.
 
 ### 2.1 Parámetros
 
@@ -104,7 +143,7 @@ En el nodo, los parámetros se leen **siempre de un nodo con nombre**, nunca de 
 
 | Parámetro | En el nodo de n8n |
 | :--- | :--- |
-| la fecha de la corrida | `$('Code_PrepareRunning').first().json.operationConfig.operationSpecificDate`, o el nodo de parámetros de fecha del proceso |
+| la fecha de la corrida | `$('Set_RunDate').first().json.D`, la misma que usa el generador (§1.5) |
 | la partición (`parallelBatchCount > 1`) | `$('Code_PrepareRunning').first().json.operationConfig.parallelizationValue` |
 | un valor que sale de otra consulta | `$('Nodo_Lectura').first().json.campo`, con su valor por defecto (`?? null`) |
 
@@ -116,37 +155,39 @@ En el ejecutor generado, `operationConfig` es el documento del log que despachó
 - Si el campo es BSON `date`, `new Date(...)` no sirve. El nodo MongoDB lee la consulta como JSON: un `Date` llega como texto y en un filtro directo no hay forma de escribir una fecha. Se compara dentro de `$expr`, con `$dateFromString` sobre la fecha del log, y se revisa con `explain` que el índice se siga usando:
 
   ```javascript
-  { $match: { $expr: { $eq: ["$campoFecha", { $dateFromString: { dateString: $('Code_PrepareRunning').first().json.operationConfig.operationSpecificDate } }] } } }
+  { $match: { $expr: { $eq: ["$campoFecha", { $dateFromString: { dateString: $('Set_RunDate').first().json.D } }] } } }
   ```
 
 - Las fechas que dataFAST escribe en logs y métricas son siempre BSON `date`.
 
-### 2.3 Borrado previo, ventanas y condiciones de calendario
+### 2.3 Ventanas de varios días
 
-- **Borrado previo** (reprocesar un día sin duplicar): un nodo de borrado aparte antes de la operación, con el mismo envoltorio y un objeto (`={{ JSON.stringify({ ... }) }}`).
-- **Ventana de varios días**: las fechas de la ventana salen de la fecha de la corrida, nunca de `$$NOW`. O se calculan en un nodo de parámetros y se pasan como valores, y así el primer `$match` usa el índice, o se derivan dentro del pipeline (`$dateSubtract`, `$dateTrunc`).
-- **Condición de calendario** (solo los domingos, solo a fin de mes): un nodo IF antes de la operación, que lee el indicador del nodo de parámetros de fecha.
+Las fechas de la ventana salen de la fecha de la corrida, nunca de `$$NOW`. Se derivan dentro del pipeline desde `D` (`$dateSubtract`, `$dateTrunc`), y así el generador las cubre (§1.5). Hay que revisar con `explain` que el primer `$match` siga usando el índice.
+
+El borrado previo y la condición de calendario ya no se hacen a mano: salen de la cabecera (§1.5).
 
 ### 2.4 Operaciones compuestas
 
 Una operación con piezas sigue siendo una fila del blueprint. En n8n es una cadena de nodos dentro de su rama del ejecutor, en el orden de las piezas.
 
-## 3. Lo que respondió la plantilla y lo que falta en el generador
+## 3. Lo que respondió la plantilla y lo que hace el generador
 
-Las cuatro peticiones que estaban aquí las respondió la plantilla en su commit 650c871 (`docs/standards/operation-development.md` y `traceability-metadata.md`). Ya son reglas del estándar, no peticiones:
+Las cuatro peticiones que estaban aquí las respondió la plantilla en su commit 650c871 (`docs/standards/operation-development.md` y `traceability-metadata.md`). Ya son reglas del estándar, no peticiones. El generador las usa desde el plan `CABECERA-GENERADOR` (2026-12-02):
 
-| Petición | Lo que dice ahora el estándar | Lo que hace hoy el generador | Lo que falta |
-| :--- | :--- | :--- | :--- |
-| 1. Las constantes de la herramienta | `const TOOL = "manual";`, `const RUN_ID = null;` y, si hay modo de prueba, `const MODE = "run";`. Toda la trazabilidad sale de ellas (el blame, el historial y los campos de autoría), nunca de literales. `version` del blame es texto | Las sustituye (§1.2) y avisa si un blame no sale de ellas | Nada |
-| 2. La fecha de la corrida | Se llama `D`: `const D = new Date("2026-11-01T00:00:00Z");`. Las fechas derivadas se calculan en el pipeline desde `D` (`$dateSubtract`, `$dateTrunc`). Toda comparación con una fecha, y con `Infinity` o `NaN`, va dentro de `$expr` | Convierte `Infinity` y `NaN` (§1.3). Con una fecha deja el nodo vacío (§1.4) | Sustituir `D` por la fecha del log |
-| 3. Una escritura por operación | Una sola llamada `aggregate` por operación o por pieza; la que escribe termina en `$merge` | Toma esa única llamada; con más de una, nodo vacío; avisa si no termina en `$merge` u `$out` | Nada |
-| 4. Lo que va fuera del pipeline | La cabecera tiene forma fija: `// Parámetros: D <- fecha de la corrida · rates <- pieza a_exchange_rates`, `// Cadencia: diaria \| semanal (<día>) \| fin de mes \| catálogo` y `// Borrado previo: ninguno \| <colección> { <filtro> }` (nunca un filtro vacío) | No lee la cabecera. Un `deleteMany` en el archivo deja el nodo vacío (§1.4) | Leer y validar la cabecera; crear el borrado previo y la condición de calendario |
+| Petición | Lo que dice ahora el estándar | Lo que hace el generador |
+| :--- | :--- | :--- |
+| 1. Las constantes de la herramienta | `const TOOL = "manual";`, `const RUN_ID = null;` y, si hay modo de prueba, `const MODE = "run";`. Toda la trazabilidad sale de ellas (el blame, el historial y los campos de autoría), nunca de literales. `version` del blame es texto | Las sustituye (§1.2) y avisa si un blame no sale de ellas |
+| 2. La fecha de la corrida | Se llama `D`: `const D = new Date("2026-11-01T00:00:00Z");`. Las fechas derivadas se calculan en el pipeline desde `D` (`$dateSubtract`, `$dateTrunc`). Toda comparación con una fecha, y con `Infinity` o `NaN`, va dentro de `$expr` | Sustituye `D` por la fecha del log, con `Set_RunDate` (§1.5). Convierte `Infinity` y `NaN` (§1.3). Con otra fecha deja el nodo vacío (§1.4) |
+| 3. Una escritura por operación | Una sola llamada `aggregate` por operación o por pieza; la que escribe termina en `$merge` | Toma esa única llamada; con más de una, nodo vacío; avisa si no termina en `$merge` u `$out` |
+| 4. Lo que va fuera del pipeline | La cabecera tiene forma fija: `// Parámetros: D <- fecha de la corrida · rates <- pieza a_exchange_rates`, `// Cadencia: diaria \| semanal (<día>) \| fin de mes` y `// Borrado previo: ninguno \| <colección> { <filtro> }` (nunca un filtro vacío). La plantilla quitó `catálogo` (2026-12-02) | Lee y valida la cabecera. Crea el borrado previo y lleva la cadencia a `Datafastprocess`, donde la evalúa `dataFAST` (§1.5) |
 
-Lo que falta (la sustitución de `D`, la lectura de la cabecera, el borrado previo y la cadencia) está planificado en `plans/2026-12-02-cabecera-operacion-generador_plan.md` (`CABECERA-GENERADOR`). Se implementa lo que el usuario apruebe de ese plan; hasta entonces, el generador hace lo que describe §1 y esos casos se resuelven a mano en n8n (§2).
+Dos orígenes de parámetro de la línea `Parámetros` siguen fuera del generador:
+- `pieza <letra>_<nombre>`: las operaciones compuestas siguen con el nodo vacío.
+- `operación <NN>_<nombre>`: el valor sale de lo que escribió otra operación, y el nodo que lo lee se hace a mano (§2.1).
 
-Dos orígenes de parámetro de la línea `Parámetros` siguen fuera del generador incluso con ese plan: `pieza <letra>_<nombre>` (las operaciones compuestas siguen con el nodo vacío) y `operación <NN>_<nombre>` (el valor sale de lo que escribió otra operación, y el nodo que lo lee se hace a mano, §2.1). El generador los reconocerá y avisará.
+El generador los reconoce y avisa.
 
-Las operaciones escritas antes del 650c871 no traen las líneas `Cadencia` y `Borrado previo`, y su línea `Parámetros` no tiene la forma `<-`. Por ejemplo, `00_bcv_rates` del piloto. Qué hace el generador con ellas también lo decide el plan.
+Las operaciones escritas antes del 650c871 no traen las líneas `Cadencia` y `Borrado previo`, y su línea `Parámetros` no tiene la forma `<-`. Por ejemplo, `00_bcv_rates` del piloto. Dan un aviso y toman `diaria` y `ninguno` (§1.5).
 
 ## 4. Base de la evaluación
 

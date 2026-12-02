@@ -32,7 +32,7 @@
     "processType": "Clasificacion del proceso: Batch, Analytics, etc.",
     "version": "Version del blueprint. Se incrementa al cambiar la definicion de operaciones.",
     "webhookUrl": "URL del webhook lanzador del proceso. Requerido para ejecuciones orquestadas vía dataFAST_ModuleOrchestrator.",
-    "operations": "Definicion ordenada de las operaciones del proceso: nombre, tipo, etapa, dependencias, paralelizacion y reintentos. Es la plantilla que dataFAST expande en Datafastoperationlogs."
+    "operations": "Definicion ordenada de las operaciones del proceso: nombre, tipo, etapa, dependencias, paralelizacion, reintentos y cadencia (cadence: diaria, semanal (<dia>) o fin de mes, de la cabecera de la operacion; sin el campo, diaria). Es la plantilla que dataFAST expande en Datafastoperationlogs."
   },
 
   "Datafastoperationlogs": {
@@ -40,6 +40,7 @@
     "operationName": "Nombre de la operacion dentro del proceso, tal como figura en el blueprint.",
     "operationSpecificDate": "Fecha de negocio que procesa esta operacion (la del rango del controller), no la fecha de ejecucion.",
     "status": "Estado de la maquina de estados: PENDING, QUEUED, RUNNING, COMPLETED, FAILED, SKIPPED. Terminales: COMPLETED, SKIPPED, FAILED.",
+    "skipReason": "Por que la operacion quedo SKIPPED al expandirla: isActive false en el blueprint, o su cadencia no toca en la fecha de la corrida (p. ej. 'cadencia semanal (lunes): 2026-11-03 es martes'). null si no se salto.",
     "dependencies": "Operaciones que deben estar COMPLETED o SKIPPED antes de que esta pueda ejecutarse.",
     "isSubOperation": "true cuando la operacion se dividio en lotes paralelos (parallelBatchCount > 1).",
     "parallelizationValue": "Indice del lote cuando isSubOperation es true; null si la operacion no se particiona.",

@@ -13,12 +13,17 @@
  *   3. Añade el subobjeto `n8n` a cada blame (docs/guides/n8n-traceability.md §2).
  *   4. Revisa los valores que JSON.stringify no conserva (guía §1.3): Infinity/-Infinity/NaN se convierten en
  *      { $toDouble: "Infinity" } cuando están dentro de una expresión; dentro de un filtro de consulta, o si son de
- *      otro tipo, es un error. Una fecha (Date) es siempre motivo de nodo vacío: casi siempre es la fecha de la
- *      corrida, y convertirla la dejaría fija en el valor de ejemplo (FORMA-DESARROLLO-T49).
- *   5. Escribe el nodo.
+ *      otro tipo, es un error. La fecha de la corrida, la constante D del estándar, se sustituye dentro de una
+ *      expresión por { $dateFromString: { dateString: $('Set_RunDate').first().json.D } } (CABECERA-GENERADOR); en
+ *      un filtro directo es un error. Cualquier otra fecha (Date) deja el nodo vacío: convertirla la dejaría fija en
+ *      el valor de ejemplo (FORMA-DESARROLLO-T49).
+ *   5. Lee la cabecera (readHeader): Parámetros, Cadencia y Borrado previo, con la forma del estándar de la
+ *      plantilla. Del borrado previo sale un nodo MongoDB Delete aparte, MongoDB_<operación>_BorradoPrevio.
+ *   6. Escribe el nodo.
  *
- * adaptOperation() devuelve { node, warnings } si la operación se puede adaptar, o { node: null, reason, warnings }
- * si todavía no (el ejecutor deja entonces el nodo vacío de siempre, con aviso).
+ * adaptOperation() devuelve { node, prior, runDate, header, warnings } si la operación se puede adaptar, o
+ * { node: null, reason, warnings, errors } si todavía no (el ejecutor deja entonces el nodo vacío de siempre, con
+ * aviso). errors son los fallos del contrato de la cabecera: build_project.js no genera nada con ellos.
  */
 
 const fs = require("fs");
@@ -40,6 +45,116 @@ const BLAME_N8N = { workflow: expr("$workflow.id"), workflowName: expr("$workflo
 
 class AdaptError extends Error {}
 
+// ── La cabecera (docs/standards/operation-development.md de la plantilla, commit 650c871) ───────────────────────
+// Parámetros: D <- fecha de la corrida · rates <- pieza a_exchange_rates
+// Cadencia: diaria | semanal (<día>) | fin de mes
+// Borrado previo: ninguno | <colección> { <filtro> }
+// La plantilla quitó la cadencia "catálogo" de su estándar (decisión del usuario, 2026-12-02): es un valor no válido.
+
+const DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+const sinTilde = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "");
+/** Forma canónica de las cadencias válidas: la que lleva Datafastprocess y evalúa dataFAST (Code_PreExpandLogs). */
+const CADENCE_PATTERN = "^(diaria|fin de mes|semanal \\((lunes|martes|miércoles|jueves|viernes|sábado|domingo)\\))$";
+const DEFAULT_CADENCE = "diaria";
+// Declaración de la fecha de la corrida en el cuerpo: const D = new Date("…"); (o ISODate("…"))
+const DECLARES_D = /^\s*const\s+D\s*=\s*(?:new\s+Date|ISODate)\s*\(/m;
+
+/** Valor de una línea de la cabecera (`// Nombre: valor`) en el bloque de comentarios del principio, o null. */
+function headerLine(lines, name) {
+  const re = new RegExp(`^//\\s*${name}\\s*:\\s*(.*)$`, "i");
+  for (const l of lines) { const m = sinTilde(l).match(re); if (m) return l.slice(l.length - m[1].length).trim(); }
+  return null;
+}
+
+/**
+ * Lee y valida la cabecera de una operación. Devuelve { params, cadence, prior, declaresD, warnings, errors }:
+ *   params   [{ name, origin, kind }] o null si la línea falta o tiene la forma anterior al estándar
+ *   cadence  la forma canónica (diaria si falta, con aviso)
+ *   prior    { collection, filter } (filter: el texto del filtro) o null (ninguno; también si falta, con aviso)
+ * Una línea que falta o con la forma de antes da aviso y su valor por defecto (decisión del usuario, 2026-12-02);
+ * una línea con la forma nueva y un valor que no vale da error.
+ */
+function readHeader(text, label) {
+  const warnings = [];
+  const errors = [];
+  const lines = [];
+  for (const l of text.split(/\r?\n/)) {
+    const t = l.trim();
+    if (t.startsWith("//")) lines.push(t);
+    else if (t !== "") break;
+  }
+  const declaresD = DECLARES_D.test(text);
+  const missing = [];
+  const old = [];
+
+  // Parámetros
+  let params = null;
+  const rawParams = headerLine(lines, "Parametros");
+  if (rawParams === null) missing.push("Parámetros");
+  else if (/^ninguno$/i.test(rawParams)) params = [];
+  else {
+    const items = rawParams.split("·").map((x) => x.trim()).filter(Boolean);
+    if (items.some((x) => !x.includes("<-"))) old.push("Parámetros sin la forma <nombre> <- <origen>");
+    else {
+      params = items.map((x) => {
+        const [name, origin] = x.split("<-").map((y) => y.trim());
+        const o = sinTilde(origin.toLowerCase());
+        const kind = o === "fecha de la corrida" ? "runDate" : o === "constante" ? "constant"
+          : /^pieza\s+[a-z]_\S+$/.test(o) ? "piece" : /^operacion\s+\d+_\S+$/.test(o) ? "operation" : null;
+        return { name, origin, kind };
+      });
+      for (const p of params) {
+        if (!p.kind) warnings.push(`${label}: el parámetro ${p.name} tiene un origen que el estándar no conoce ("${p.origin}"): fecha de la corrida, pieza <letra>_<nombre>, operación <NN>_<nombre> o constante.`);
+        if (p.kind === "runDate" && p.name !== "D") errors.push(`${label}: el parámetro ${p.name} es la fecha de la corrida, y en el estándar se llama D (const D = new Date("…");).`);
+        if (p.kind === "piece" || p.kind === "operation") {
+          warnings.push(`${label}: el parámetro ${p.name} sale de ${p.kind === "piece" ? "una pieza" : "otra operación"} (${p.origin}); el generador no lo crea y en n8n se queda con su valor de ejemplo (guía n8n-adaptation.md §2.1).`);
+        }
+      }
+      const dParam = params.some((p) => p.name === "D" && p.kind === "runDate");
+      if (dParam && !declaresD) errors.push(`${label}: la cabecera dice D <- fecha de la corrida y el cuerpo no declara const D = new Date("…");.`);
+      if (!dParam && declaresD) errors.push(`${label}: el cuerpo declara const D (la fecha de la corrida) y la línea Parámetros no dice D <- fecha de la corrida.`);
+    }
+  }
+
+  // Cadencia
+  let cadence = DEFAULT_CADENCE;
+  const rawCadence = headerLine(lines, "Cadencia");
+  if (rawCadence === null) missing.push("Cadencia");
+  else {
+    const c = sinTilde(rawCadence.toLowerCase()).replace(/\s+/g, " ").trim();
+    const weekly = c.match(/^semanal ?\((.+)\)$/);
+    const day = weekly && DIAS.find((d) => sinTilde(d) === weekly[1].trim());
+    if (c === "diaria" || c === "fin de mes") cadence = c;
+    else if (day) cadence = `semanal (${day})`;
+    else if (c === "catalogo") errors.push(`${label}: Cadencia "${rawCadence}" no es un valor válido: la plantilla quitó catálogo de su estándar. Una operación que carga datos de referencia lleva diaria, semanal (<día>) o fin de mes, como las demás.`);
+    else errors.push(`${label}: Cadencia "${rawCadence}" no es un valor válido: diaria, semanal (<día>) (lunes … domingo) o fin de mes.`);
+  }
+
+  // Borrado previo
+  let prior = null;
+  const rawPrior = headerLine(lines, "Borrado previo");
+  if (rawPrior === null) missing.push("Borrado previo");
+  else if (!/^ninguno$/i.test(rawPrior)) {
+    const m = rawPrior.match(/^([A-Za-z_][\w.-]*)\s+(\{.*\})$/);
+    if (!m) errors.push(`${label}: Borrado previo "${rawPrior}" no tiene la forma <colección> { <filtro> } (p. ej. payments { day: D }), ni es ninguno.`);
+    else if (/^\{\s*\}$/.test(m[2])) errors.push(`${label}: Borrado previo con un filtro vacío (${rawPrior}): borraría la colección entera, y el estándar lo prohíbe.`);
+    else prior = { collection: m[1], filter: m[2] };
+  }
+
+  if (missing.length || old.length) {
+    const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} y ${xs[xs.length - 1]}` : xs[0]);
+    const what = [missing.length && `sin ${missing.length > 1 ? "las líneas" : "la línea"} ${list(missing)}`, ...old].filter(Boolean).join(", ");
+    const defaults = [missing.includes("Cadencia") && "Cadencia: diaria", missing.includes("Borrado previo") && "Borrado previo: ninguno"].filter(Boolean);
+    warnings.push(`${label}: cabecera ${what} (forma anterior al estándar de la plantilla, 650c871)${defaults.length ? `; se toma ${defaults.join(" y ")}` : ""}. Ver docs/guides/n8n-adaptation.md §1.5.`);
+  }
+  return { params, cadence, prior, declaresD, warnings, errors };
+}
+
+// La fecha de la corrida en n8n: la da el nodo Set_RunDate del ejecutor (del log) o del workflow de prueba (de ejemplo)
+const RUN_DATE_NODE = "Set_RunDate";
+const runDateExpr = () => ({ $dateFromString: { dateString: expr(`$('${RUN_DATE_NODE}').first().json.D`) } });
+const isD = (v, cx) => cx && cx.D !== undefined && v === cx.D;
+
 const tagOf = (v) => Object.prototype.toString.call(v).slice(8, -1);
 
 /** Sustituye el valor de `const NOMBRE = …;` de las constantes del contrato. Devuelve [texto, sustituidas]. */
@@ -53,7 +168,7 @@ function applyContract(source) {
   return [text, replaced];
 }
 
-/** Ejecuta la operación con un `db` simulado. Devuelve las llamadas a aggregate y las escrituras directas. */
+/** Ejecuta la operación con un `db` simulado. Devuelve las llamadas a aggregate, las escrituras directas y evaluate(). */
 function capture(source, file) {
   const aggregates = [];
   const writes = [];
@@ -86,12 +201,15 @@ function capture(source, file) {
     NumberInt: mongoshType("NumberInt"), ObjectId: mongoshType("ObjectId"), UUID: mongoshType("UUID"),
     Timestamp: mongoshType("Timestamp"), BinData: mongoshType("BinData"),
   };
+  const context = vm.createContext(sandbox);
   try {
-    vm.runInNewContext(source, sandbox, { filename: file, timeout: 2000 });
+    vm.runInContext(source, context, { filename: file, timeout: 2000 });
   } catch (e) {
     throw new AdaptError(`no se pudo ejecutar como JavaScript (${e.message.split("\n")[0]})`);
   }
-  return { aggregates, writes };
+  // Las constantes de la operación (const D, los parámetros) siguen en el contexto: el borrado previo se evalúa con ellas
+  const evaluate = (code) => vm.runInContext(code, context, { timeout: 2000 });
+  return { aggregates, writes, evaluate };
 }
 
 /** Añade el subobjeto n8n a cada blame: un objeto con operation, tool y runId. */
@@ -110,11 +228,13 @@ function addBlameN8n(value, warnings, at) {
 
 const NON_FINITE = (n) => (Number.isNaN(n) ? "NaN" : n > 0 ? "Infinity" : "-Infinity");
 
-/** Una fecha en el pipeline: casi siempre la de la corrida, que el generador todavía no sustituye. */
+/** Una fecha que no es la constante D: el nodo la dejaría fija en el valor de ejemplo. */
 function dateError(v, at) {
   const iso = Number.isNaN(v.getTime()) ? "inválida" : v.toISOString();
-  return new AdaptError(`${at}: una fecha (${iso}). Si es la fecha de la corrida, el generador todavía no la sustituye por la del log y el nodo la dejaría fija en este valor (guía §1.4)`);
+  return new AdaptError(`${at}: una fecha (${iso}) que no es la constante D. Si es la fecha de la corrida, se declara como const D = new Date("…"); y se usa D; si sale de ella, se calcula en el pipeline desde D. Así, el nodo la dejaría fija en este valor (guía §1.4)`);
 }
+/** La constante D en un filtro directo: el nodo MongoDB lee la consulta como JSON y ahí no puede ir una fecha. */
+const dInQueryError = (at) => new AdaptError(`${at}: la fecha de la corrida (D) en un filtro directo; el estándar exige compararla dentro de $expr, donde el generador la sustituye (guía §1.3)`);
 
 /** Valor que JSON no puede llevar: devuelve la descripción, o null si se conserva. */
 function lossy(v) {
@@ -129,62 +249,101 @@ function lossy(v) {
   return null;
 }
 
-/** Dentro de una expresión de agregación: convierte lo que tiene equivalente en MQL; el resto es error. */
-function walkExpr(v, at, conv) {
+/**
+ * Dentro de una expresión de agregación: convierte lo que tiene equivalente en MQL; el resto es error.
+ * cx = { conv: [anotaciones], D: la constante D de la operación o undefined, usedD }.
+ */
+function walkExpr(v, at, cx) {
   if (isExpr(v)) return v;
+  if (isD(v, cx)) { cx.usedD = true; return runDateExpr(); }
   if (typeof v === "number" && !Number.isFinite(v)) {
-    conv.push(`${at}: ${NON_FINITE(v)} → { $toDouble: "${NON_FINITE(v)}" }`);
+    cx.conv.push(`${at}: ${NON_FINITE(v)} → { $toDouble: "${NON_FINITE(v)}" }`);
     return { $toDouble: NON_FINITE(v) };
   }
   if (tagOf(v) === "Date") throw dateError(v, at);
   const bad = lossy(v);
   if (bad) throw new AdaptError(`${at}: ${bad} no se conserva en JSON.stringify (guía §1.3)`);
-  if (Array.isArray(v)) return v.map((x, i) => walkExpr(x, `${at}[${i}]`, conv));
+  if (Array.isArray(v)) return v.map((x, i) => walkExpr(x, `${at}[${i}]`, cx));
   if (v && typeof v === "object") {
     const out = {};
-    for (const [k, x] of Object.entries(v)) out[k] = k === "$literal" ? walkLiteral(x, `${at}.$literal`) : walkExpr(x, `${at}.${k}`, conv);
+    for (const [k, x] of Object.entries(v)) out[k] = k === "$literal" ? walkLiteral(x, `${at}.$literal`, "aquí", cx) : walkExpr(x, `${at}.${k}`, cx);
     return out;
   }
   return v;
 }
 
 /** Valores que van tal cual (filtros de consulta, $literal, nombres): cualquier pérdida es error. */
-function walkLiteral(v, at, context = "aquí") {
+function walkLiteral(v, at, context = "aquí", cx = null) {
   if (isExpr(v)) return v;
+  if (isD(v, cx)) throw context === "consulta" ? dInQueryError(at) : new AdaptError(`${at}: la fecha de la corrida (D) en un valor literal; va en una expresión (guía §1.3)`);
   if (tagOf(v) === "Date") throw dateError(v, at);
   const bad = lossy(v);
   if (bad) {
     const hint = context === "consulta" ? " En un filtro de consulta no hay expresión que lo sustituya (guía §1.3)." : "";
     throw new AdaptError(`${at}: ${bad} no se conserva en JSON.stringify.${hint}`);
   }
-  if (Array.isArray(v)) return v.map((x, i) => walkLiteral(x, `${at}[${i}]`, context));
+  if (Array.isArray(v)) return v.map((x, i) => walkLiteral(x, `${at}[${i}]`, context, cx));
   if (v && typeof v === "object") {
     const out = {};
-    for (const [k, x] of Object.entries(v)) out[k] = walkLiteral(x, `${at}.${k}`, context);
+    for (const [k, x] of Object.entries(v)) out[k] = walkLiteral(x, `${at}.${k}`, context, cx);
     return out;
   }
   return v;
 }
 
-function walkQuery(q, at, conv) {
-  if (!q || tagOf(q) !== "Object") return walkLiteral(q, at, "consulta");
+function walkQuery(q, at, cx) {
+  if (!q || tagOf(q) !== "Object") return walkLiteral(q, at, "consulta", cx);
   const out = {};
   for (const [k, v] of Object.entries(q)) {
-    if (k === "$expr") out[k] = walkExpr(v, `${at}.$expr`, conv);
-    else if (["$and", "$or", "$nor"].includes(k) && Array.isArray(v)) out[k] = v.map((x, i) => walkQuery(x, `${at}.${k}[${i}]`, conv));
-    else out[k] = walkLiteral(v, `${at}.${k}`, "consulta");
+    if (k === "$expr") out[k] = walkExpr(v, `${at}.$expr`, cx);
+    else if (["$and", "$or", "$nor"].includes(k) && Array.isArray(v)) out[k] = v.map((x, i) => walkQuery(x, `${at}.${k}[${i}]`, cx));
+    else out[k] = walkLiteral(v, `${at}.${k}`, "consulta", cx);
+  }
+  return out;
+}
+
+// Operadores de comparación que el filtro del borrado previo puede usar con D: pasan a $expr
+const CMP = ["$eq", "$ne", "$gt", "$gte", "$lt", "$lte"];
+
+/**
+ * Filtro del borrado previo: `campo: D` y `campo: { $gte: D, … }` pasan a $expr con la fecha de Set_RunDate; el
+ * resto va tal cual (un Date que no es D, Infinity… es error, como en cualquier filtro).
+ */
+function priorQuery(q, at, cx) {
+  if (!q || tagOf(q) !== "Object") throw new AdaptError(`${at}: el filtro no es un objeto`);
+  const out = {};
+  const exprs = [];
+  for (const [k, v] of Object.entries(q)) {
+    const here = `${at}.${k}`;
+    if (k === "$expr") out[k] = walkExpr(v, here, cx);
+    else if (["$and", "$or", "$nor"].includes(k) && Array.isArray(v)) out[k] = v.map((x, i) => priorQuery(x, `${here}[${i}]`, cx));
+    else if (k.startsWith("$")) out[k] = walkLiteral(v, here, "consulta", cx);
+    else if (isD(v, cx)) { cx.usedD = true; exprs.push({ $eq: [`$${k}`, runDateExpr()] }); }
+    else if (v && tagOf(v) === "Object" && Object.values(v).some((x) => isD(x, cx))) {
+      const rest = {};
+      for (const [op, x] of Object.entries(v)) {
+        if (!isD(x, cx)) rest[op] = walkLiteral(x, `${here}.${op}`, "consulta", cx);
+        else if (CMP.includes(op)) { cx.usedD = true; exprs.push({ [op]: [`$${k}`, runDateExpr()] }); }
+        else throw new AdaptError(`${here}.${op}: la fecha de la corrida (D) con ${op}; solo se convierte con ${CMP.join(", ")}`);
+      }
+      if (Object.keys(rest).length) out[k] = rest;
+    } else out[k] = walkLiteral(v, here, "consulta", cx);
+  }
+  if (exprs.length) {
+    const all = [...(out.$expr ? [out.$expr] : []), ...exprs];
+    out.$expr = all.length === 1 ? all[0] : { $and: all };
   }
   return out;
 }
 
 /** Objeto de etapa con sus claves en el orden original: cada una con su tratamiento, o tal cual. */
-function byKey(v, at, handlers) {
+function byKey(v, at, handlers, cx) {
   const out = {};
-  for (const [k, x] of Object.entries(v)) out[k] = handlers[k] ? handlers[k](x, `${at}.${k}`) : walkLiteral(x, `${at}.${k}`);
+  for (const [k, x] of Object.entries(v)) out[k] = handlers[k] ? handlers[k](x, `${at}.${k}`) : walkLiteral(x, `${at}.${k}`, "aquí", cx);
   return out;
 }
 
-function walkStages(stages, at, conv) {
+function walkStages(stages, at, cx) {
   if (!Array.isArray(stages)) throw new AdaptError(`${at}: el pipeline no es un array`);
   return stages.map((stage, i) => {
     const here = `${at}[${i}]`;
@@ -194,26 +353,26 @@ function walkStages(stages, at, conv) {
     const v = stage[op];
     const s = `${here}.${op}`;
     switch (op) {
-      case "$match": return { $match: walkQuery(v, s, conv) };
+      case "$match": return { $match: walkQuery(v, s, cx) };
       case "$lookup": {
-        return { $lookup: byKey(v, s, { let: (x, a) => walkExpr(x, a, conv), pipeline: (x, a) => walkStages(x, a, conv) }) };
+        return { $lookup: byKey(v, s, { let: (x, a) => walkExpr(x, a, cx), pipeline: (x, a) => walkStages(x, a, cx) }, cx) };
       }
-      case "$facet": return { $facet: Object.fromEntries(Object.entries(v).map(([k, p]) => [k, walkStages(p, `${s}.${k}`, conv)])) };
+      case "$facet": return { $facet: Object.fromEntries(Object.entries(v).map(([k, p]) => [k, walkStages(p, `${s}.${k}`, cx)])) };
       case "$unionWith": {
         if (typeof v === "string") return stage;
         const o = { ...v };
-        if (v.pipeline) o.pipeline = walkStages(v.pipeline, `${s}.pipeline`, conv);
+        if (v.pipeline) o.pipeline = walkStages(v.pipeline, `${s}.pipeline`, cx);
         return { $unionWith: o };
       }
       case "$merge": {
-        return { $merge: byKey(v, s, { whenMatched: (x, a) => (Array.isArray(x) ? walkStages(x, a, conv) : walkLiteral(x, a)),
-          let: (x, a) => walkExpr(x, a, conv) }) };
+        return { $merge: byKey(v, s, { whenMatched: (x, a) => (Array.isArray(x) ? walkStages(x, a, cx) : walkLiteral(x, a, "aquí", cx)),
+          let: (x, a) => walkExpr(x, a, cx) }, cx) };
       }
       case "$graphLookup": {
-        return { $graphLookup: byKey(v, s, { startWith: (x, a) => walkExpr(x, a, conv),
-          restrictSearchWithMatch: (x, a) => walkQuery(x, a, conv) }) };
+        return { $graphLookup: byKey(v, s, { startWith: (x, a) => walkExpr(x, a, cx),
+          restrictSearchWithMatch: (x, a) => walkQuery(x, a, cx) }, cx) };
       }
-      default: return { [op]: walkExpr(v, s, conv) };
+      default: return { [op]: walkExpr(v, s, cx) };
     }
   });
 }
@@ -244,41 +403,86 @@ function toJs(v, indent = "") {
 }
 
 /**
- * Adapta un archivo de operación. opts: { operationName, credentials, sourceLabel }.
- * Devuelve { node, warnings, conversions } o { node: null, reason, warnings }.
+ * Adapta un archivo de operación. opts: { operationName, credentials, sourceLabel, header }.
+ * opts.header: la cabecera ya leída por build_project.js (que ya dio sus avisos y errores); sin él, se lee aquí y
+ * sus avisos van en warnings y sus errores en errors.
+ * Devuelve { node, prior, runDate, usesRunDate, header, warnings, conversions } o { node: null, reason, warnings, errors }.
+ *   prior    el nodo MongoDB Delete del borrado previo, o null
+ *   runDate  la fecha de ejemplo de D (ISO), para el Set_RunDate del workflow de prueba, o null si no declara D
  */
 function adaptOperation(file, opts) {
   const warnings = [];
+  const errors = [];
   const label = opts.sourceLabel || path.basename(file);
-  if (fs.statSync(file).isDirectory()) return { node: null, reason: "operación compuesta (carpeta): todavía no se adapta sola (guía §1.4)", warnings };
-  if (!/\.mongodb$/i.test(file)) return { node: null, reason: `${path.extname(file)}: solo se adaptan operaciones .mongodb`, warnings };
+  if (fs.statSync(file).isDirectory()) return { node: null, reason: "operación compuesta (carpeta): todavía no se adapta sola (guía §1.4)", warnings, errors };
+  if (!/\.mongodb$/i.test(file)) return { node: null, reason: `${path.extname(file)}: solo se adaptan operaciones .mongodb`, warnings, errors };
+  const text = fs.readFileSync(file, "utf8");
+  let header = opts.header;
+  if (!header) {
+    header = readHeader(text, label);
+    warnings.push(...header.warnings);
+    errors.push(...header.errors);
+  }
+  if (header.errors.length) return { node: null, reason: `la cabecera no cumple el estándar: ${header.errors.join(" ")}`, warnings, errors };
   try {
-    const [source] = applyContract(fs.readFileSync(file, "utf8"));
-    const { aggregates, writes } = capture(source, label);
-    if (writes.length) throw new AdaptError(`escribe fuera del pipeline (${writes.join(", ")}): un borrado previo u otra escritura es un nodo aparte que todavía no se genera (guía §1.4)`);
+    const [source] = applyContract(text);
+    const { aggregates, writes, evaluate } = capture(source, label);
+    if (writes.length) throw new AdaptError(`escribe fuera del pipeline (${writes.join(", ")}): el borrado previo se declara en la cabecera (// Borrado previo: <colección> { <filtro> }) y el generador lo crea como un nodo aparte; otra escritura no va en una operación (guía §1.4)`);
     if (aggregates.length !== 1) throw new AdaptError(`ejecuta ${aggregates.length} aggregate en modo "run"; se espera exactamente uno`);
+    const D = header.declaresD ? evaluate("typeof D === 'undefined' ? undefined : D") : undefined;
+    if (header.declaresD && (tagOf(D) !== "Date" || Number.isNaN(D.getTime()))) throw new AdaptError("const D no es una fecha válida");
+    const cx = { conv: [], D, usedD: false };
     const { collection, pipeline } = aggregates[0];
     const plain = Array.isArray(pipeline) ? [...pipeline] : pipeline;
     addBlameN8n(plain, warnings, `${label}: pipeline`);
-    const conversions = [];
-    const stages = walkStages(plain, "pipeline", conversions);
+    const stages = walkStages(plain, "pipeline", cx);
+    const usedInPipeline = cx.usedD;
     const last = stages[stages.length - 1] || {};
     if (!last.$merge && !last.$out) warnings.push(`${label}: el pipeline no termina en $merge; el nodo no escribe nada.`);
-    const header = [`// ${opts.operationName}: generado por build_project.js desde operations/mongo/${path.basename(file)}. No editar: se edita la operación y se regenera.`];
-    for (const c of conversions) header.push(`// Convertido (guía §1.3): ${c}`);
+    const top = [`// ${opts.operationName}: generado por build_project.js desde operations/mongo/${path.basename(file)}. No editar: se edita la operación y se regenera.`];
+    if (usedInPipeline) top.push(`// D, la fecha de la corrida, sale del nodo ${RUN_DATE_NODE} (guía §1.4)`);
+    for (const c of cx.conv) top.push(`// Convertido (guía §1.3): ${c}`);
     const node = {
-      parameters: { operation: "aggregate", collection, query: `={{ JSON.stringify(\n${header.join("\n")}\n${toJs(stages)}\n) }}` },
+      parameters: { operation: "aggregate", collection, query: `={{ JSON.stringify(\n${top.join("\n")}\n${toJs(stages)}\n) }}` },
       type: "n8n-nodes-base.mongoDb",
       typeVersion: 1.1,
       name: `MongoDB_${opts.operationName}`,
       alwaysOutputData: true,
       credentials: { mongoDb: opts.credentials.mongoDb },
     };
-    return { node, warnings, conversions };
+
+    // Borrado previo de la cabecera: un nodo Delete delante de la operación. Un filtro que no se puede escribir es
+    // un error del contrato, no un nodo vacío: sin él, reprocesar duplicaría
+    let prior = null;
+    if (header.prior) {
+      const at = `Borrado previo ${header.prior.collection} ${header.prior.filter}`;
+      let filter;
+      try { filter = evaluate(`(${header.prior.filter})`); } catch (e) {
+        return { node: null, reason: `${at}: el filtro no se puede evaluar con las constantes de la operación (${e.message.split("\n")[0]})`, warnings, errors: [...errors, `${label}: ${at}: el filtro no se puede evaluar con las constantes de la operación (${e.message.split("\n")[0]}).`] };
+      }
+      let q;
+      try {
+        if (!filter || tagOf(filter) !== "Object" || Object.keys(filter).length === 0) throw new AdaptError(`${at}: el filtro está vacío o no es un objeto; borraría la colección entera`);
+        q = priorQuery(filter, "filtro", cx);
+      } catch (e) {
+        if (!(e instanceof AdaptError)) throw e;
+        return { node: null, reason: e.message, warnings, errors: [...errors, `${label}: ${e.message}.`] };
+      }
+      const why = `// ${opts.operationName}: borrado previo de la cabecera (Borrado previo: ${header.prior.collection} ${header.prior.filter}). No editar: se edita la operación y se regenera.`;
+      prior = {
+        parameters: { operation: "delete", collection: header.prior.collection, query: `={{ JSON.stringify(\n${why}\n${toJs(q)}\n) }}` },
+        type: "n8n-nodes-base.mongoDb",
+        typeVersion: 1.1,
+        name: `MongoDB_${opts.operationName}_BorradoPrevio`,
+        alwaysOutputData: true,
+        credentials: { mongoDb: opts.credentials.mongoDb },
+      };
+    }
+    return { node, prior, runDate: D ? D.toISOString() : null, usesRunDate: cx.usedD, header, warnings, conversions: cx.conv, errors };
   } catch (e) {
-    if (e instanceof AdaptError) return { node: null, reason: e.message, warnings };
+    if (e instanceof AdaptError) return { node: null, reason: e.message, warnings, errors };
     throw e;
   }
 }
 
-module.exports = { adaptOperation, applyContract, CONTRACT, AdaptError };
+module.exports = { adaptOperation, applyContract, readHeader, CONTRACT, CADENCE_PATTERN, DEFAULT_CADENCE, RUN_DATE_NODE, AdaptError };

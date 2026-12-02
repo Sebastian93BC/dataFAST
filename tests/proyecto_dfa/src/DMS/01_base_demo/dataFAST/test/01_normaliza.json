@@ -15,9 +15,54 @@
     },
     {
       "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dcd12758-26ed-4161-abd9-791f89d6ac85",
+              "name": "D",
+              "value": "2026-03-02T00:00:00.000Z",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "id": "66f9ff60-a28c-4f3f-b620-28833dd01968",
+      "name": "Set_RunDate"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "collection": "base_demo",
+        "query": "={{ JSON.stringify(\n// 01_normaliza: borrado previo de la cabecera (Borrado previo: base_demo { day: D }). No editar: se edita la operación y se regenera.\n{\n  \"$expr\": {\n    \"$eq\": [\n      \"$day\",\n      {\n        \"$dateFromString\": {\n          \"dateString\": $('Set_RunDate').first().json.D\n        }\n      }\n    ]\n  }\n}\n) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "name": "MongoDB_01_normaliza_BorradoPrevio",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "position": [
+        480,
+        0
+      ],
+      "id": "30be8f33-980a-4330-95f7-d44370e83f37"
+    },
+    {
+      "parameters": {
         "operation": "aggregate",
         "collection": "raw_demo",
-        "query": "={{ JSON.stringify(\n// 01_normaliza: generado por build_project.js desde operations/mongo/01_normaliza.mongodb. No editar: se edita la operación y se regenera.\n[\n  { \"$match\": { \"day\": \"2026-03-01\" } },\n  { \"$project\": { \"_id\": 1, \"amount\": 1, \"day\": 1 } },\n  {\n    \"$merge\": { \"into\": \"base_demo\", \"on\": \"_id\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" }\n  }\n]\n) }}"
+        "query": "={{ JSON.stringify(\n// 01_normaliza: generado por build_project.js desde operations/mongo/01_normaliza.mongodb. No editar: se edita la operación y se regenera.\n// D, la fecha de la corrida, sale del nodo Set_RunDate (guía §1.4)\n[\n  {\n    \"$match\": {\n      \"$expr\": {\n        \"$eq\": [\n          \"$day\",\n          {\n            \"$dateFromString\": {\n              \"dateString\": $('Set_RunDate').first().json.D\n            }\n          }\n        ]\n      }\n    }\n  },\n  { \"$project\": { \"_id\": 1, \"amount\": 1, \"day\": 1 } },\n  {\n    \"$merge\": { \"into\": \"base_demo\", \"on\": \"_id\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" }\n  }\n]\n) }}"
       },
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
@@ -30,7 +75,7 @@
         }
       },
       "position": [
-        240,
+        720,
         0
       ],
       "id": "da3f146e-2610-44ba-9cc8-f28ea618cbf0"
@@ -38,6 +83,28 @@
   ],
   "connections": {
     "Trigger_Manual": {
+      "main": [
+        [
+          {
+            "node": "Set_RunDate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set_RunDate": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_01_normaliza_BorradoPrevio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_01_normaliza_BorradoPrevio": {
       "main": [
         [
           {

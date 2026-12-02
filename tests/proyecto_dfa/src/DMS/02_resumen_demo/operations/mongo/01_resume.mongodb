@@ -1,4 +1,12 @@
-// Operación de ejemplo: resumen diario de base_demo.
+// DEMO-DMS-02-01  01_resume  v1.0.0
+// Input: base_demo (origen)
+// Output: resumen_demo (destino, $merge por _id: el día)
+// Parámetros: ninguno
+// Cadencia: diaria
+// Borrado previo: ninguno
+// Ficha: operación de ejemplo del proyecto de prueba de dataFAST (sin ficha)
+
+// Resumen diario de base_demo.
 db.getCollection("base_demo").aggregate([
   { $group: { _id: "$day", total: { $sum: "$amount" } } },
   { $merge: { into: "resumen_demo", on: "_id", whenMatched: "replace", whenNotMatched: "insert" } }

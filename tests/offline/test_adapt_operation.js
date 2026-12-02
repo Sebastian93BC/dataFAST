@@ -8,7 +8,8 @@
  *    n8n construye al evaluar el nodo es el de la forma de desarrollo, salvo lo que dataFAST cambia a propósito:
  *    TOOL, RUN_ID, el subobjeto n8n del blame e Infinity -> { $toDouble: "Infinity" }.
  * B. Lo que no se puede adaptar da motivo, no un nodo malo: Infinity o Date en un filtro de consulta, un borrado
- *    previo, dos aggregate, una carpeta (compuesta), un .js.
+ *    previo escrito en el cuerpo, dos aggregate, una carpeta (compuesta), un .js. La constante D y la cabecera las
+ *    prueba test_cabecera_generador.js (CABECERA-GENERADOR).
  * C. build_project.js: el ejecutor lleva MongoDB_<operación>, el workflow de prueba lleva el mismo nodo, y una
  *    operación que no se adapta deja el nodo vacío con aviso y sin workflow de prueba.
  * No toca n8n ni MongoDB.  Uso: node tests/offline/test_adapt_operation.js
@@ -25,10 +26,11 @@ const check = (label, cond, detail = "") => { total++; if (cond) console.log(`  
 const CREDS = { mongoDb: { id: "1", name: "MongoDB_example" } };
 const FIXTURE = path.join(__dirname, "fixtures", "operations", "00_tasas_demo.mongodb");
 
-/** Evalúa el query del nodo como n8n: la expresión ={{ ... }} con $execution y $workflow, y JSON.parse. */
-function n8nPipeline(node) {
+/** Evalúa el query del nodo como n8n: la expresión ={{ ... }} con $execution, $workflow y $('Set_RunDate'), y JSON.parse. */
+function n8nPipeline(node, runDate = "2026-11-05T00:00:00.000Z") {
   const body = node.parameters.query.replace(/^=\{\{/, "").replace(/\}\}\s*$/, "");
-  const text = new Function("$execution", "$workflow", "return " + body)({ id: "EXE-1" }, { id: "WF-1", name: "wf" });
+  const $ = (name) => ({ first: () => ({ json: name === "Set_RunDate" ? { D: runDate } : {} }) });
+  const text = new Function("$execution", "$workflow", "$", "return " + body)({ id: "EXE-1" }, { id: "WF-1", name: "wf" }, $);
   return JSON.parse(text);
 }
 
@@ -76,8 +78,8 @@ console.log("B. Lo que no se adapta da un motivo");
 const base = fs.readFileSync(FIXTURE, "utf8");
 const cases = [
   ["Infinity en un filtro de consulta", "01_a.mongodb", base.replace("{ $match: { $expr: { $and: [", "{ $match: { tasa: { $lt: Infinity } } },\n  { $match: { $expr: { $and: ["), /filtro de consulta/],
-  ["Date en un filtro de consulta", "01_b.mongodb", base.replace("{ $match: { $expr: { $and: [", '{ $match: { fecha: new Date("2026-11-01T00:00:00Z") } },\n  { $match: { $expr: { $and: ['), /una fecha \(2026-11-01T00:00:00.000Z\)\. Si es la fecha de la corrida/],
-  ["borrado previo", "01_c.mongodb", base.replace("target.getCollection(SOURCE).aggregate([...PIPELINE, MERGE])", 'target.getCollection(TARGET).deleteMany({ dia: 1 });\n  target.getCollection(SOURCE).aggregate([...PIPELINE, MERGE])'), /deleteMany.*borrado previo/],
+  ["Date en un filtro de consulta", "01_b.mongodb", base.replace("{ $match: { $expr: { $and: [", '{ $match: { fecha: new Date("2026-11-01T00:00:00Z") } },\n  { $match: { $expr: { $and: ['), /una fecha \(2026-11-01T00:00:00.000Z\) que no es la constante D/],
+  ["borrado previo escrito en el cuerpo", "01_c.mongodb", base.replace("target.getCollection(SOURCE).aggregate([...PIPELINE, MERGE])", 'target.getCollection(TARGET).deleteMany({ dia: 1 });\n  target.getCollection(SOURCE).aggregate([...PIPELINE, MERGE])'), /deleteMany.*el borrado previo se declara en la cabecera/],
   ["dos aggregate", "01_d.mongodb", base + "\ndb.otra.aggregate([]);\n", /2 aggregate/],
   ["un undefined en el pipeline", "01_e.mongodb", base.replace("updatedAt: \"$$NOW\",\n      updatedBy", "updatedAt: undefined,\n      updatedBy"), /undefined/],
   ["NumberDecimal de mongosh", "01_f.mongodb", base.replace("{ $gt: [\"$tasa\", 0] }", '{ $gt: ["$tasa", NumberDecimal("0")] }'), /NumberDecimal/],
@@ -88,11 +90,13 @@ for (const [label, name, text, re] of cases) {
 }
 const dateExpr = adaptOperation(op("01_g.mongodb", base.replace('{ $gt: ["$tasa", 0] }', '{ $gt: ["$fecha", new Date("2026-11-01T00:00:00Z")] }')), { operationName: "g", credentials: CREDS });
 // FORMA-DESARROLLO-T49: convertirla en { $toDate } dejaba la fecha de la corrida fija en el valor de ejemplo
-check("Date dentro de $expr: sin nodo (sería la fecha de la corrida, fija)", dateExpr.node === null
-  && /pipeline\[0\]\.\$match\.\$expr\.\$and\[2\]\.\$gt\[1\]: una fecha .*fecha de la corrida.*fija/.test(dateExpr.reason || ""), dateExpr.reason);
-const runDate = adaptOperation(op("01_h.mongodb", base.replace('const MONEDAS = ["USD", "EUR"];', 'const MONEDAS = ["USD", "EUR"];\nconst D = new Date("2026-11-01T00:00:00Z");')
+check("Date que no es D dentro de $expr: sin nodo (quedaría fija)", dateExpr.node === null
+  && /pipeline\[0\]\.\$match\.\$expr\.\$and\[2\]\.\$gt\[1\]: una fecha .*no es la constante D.*fija/.test(dateExpr.reason || ""), dateExpr.reason);
+const runDate = adaptOperation(op("01_h.mongodb", base.replace("// Parámetros: MONEDAS <- constante", "// Parámetros: MONEDAS <- constante · D <- fecha de la corrida")
+  .replace('const MONEDAS = ["USD", "EUR"];', 'const MONEDAS = ["USD", "EUR"];\nconst D = new Date("2026-11-01T00:00:00Z");')
   .replace('{ $gt: ["$tasa", 0] }', '{ $gte: ["$fecha", D] }')), { operationName: "h", credentials: CREDS });
-check("la constante D del estándar (fecha de la corrida): sin nodo y sin quedar fija", runDate.node === null && /fecha de la corrida/.test(runDate.reason || ""), runDate.reason);
+check("la constante D del estándar dentro de $expr: se adapta y sale de Set_RunDate (CABECERA-GENERADOR)", !!runDate.node
+  && JSON.stringify(n8nPipeline(runDate.node)[0].$match.$expr.$and[2]) === '{"$gte":["$fecha",{"$dateFromString":{"dateString":"2026-11-05T00:00:00.000Z"}}]}', runDate.reason);
 fs.mkdirSync(path.join(tmp, "02_compuesta"));
 check("operación compuesta (carpeta): sin nodo", adaptOperation(path.join(tmp, "02_compuesta"), { operationName: "x", credentials: CREDS }).node === null);
 check(".js: sin nodo", adaptOperation(op("03_x.js", "1"), { operationName: "x", credentials: CREDS }).node === null);

@@ -9,6 +9,8 @@ src/DMS/02_resumen_demo/   operations/mongo/01_resume.mongodb + dataFAST/bluepri
 
 `dataFAST/Datafastprocess.json`, `dataFAST/workflows/*.json` y `dataFAST/test/*.json` de cada proceso son **generados** por `deploy/build/build_project.js`, y se versionan para que `--check` tenga contra qué comparar. Las operaciones son de ejemplo.
 
+Sus operaciones llevan la cabecera del estándar de la plantilla (`CABECERA-GENERADOR`): `01_normaliza` usa `D`, la fecha de la corrida, borra su día antes (`Borrado previo: base_demo { day: D }`) y corre solo los lunes (`Cadencia: semanal (lunes)`); las otras dos son diarias y sin borrado.
+
 Sus `blueprint.csv` siguen [`docs/guides/blueprint.md`](../../docs/guides/blueprint.md) (`retryAttempts` 3 y 1: admiten reintentos).
 
 Su código de proyecto es `DEMO`: sus workflows se llaman `DEMO_DMS_01_base_demo`, `DEMO_DMS_01_base_demo_test_01_normaliza`… (T51). No tiene archivo de variables propio, así que el código se pasa como variable de entorno:

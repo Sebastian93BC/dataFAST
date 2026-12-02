@@ -71,6 +71,10 @@
             },
             "retryAttempts": {
               "bsonType": "int"
+            },
+            "cadence": {
+              "bsonType": "string",
+              "pattern": "^(diaria|fin de mes|semanal \\((lunes|martes|miércoles|jueves|viernes|sábado|domingo)\\))$"
             }
           },
           "required": [

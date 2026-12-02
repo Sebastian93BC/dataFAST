@@ -1,4 +1,12 @@
-// Operación de ejemplo: depende de 01_normaliza.
+// DEMO-DMS-01-02  02_enriquece  v1.0.0
+// Input: base_demo (origen)
+// Output: base_demo (destino, $merge por _id)
+// Parámetros: ninguno
+// Cadencia: diaria
+// Borrado previo: ninguno
+// Ficha: operación de ejemplo del proyecto de prueba de dataFAST (sin ficha)
+
+// Depende de 01_normaliza.
 db.getCollection("base_demo").aggregate([
   { $set: { amountUsd: { $divide: ["$amount", 36.5] } } },
   { $merge: { into: "base_demo", on: "_id", whenMatched: "merge", whenNotMatched: "discard" } }
