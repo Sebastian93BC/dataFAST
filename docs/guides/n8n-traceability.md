@@ -13,7 +13,7 @@ Esta guía define solo **ese subobjeto para n8n** y cómo se rellenan en n8n los
 | `blame_<operación>.updatedAt` | `"$$NOW"` (la hora del servidor de MongoDB) |
 | `userName`, `lastUserName` (y sus `Id`) en operaciones automáticas | `"dataFAST"` |
 
-`operation`, `version`, `createdBy` y `updatedBy` son literales de la operación: no dependen de n8n.
+`operation`, `version`, `createdBy` y `updatedBy` son literales de la operación: no dependen de n8n. `version` es **texto**, la versión de la cabecera de la operación sin la `v` (`"1.0.0"`), como en el estándar.
 
 ## 2. El subobjeto `n8n` del blame
 
@@ -42,7 +42,7 @@ Con el envoltorio `{{ JSON.stringify([...]) }}` las expresiones de n8n se evalú
       lastUserName: "dataFAST",
       blame_01_normaliza: {
         operation: "01_normaliza",
-        version: 1,
+        version: "1.0.0",
         tool: "dataFAST",
         runId: $execution.id,
         updatedAt: "$$NOW",
@@ -63,7 +63,7 @@ Cada elemento de `stageHist` y `statusHist` lleva el **mismo blame**, con su sub
 
 ```javascript
 { stage: "procesado", time: "$$NOW",
-  blame: { operation: "01_normaliza", version: 1, tool: "dataFAST", runId: $execution.id, updatedAt: "$$NOW",
+  blame: { operation: "01_normaliza", version: "1.0.0", tool: "dataFAST", runId: $execution.id, updatedAt: "$$NOW",
            n8n: { workflow: $workflow.id, workflowName: $workflow.name, executionId: $execution.id } } }
 ```
 

@@ -7,7 +7,8 @@
  *
  * A. Ningún nodo de workflows/ ni operación de tests/proyecto_dfa que escriba trazabilidad de negocio (lastUserId o
  *    blame_) usa whenMatched "merge" o "replace".
- * B. Ningún bloque de código de docs/guides/ lo enseña.
+ * B. Ningún bloque de código de docs/guides/ lo enseña, ni pone blame_<operación>.version como número: es texto
+ *    ("1.0.0"), como en el estándar (BLAME-VERSION-TEXTO).
  * C. Los 6 nodos de marketing que actualizan People/Company: evaluados como en n8n, su whenMatched es un $set con
  *    "$$new.<campo>" en cada campo, no nombra campos de creación y conserva whenNotMatched "discard".
  * No toca n8n ni MongoDB.  Uso: node tests/offline/test_t47_merge_trazabilidad.js
@@ -62,6 +63,14 @@ check("ningún bloque de código de docs/guides/ usa whenMatched \"merge\" o \"r
 const adapt = fs.readFileSync(path.join(root, "docs", "guides", "n8n-adaptation.md"), "utf8");
 check("el ejemplo de n8n-adaptation.md §1.1 usa whenNotMatched \"insert\" y un $set con $$new",
   /"?whenNotMatched"?:\s*"insert"/.test(adapt) && /"?whenMatched"?:\s*\[\{\s*"?\$set"?:/.test(adapt) && /"\$\$new\.updatedAt"/.test(adapt));
+
+// BLAME-VERSION-TEXTO: blame_<operación>.version es texto ("1.2.0"), como en el estándar de la plantilla
+const numericVersion = [];
+for (const f of walk(path.join(root, "docs", "guides"), ".md")) {
+  const blocks = fs.readFileSync(f, "utf8").match(/```[\s\S]*?```/g) || [];
+  blocks.forEach((b, i) => { if (/blame/.test(b) && /\bversion"?\s*:\s*-?\d/.test(b)) numericVersion.push(`${rel(f)} (bloque ${i + 1})`); });
+}
+check("ningún blame de docs/guides/ pone version como número (es texto, \"1.0.0\")", numericVersion.length === 0, numericVersion.join("; "));
 
 console.log("C. Marketing: whenMatched en la forma T47, evaluado como en n8n");
 const MKT = {
