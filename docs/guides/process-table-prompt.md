@@ -160,5 +160,6 @@ Para proyectos con `src/<módulo>/<proceso>/operations/mongo/` (lo lee `deploy/b
 - Un archivo `src/<módulo>/<proceso>/dataFAST/blueprint.csv`, una fila por operación.
 - Columnas: `operationName`, `operationType`, `processStage`, `dependencies`, `parallelBatchCount`, `retryAttempts`, `isActive` (de operación) y `processType`, `moduleStage`, `version`, `collectionName`, `batchSize`, `processDescription` (de proceso: basta con ponerlas en la primera fila).
 - `operationName` = nombre del archivo de `operations/mongo/` sin extensión (o de la carpeta, si la operación es compuesta). Cada operación debe tener su fila y cada fila su operación: el generador lo comprueba.
+- `retryAttempts` es obligatoria en cada fila (entero ≥ 0; `0` = ningún reintento): vacía, el generador falla.
 - No van: `processName` y `moduleName` (salen de las carpetas), `webhookUrl` (la pone el despliegue), `createAt`, `createBy` (los pone el generador o el despliegue). Si aparecen, el generador falla.
 - Ejemplo real: [`tests/proyecto_dfa/src/DMS/01_base_demo/dataFAST/blueprint.csv`](../../tests/proyecto_dfa/src/DMS/01_base_demo/dataFAST/blueprint.csv).

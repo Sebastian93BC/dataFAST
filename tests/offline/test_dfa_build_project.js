@@ -98,6 +98,24 @@ console.log("D. Columnas del blueprint");
   fs.writeFileSync(csv, original.replace("DailyExecution", "Batch"));
   r = run(p);
   check("batch sin batchSize: error del schema", r.code === 1 && /batch/.test(r.out), r.out);
+
+  // retryAttempts es obligatoria (RETRY-OBLIGATORIA): con 0 dataFAST rechaza todo reintento, y eso no lo decide una celda vacía
+  const dpFile = proc(p, "01_base_demo", "dataFAST", "Datafastprocess.json");
+  const dpBefore = fs.readFileSync(dpFile, "utf8");
+  fs.writeFileSync(csv, original.replace("02_enriquece,aggregation,2,01_normaliza,1,1,true", "02_enriquece,aggregation,2,01_normaliza,1,,true"));
+  r = run(p);
+  check("retryAttempts vacío: error con la fila y la operación", r.code === 1 && /fila 3: falta retryAttempts \(02_enriquece\)/.test(r.out), r.out);
+  check("y no escribe nada", fs.readFileSync(dpFile, "utf8") === dpBefore);
+  fs.writeFileSync(csv, original.trim().split("\n").map((l) => { const c = l.split(","); c.splice(5, 1); return c.join(","); }).join("\n") + "\n");
+  r = run(p);
+  check("sin la columna retryAttempts: error en cada fila", r.code === 1 && (r.out.match(/falta retryAttempts/g) || []).length === 2, r.out);
+  fs.writeFileSync(csv, original.replace("02_enriquece,aggregation,2,01_normaliza,1,1,true", "02_enriquece,aggregation,2,01_normaliza,1,tres,true"));
+  r = run(p);
+  check("retryAttempts que no es un entero: error (antes quedaba en 0 en silencio)", r.code === 1 && /retryAttempts "tres" \(02_enriquece\) debe ser un entero/.test(r.out), r.out);
+  fs.writeFileSync(csv, original.replace("01_normaliza,aggregation,1,,1,3,true", "01_normaliza,aggregation,1,,1,0,true"));
+  r = run(p);
+  const zero = JSON.parse(fs.readFileSync(dpFile, "utf8"))[0].operations[0].retryAttempts;
+  check("retryAttempts 0 escrito: vale (ningún reintento, a propósito)", r.code === 0 && zero.$numberInt === "0", r.out + JSON.stringify(zero));
 }
 
 console.log("E. processName único en el proyecto");

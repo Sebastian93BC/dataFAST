@@ -106,7 +106,7 @@ fs.mkdirSync(path.join(pdir, "operations", "mongo"), { recursive: true });
 fs.mkdirSync(path.join(pdir, "dataFAST"), { recursive: true });
 fs.copyFileSync(FIXTURE, path.join(pdir, "operations", "mongo", "00_tasas_demo.mongodb"));
 fs.writeFileSync(path.join(pdir, "operations", "mongo", "01_borra.mongodb"), cases[2][2].replace(/00_tasas_demo/g, "01_borra"));
-fs.writeFileSync(path.join(pdir, "dataFAST", "blueprint.csv"), "operationName,processStage,dependencies\n00_tasas_demo,1,\n01_borra,2,00_tasas_demo\n");
+fs.writeFileSync(path.join(pdir, "dataFAST", "blueprint.csv"), "operationName,processStage,dependencies,retryAttempts\n00_tasas_demo,1,,3\n01_borra,2,00_tasas_demo,3\n");
 process.env.PROJECT_CODE = "DEMO"; // el código del proyecto (T51), delante del nombre de sus workflows
 const res = build({ project: proj, process: null, check: false });
 check("sin errores", res.errors.length === 0, res.errors.join("; "));

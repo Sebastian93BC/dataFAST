@@ -31,7 +31,7 @@ El nombre de la carpeta del proceso es el `processName`: tiene que ser único en
 | `processStage` | La etapa de la operación dentro del proceso, como documentación. | entero ≥ 1 | `1` | `1` sin dependencias; si no, la mayor etapa de sus dependencias + 1 |
 | `dependencies` | Las operaciones del mismo proceso que tienen que terminar antes. | `operationName` separados por coma | ninguna | las que de verdad leen su salida |
 | `parallelBatchCount` | En cuántas partes se divide la operación. | entero ≥ 1 | `1` | `1` |
-| `retryAttempts` | Cuántos reintentos manuales admite la operación. | entero ≥ 0 | **`0`: ningún reintento** | `3` |
+| `retryAttempts` | Cuántos reintentos manuales admite la operación. **Obligatoria.** | entero ≥ 0 (`0`: ningún reintento) | **error** | `3` |
 | `isActive` | Si la operación corre. | `true` / `false` | `true` | `true` |
 
 Qué hace dataFAST con cada una:
@@ -44,9 +44,9 @@ Qué hace dataFAST con cada una:
 - **`retryAttempts`**: es el límite de **reintentos manuales** de la operación. dataFAST no reintenta solo. Un reintento se pide con `POST /webhook/datafast-entry`, con el `processCustomId` de la corrida y `mode`: `RETRY_FULL` repite lo que quedó `FAILED`, `RUNNING` o `QUEUED` (y se rechaza con 409 mientras la corrida sigue en marcha), y `RETRY_GROUP` repite las `operations` que indiques. Cada reintento suma 1 al `retryCount` de cada log que reinicia. Si algún log a reiniciar tiene ya `retryCount >= retryAttempts`, dataFAST rechaza **todo** el reintento con **HTTP 409** («Reintentos agotados», `Code_ValidateAndPrepareReset`). **Con `0`, ningún reintento es posible**: solo queda lanzar el proceso de nuevo, que es otra corrida con otro `processCustomId`. Una operación de `operations/mongo/` termina en un `$merge` (T47) y repetirla no duplica nada, así que `3` es un buen valor. `0` es para prohibir los reintentos a propósito, en una operación que no se puede repetir.
 - **`isActive`**: con `false` (o `0`), el log de la operación nace `SKIPPED`: no corre, y cuenta como terminada para las que dependen de ella. Sirve para apagar una operación sin borrarla. Cualquier otro valor cuenta como `true`.
 
-**Ojo con los enteros de operación.** En `processStage`, `parallelBatchCount` y `retryAttempts`, un valor que no es un entero se toma como vacío, sin error. En `processStage` y `parallelBatchCount` también el `0`. Así, `retryAttempts=tres` queda en `0` en silencio. Revisa el `Datafastprocess.json` generado.
+**Ojo con `processStage` y `parallelBatchCount`.** Un valor que no es un entero, o un `0`, se toma como vacío, sin error. Así, `parallelBatchCount=dos` queda en `1` en silencio. Revisa el `Datafastprocess.json` generado.
 
-**Escribe siempre `retryAttempts`.** El workflow `dataFAST` usa `3` cuando el campo falta en `Datafastprocess` (`Code_PreExpandLogs`). Pero `build_project.js` siempre lo escribe, y con la celda vacía escribe `0`.
+**`retryAttempts` es obligatoria.** Si va vacía, falta la columna o el valor no es un entero ≥ 0, `build_project.js` da error y no genera nada. Cuántos reintentos admite una operación lo decide quien escribe el blueprint, también cuando es `0`. El workflow `dataFAST` usa `3` cuando el campo falta en `Datafastprocess` (`Code_PreExpandLogs`), pero con `build_project.js` nunca falta.
 
 ## Columnas de proceso
 
@@ -136,6 +136,7 @@ node .modules/dataFAST/deploy/build/build_project.js --project . --check        
 - una dependencia que no existe, o un ciclo;
 - un `processName` repetido en el proyecto;
 - un `Batch` sin `collectionName` o sin `batchSize`;
+- un `retryAttempts` vacío, o que no es un entero ≥ 0;
 - un entero de proceso que no lo es;
 - que falte `PROJECT_CODE`.
 

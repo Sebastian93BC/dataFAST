@@ -190,13 +190,21 @@ function buildProcessDoc(proc, schema) {
     const operationName = str(data.operationName);
     if (!operationName) { errors.push(`${label}, fila ${rowNumber}: falta operationName.`); continue; }
     const isActive = str(data.isActive).toLowerCase();
+    // retryAttempts es obligatoria (decisión del usuario, 2026-12-01): con 0 dataFAST rechaza todo reintento (409),
+    // y una celda vacía no puede decidirlo en silencio
+    const retry = str(data.retryAttempts);
+    if (!retry) {
+      errors.push(`${label}, fila ${rowNumber}: falta retryAttempts (${operationName}). Es obligatoria: cuántos reintentos manuales admite la operación; 0 = ninguno, dataFAST rechaza cualquier reintento con 409 (docs/guides/blueprint.md).`);
+    } else if (!/^\d+$/.test(retry)) {
+      errors.push(`${label}, fila ${rowNumber}: retryAttempts "${retry}" (${operationName}) debe ser un entero ≥ 0.`);
+    }
     doc.operations.push({
       operationName,
       operationType: str(data.operationType) || "aggregation",
       processStage: toInt(data.processStage, 1),
       dependencies: str(data.dependencies).split(",").map((d) => d.trim()).filter(Boolean),
       parallelBatchCount: toInt(data.parallelBatchCount, 1),
-      retryAttempts: toInt(data.retryAttempts, 0),
+      retryAttempts: /^\d+$/.test(retry) ? parseInt(retry, 10) : 0,
       isActive: !(isActive === "false" || isActive === "0"),
     });
   }
