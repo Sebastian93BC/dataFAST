@@ -71,7 +71,8 @@ console.log("C. Code_PrepareDispatch: URL del blueprint");
 console.log("D. Plantilla little: el ACK devuelve el processCustomId generado");
 {
   const c = little.connections;
-  check("flujo: Webhook -> Code_PrepareLittleStartContext -> Respond_LittleAck -> Insert", c.Webhook_LittleTrigger.main[0][0].node === "Code_PrepareLittleStartContext" && c.Code_PrepareLittleStartContext.main[0][0].node === "Respond_LittleAck" && c.Respond_LittleAck.main[0][0].node === "MongoDB_InsertOperationLogRunning");
+  // N8N-MULTIPROYECTO: entre el ACK y el log, el projectCode de la base de control (MongoDB_ReadProjectCode + Code_AddProjectCode)
+  check("flujo: Webhook -> Code_PrepareLittleStartContext -> Respond_LittleAck -> ReadProjectCode -> AddProjectCode -> Insert", c.Webhook_LittleTrigger.main[0][0].node === "Code_PrepareLittleStartContext" && c.Code_PrepareLittleStartContext.main[0][0].node === "Respond_LittleAck" && c.Respond_LittleAck.main[0][0].node === "MongoDB_ReadProjectCode" && c.MongoDB_ReadProjectCode.main[0][0].node === "Code_AddProjectCode" && c.Code_AddProjectCode.main[0][0].node === "MongoDB_InsertOperationLogRunning");
   check("G3: el disparador manual de pruebas ya no existe (se prueba con POST al webhook)", !little.nodes.some((n) => /Manual/i.test(n.type + n.name)) && !c.Trigger_ManualTestLittle);
   const r = node(little, "Respond_LittleAck");
   check("Respond_LittleAck: continueRegularOutput (la ejecucion manual no tiene webhook)", r.onError === "continueRegularOutput");

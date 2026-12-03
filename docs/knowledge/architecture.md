@@ -36,6 +36,20 @@ graph LR
     Err -->|Registra Fallos| DB_Metrics
 ```
 
+### Un proyecto, un n8n, una base de control (plan `N8N-MULTIPROYECTO`)
+
+El "Hub" es de un solo proyecto. Cada proyecto tiene su n8n por ambiente y, en el clúster de ese ambiente, dos tipos de base:
+
+| Base | Qué guarda | Nombre | Quién la usa |
+| :--- | :--- | :--- | :--- |
+| **De control** | `Datafastprocess`, `Datafastoperationlogs` y `Datafastprocessmetrics` del proyecto; cada documento con su `projectCode` | `dataFAST` (en `local`, `<LOCAL__DATABASE_PREFIX>dataFAST`) | Los generales, y los nodos de log de ejecutores y `collection_management` |
+| **Operativas** | Los datos que transforman las operaciones y su catálogo `Databasecollection` | La `database` del `module.yaml` de cada módulo, o del `process.yaml` de un proceso; con el mismo prefijo en `local` | Los nodos de operación de cada ejecutor y su `collection_management` |
+
+- **La credencial de un nodo MongoDB la decide su colección:** `Datafast*` van con la de control; las demás, con la de la base operativa de su workflow. Un nodo trabaja en una sola base. En n8n hay una credencial por base, `<PROJECT_CODE> · MongoDB · <base real>`, y el despliegue pone la que toca en cada nodo. Los JSON versionados llevan la de ejemplo y son iguales en todas las ramas.
+- **`projectCode`:** lo pone `build_project.js` en cada blueprint, y los generales lo copian del blueprint o del log que acaban de leer a los logs y métricas que crean. No va fijo en ningún workflow. El despliegue se detiene si la base de control tiene documentos de otro proyecto, o sin `projectCode` (datos de antes, que se migran: `docs/guides/migracion-base-de-control.md`).
+- **El índice no cambia:** sigue siendo único por `processName`, porque la base de control es de un solo proyecto.
+- **Dos despliegues:** el general (generales, un `collection_management` por base operativa, panel, colecciones de control) y el de procesos (ejecutores y sus blueprints). Ver `deploy/README.md`.
+
 ---
 
 ## 2. Máquina de Estados Lógica (`Datafastoperationlogs`)
@@ -183,6 +197,7 @@ El sistema mantiene una separación estricta entre la base transaccional (`Dataf
 
 Patrón aparte de la cadena `dataFAST` → splitter → ejecutor: **controller + worker en un solo workflow**, sin dependencias entre operaciones.
 
+- **Una copia por base operativa** (`N8N-MULTIPROYECTO`): `dataFAST_collection_management_<base>`, con las rutas `datafast-collection-management-<base>` y `…-<base>-worker`. Sus nodos de `Databasecollection` y el de borrado van con la credencial de esa base; los de `Datafast*`, con la de control. Las copias salen en el despliegue general; un proceso `CollectionManagement` llama a la de su `database`.
 - **Configuración:** la política de borrado vive en la colección `Databasecollection` (`retentionPolicy: { unit, value }`, `dateField`, `parallelizationField`, `parallelCount`); el payload puede traer `manualOperations[]`, que tienen precedencia.
 - **Paralelización:** una operación por colección y, con `parallelCount` > 1, una sub-operación por valor del campo `parallelizationField` (`parallelizationValue` 0..N-1). Cada una es un log `delete_<colección>` en `Datafastoperationlogs`.
 - **Lanzamiento escalonado:** el controller despacha los workers con un bucle (`launchBatchSize` operaciones por ciclo, `launchDelaySeconds` entre ciclos).

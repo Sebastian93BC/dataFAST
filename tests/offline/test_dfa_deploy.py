@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """
-test_dfa_deploy.py — prueba local del despliegue de dataFAST (plan INTEGRACION-DFA, fase 1).
+test_dfa_deploy.py — prueba local del despliegue de dataFAST (planes INTEGRACION-DFA y N8N-MULTIPROYECTO).
 
 Levanta un n8n FALSO en memoria (http.server en 127.0.0.1, API v1 mínima: listar/crear/actualizar/activar
 workflows y listar credenciales) y corre deploy/deploy.py contra una copia de tests/proyecto_dfa en un
-directorio temporal. No toca n8n real ni MongoDB (--skip-mongo; la siembra se prueba aparte con mongosh).
+directorio temporal. No toca n8n real ni MongoDB (--skip-mongo; la base de control se prueba aparte con mongosh, M9).
+
+Dos despliegues (N8N-MULTIPROYECTO): --general (generales, un collection_management por base operativa, panel y
+workflows del proyecto entero) y el de procesos (sus ejecutores). Una credencial MongoDB por base.
 
 Uso: python3 -I tests/offline/test_dfa_deploy.py
 """
@@ -24,7 +27,13 @@ ROOT = Path(__file__).resolve().parents[2]
 DEPLOY = ROOT / "deploy" / "deploy.py"
 FIXTURE = ROOT / "tests" / "proyecto_dfa"
 API_KEY = "clave-de-prueba-NO-DEBE-APARECER-1234"
+ENV_NAME = "." + "env"  # el archivo de variables del proyecto copiado (nunca el del repo)
 total = fails = 0
+# Credenciales de las bases en el n8n falso: <PROJECT_CODE> · MongoDB · <base real>
+CTL, DEMO, LCTL, LDEMO, MKT = "M-CTL", "M-DEMO", "M-LCTL", "M-LDEMO", "M-MKT"
+GENERALS = ["dataFAST_ErrorHandler", "dataFAST", "dataFAST_ModuleOrchestrator", "dataFAST_splitter",
+            "dataFAST_sequential_dates_controller", "dataFAST_collection_management_demo"]
+EXECUTORS = ["DEMO_DMS_01_base_demo", "DEMO_DMS_02_resumen_demo"]
 
 
 def check(label, cond, detail=""):
@@ -44,7 +53,11 @@ class FakeN8n:
         self.calls = []
         self.list_credentials = list_credentials
         self.credentials = [
-            {"id": "MONGO-ID-9", "name": "Mongo dummy", "type": "mongoDb"},
+            {"id": CTL, "name": "DEMO · MongoDB · dataFAST", "type": "mongoDb"},
+            {"id": DEMO, "name": "DEMO · MongoDB · demo", "type": "mongoDb"},
+            {"id": LCTL, "name": "DEMO · MongoDB · demo_dataFAST", "type": "mongoDb"},
+            {"id": LDEMO, "name": "DEMO · MongoDB · demo_demo", "type": "mongoDb"},
+            {"id": MKT, "name": "DEMO · MongoDB · marketing", "type": "mongoDb"},
             {"id": "API-ID-7", "name": "n8n API local", "type": "n8nApi"},
         ]
         self.next = 100
@@ -70,7 +83,8 @@ class FakeN8n:
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n)) if n else None
                 if method == "GET" and path == "/api/v1/workflows":
-                    return self.reply(200, {"data": [{"id": i, "name": w["name"]} for i, w in fake.workflows.items()], "nextCursor": None})
+                    # Como n8n: la lista trae los workflows enteros (nodos incluidos)
+                    return self.reply(200, {"data": [{"id": i, **w} for i, w in fake.workflows.items()], "nextCursor": None})
                 if method == "GET" and path == "/api/v1/credentials":
                     if not fake.list_credentials:
                         return self.reply(405, {"message": "GET method not allowed"})
@@ -113,6 +127,9 @@ class FakeN8n:
     def by_name(self, name):
         return next(((i, w) for i, w in self.workflows.items() if w["name"] == name), (None, None))
 
+    def names(self):
+        return sorted(w["name"] for w in self.workflows.values())
+
     def stop(self):
         self.server.shutdown()
 
@@ -120,7 +137,7 @@ class FakeN8n:
 def make_project(tmp, env_text):
     proj = Path(tmp) / "proyecto"
     shutil.copytree(FIXTURE, proj, ignore=shutil.ignore_patterns(".deploy"))
-    (proj / ".env").write_text(env_text)
+    (proj / ENV_NAME).write_text(env_text)
     return proj
 
 
@@ -135,13 +152,29 @@ def add_control_v12(proj):
     (proj / "dataFAST" / "control.json").write_text(json.dumps(ctl))
 
 
-def run(proj, *args, api_key=API_KEY):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("N8N_", "DATAFAST_", "MONGODB_", "PROJECT_CODE"))}
+def clean_env():
+    return {k: v for k, v in os.environ.items() if not k.startswith(("N8N_", "DATAFAST_", "MONGODB_", "PROJECT_CODE", "DATABASE_PREFIX"))}
+
+
+def run(proj, *args, api_key=API_KEY, skip_mongo=True):
+    env = clean_env()
     if api_key:
         env["N8N_API_KEY"] = api_key
-    r = subprocess.run([sys.executable, "-I", str(DEPLOY), "--project", str(proj), "--skip-mongo", *args],
+    r = subprocess.run([sys.executable, "-I", str(DEPLOY), "--project", str(proj)] + (["--skip-mongo"] if skip_mongo else []) + list(args),
                        capture_output=True, text=True, env=env)
     return r.returncode, r.stdout + r.stderr
+
+
+def deploy_all(proj, branch="development", *extra):
+    """El despliegue general y después el de procesos: lo que antes hacía un despliegue sin opciones."""
+    c1, o1 = run(proj, "--branch", branch, "--general", *extra)
+    c2, o2 = run(proj, "--branch", branch, *extra)
+    return (c1 or c2), o1 + "\n" + o2
+
+
+def mongo_ids(wf):
+    """{nodo: id de su credencial mongoDb}."""
+    return {n["name"]: n["credentials"]["mongoDb"]["id"] for n in wf["nodes"] if "mongoDb" in n.get("credentials", {})}
 
 
 def repo_hashes():
@@ -153,27 +186,47 @@ ENV = """# no secretos, con prefijo por rama; PROJECT_CODE sin prefijo, como lo 
 PROJECT_CODE=DEMO
 LOCAL__N8N_API_URL={url}
 LOCAL__N8N_BASE_URL=http://localhost:5678
-LOCAL__N8N_MONGO_CRED_NAME=Mongo dummy
+LOCAL__DATABASE_PREFIX=demo_
 LOCAL__N8N_API_CRED_NAME=n8n API local
 DEVELOPMENT__N8N_API_URL={url}
 DEVELOPMENT__N8N_BASE_URL=http://n8n-dev.svc.cluster.local:5678
-DEVELOPMENT__N8N_MONGO_CRED_NAME=Mongo dummy
 DEVELOPMENT__N8N_API_CRED_NAME=n8n API local
 """
 
 before = repo_hashes()
 
-print("A. Rama development: primer despliegue (todo POST)")
+print("A. Rama development: despliegue general y después el de procesos")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url))
-    code, out = run(proj, "--branch", "development")
-    check("termina sin error", code == 0, out[-1500:])
-    eh_id, eh = fake.by_name("dataFAST_ErrorHandler")
-    posts = [p for m, p in fake.calls if m == "POST" and p == "/api/v1/workflows"]
-    check("despliega los 6 de core + 2 ejecutores (las plantillas no)", len(fake.workflows) == 8, sorted(w["name"] for w in fake.workflows.values()))
+    code, out = run(proj, "--branch", "development", "--general")
+    check("--general termina sin error", code == 0, out[-1500:])
+    check("despliega los 5 generales y un collection_management por base (demo)", fake.names() == sorted(GENERALS), fake.names())
     check("el ErrorHandler es el primero", next(iter(fake.workflows.values()))["name"] == "dataFAST_ErrorHandler")
-    check("collection_management con nombre propio", fake.by_name("dataFAST_collection_management")[0] is not None)
+    check("ningún ejecutor de proceso en el general", not any(n.startswith("DEMO_") for n in fake.names()))
+    eh_id, eh = fake.by_name("dataFAST_ErrorHandler")
+    cm = fake.by_name("dataFAST_collection_management_demo")[1]
+    paths = sorted(n["parameters"]["path"] for n in cm["nodes"] if n["type"] == "n8n-nodes-base.webhook")
+    check("collection_management de demo: sus rutas llevan la base", paths == ["datafast-collection-management-demo", "datafast-collection-management-demo-worker"], paths)
+    check("y el controlador llama a su worker", any("/webhook/datafast-collection-management-demo-worker" in str(n["parameters"].get("url", "")) for n in cm["nodes"]))
+    cm_ids = mongo_ids(cm)
+    check("collection_management: Databasecollection y el borrado con la credencial de demo; Datafast* con la de control",
+          cm_ids["MongoDB_FetchDatabasecollection"] == DEMO and cm_ids["MongoDB_ExecutePhysicalDelete"] == DEMO
+          and cm_ids["MongoDB_AppendDeletionHistory"] == DEMO and cm_ids["MongoDB_InsertControllerLog"] == CTL
+          and cm_ids["MongoDB_ReadProjectCode"] == CTL, cm_ids)
+    gen_ids = {i for n in GENERALS[:5] for i in mongo_ids(fake.by_name(n)[1]).values()}
+    check("los generales, solo con la credencial de control", gen_ids == {CTL}, gen_ids)
+    check("aviso: la API sí lista credenciales, no se pide ningún ID", "no lista credenciales" not in out)
+
+    code, out = run(proj, "--branch", "development")
+    check("el de procesos termina sin error", code == 0, out[-1500:])
+    check("añade solo los 2 ejecutores", fake.names() == sorted(GENERALS + EXECUTORS), fake.names())
+    ex_ids = mongo_ids(fake.by_name("DEMO_DMS_01_base_demo")[1])
+    check("ejecutor: nodos de log con la de control, operaciones y borrado previo con la de demo",
+          ex_ids == {"MongoDB_UpdateToRunning": CTL, "MongoDB_UpdateToCompleted": CTL, "MongoDB_MarkUnrouted": CTL,
+                     "MongoDB_01_normaliza": DEMO, "MongoDB_01_normaliza_BorradoPrevio": DEMO, "MongoDB_02_enriquece": DEMO}, ex_ids)
+    names = {n["credentials"]["mongoDb"]["name"] for w in fake.workflows.values() for n in w["nodes"] if "mongoDb" in n.get("credentials", {})}
+    check("con el nombre de cada base", names == {"DEMO · MongoDB · dataFAST", "DEMO · MongoDB · demo"}, names)
     others = [w for w in fake.workflows.values() if "errorWorkflow" in w.get("settings", {})]
     check("errorWorkflow = ID real del ErrorHandler en todos los que lo declaran",
           others and all(w["settings"]["errorWorkflow"] == eh_id for w in others), [w["settings"]["errorWorkflow"] for w in others])
@@ -184,89 +237,117 @@ with tempfile.TemporaryDirectory() as tmp:
     check("executeWorkflow apunta al ErrorHandler desplegado (D11)", refs == [eh_id], refs)
     check("URL interna del ambiente en las llamadas entre workflows", "n8n-dev.svc.cluster.local:5678/webhook/webhook-splitter" in blob)
     check("no queda la URL interna de ejemplo", "localhost:5678" not in blob)
-    mongo_ids = {c["id"] for w in fake.workflows.values() for n in w["nodes"] for t, c in n.get("credentials", {}).items() if t == "mongoDb"}
-    check("credencial MongoDB resuelta por nombre", mongo_ids == {"MONGO-ID-9"}, mongo_ids)
     api_ids = {c["id"] for w in fake.workflows.values() for n in w["nodes"] for t, c in n.get("credentials", {}).items() if t == "n8nApi"}
     check("credencial n8nApi resuelta por nombre", api_ids == {"API-ID-7"}, api_ids)
     eh_sched = [n for n in eh["nodes"] if n["type"].endswith(("scheduleTrigger", "gmail"))]
-    check("cron desactivado también en development (decisión 2026-11-26)",
-          eh_sched and all(n.get("disabled") for n in eh_sched))
-    check("sin nodos de correo en los generales (el aviso espera canal en NoOp_Notify)",
-          not any(n["type"].endswith("gmail") for w in fake.workflows.values() for n in w["nodes"]))
+    check("cron desactivado también en development (decisión 2026-11-26)", eh_sched and all(n.get("disabled") for n in eh_sched))
     check("activa los que tienen webhook o disparador", len(fake.active) >= 7, len(fake.active))
     result = json.loads((proj / "dataFAST" / ".deploy" / "development" / "deploy-result.json").read_text())
-    check("registro con commit de dataFAST, rama y workflows",
-          len(result["datafastCommit"]) == 40 and result["branch"] == "development" and len(result["workflows"]) == 8)
-    check("registro con id y acción por workflow", all(w.get("id") and w["action"] == "creado" for w in result["workflows"]))
+    check("registro del último (procesos): modo, código, base de control y bases",
+          result["mode"] == "process" and result["projectCode"] == "DEMO" and result["controlDatabase"] == "dataFAST"
+          and result["databases"] == {"demo": "demo"} and len(result["workflows"]) == 2, {k: result.get(k) for k in ("mode", "controlDatabase", "databases")})
+    check("registro con id, acción y base por workflow", all(w.get("id") and w["action"] == "creado" and w["database"] == "demo" for w in result["workflows"]))
     copies = list((proj / "dataFAST" / ".deploy" / "development" / "workflows").glob("*.json"))
-    check("copias parcheadas en dataFAST/.deploy/<rama>/", len(copies) == 8)
+    check("copias parcheadas en dataFAST/.deploy/<rama>/", len(copies) == 8, len(copies))
     leaked = [str(p) for p in (proj / "dataFAST" / ".deploy").rglob("*") if p.is_file() and API_KEY in p.read_text()]
     check("la API key no está en la salida ni en disco", API_KEY not in out and not leaked)
 
     print("B. Segundo despliegue: idempotente (PUT y reactivación)")
     n_before = len(fake.workflows)
-    code, out = run(proj, "--branch", "development")
+    fake.calls.clear()
+    code, out = deploy_all(proj)
     check("termina sin error", code == 0, out[-800:])
     check("no crea workflows nuevos", len(fake.workflows) == n_before)
-    check("todo por PUT", sum(1 for m, p in fake.calls[-40:] if m == "PUT") >= 8)
+    check("todo por PUT", sum(1 for m, p in fake.calls if m == "PUT") == 8 and not any(m == "POST" and p == "/api/v1/workflows" for m, p in fake.calls))
     check("vuelve a activarlos tras el PUT", len(fake.active) >= 7)
     fake.stop()
 
-print("C. Rama local: además, nodos ajustados al n8n 1.89")
+print("C. Rama local: bases con el prefijo del proyecto y nodos ajustados al n8n 1.89")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url))
     add_control_v12(proj)
-    code, out = run(proj, "--branch", "local")
+    code, out = deploy_all(proj, "local")
     check("termina sin error", code == 0, out[-1500:])
-    eh = fake.by_name("dataFAST_ErrorHandler")[1]
+    ids = {i for w in fake.workflows.values() for i in mongo_ids(w).values()}
+    check("credenciales de demo_dataFAST y demo_demo", ids == {LCTL, LDEMO}, ids)
+    check("la salida dice la base de control real", "base de control: demo_dataFAST" in out)
     sched = [n for w in fake.workflows.values() for n in w["nodes"] if n["type"].endswith(("scheduleTrigger", "gmail"))]
     check("schedule desactivado", sched and all(n.get("disabled") for n in sched))
     rtw = [n["typeVersion"] for w in fake.workflows.values() for n in w["nodes"] if n["type"] == "n8n-nodes-base.respondToWebhook"]
     check("respondToWebhook en 1.1 (el 1.2 del panel, bajado)", rtw and set(rtw) == {1.1}, set(rtw))
     check("URL interna local", "http://localhost:5678/webhook/webhook-splitter" in json.dumps(fake.workflows))
+    (proj / ENV_NAME).write_text(ENV.format(url=fake.url).replace("LOCAL__DATABASE_PREFIX=demo_\n", ""))
+    code, out = run(proj, "--branch", "local", "--dry-run", api_key="")
+    check("local sin LOCAL__DATABASE_PREFIX: aborta y lo pide", code == 1 and "falta LOCAL__DATABASE_PREFIX" in out, out[-300:])
     fake.stop()
 
-print("D. n8n que no lista credenciales: IDs del .env (D11)")
+print("D. n8n que no lista credenciales (1.89): N8N_MONGO_CRED_ID_<BASE> y comprobación cruzada")
+IDS = ("LOCAL__N8N_MONGO_CRED_ID_DATAFAST=L1\nLOCAL__N8N_MONGO_CRED_ID_DEMO=L2\nLOCAL__N8N_API_CRED_ID=A1\n"
+       "DEVELOPMENT__N8N_MONGO_CRED_ID_DATAFAST=M1\nDEVELOPMENT__N8N_MONGO_CRED_ID_DEMO=M2\nDEVELOPMENT__N8N_API_CRED_ID=A1\n")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n(list_credentials=False)
-    proj = make_project(tmp, ENV.format(url=fake.url))
-    code, out = run(proj, "--branch", "development")
-    check("sin N8N_*_CRED_ID aborta con un mensaje claro", code == 1 and "N8N_MONGO_CRED_ID" in out, out[-400:])
+    proj = make_project(tmp, ENV.format(url=fake.url) + "LOCAL__N8N_API_CRED_ID=A1\nDEVELOPMENT__N8N_API_CRED_ID=A1\n")
+    code, out = run(proj, "--branch", "development", "--general")
+    check("sin los IDs aborta y dice qué credencial crear y qué variable rellenar", code == 1
+          and "falta la credencial de la base dataFAST: créala en n8n con el nombre «DEMO · MongoDB · dataFAST» y pon su ID en DEVELOPMENT__N8N_MONGO_CRED_ID_DATAFAST" in out
+          and "DEVELOPMENT__N8N_MONGO_CRED_ID_DEMO" in out, out[-700:])
     check("y no despliega nada", len(fake.workflows) == 0)
-    (proj / ".env").write_text(ENV.format(url=fake.url) + "LOCAL__N8N_MONGO_CRED_ID=M1\nLOCAL__N8N_API_CRED_ID=A1\n"
-                               "DEVELOPMENT__N8N_MONGO_CRED_ID=M1\nDEVELOPMENT__N8N_API_CRED_ID=A1\n")
-    code, out = run(proj, "--branch", "development")
+    (proj / ENV_NAME).write_text(ENV.format(url=fake.url) + IDS)
+    code, out = deploy_all(proj)
     check("con los IDs del .env despliega", code == 0 and len(fake.workflows) == 8, out[-600:])
+    check("cada base con su ID", {i for w in fake.workflows.values() for i in mongo_ids(w).values()} == {"M1", "M2"})
     check("y avisa de que la API no lista credenciales", "no lista credenciales" in out)
+    fake.workflows["OTRO"] = {"name": "otro_del_proyecto", "nodes": [{"name": "Mongo", "type": "n8n-nodes-base.mongoDb",
+                              "credentials": {"mongoDb": {"id": "M2", "name": "DEMO · MongoDB · dataFAST"}}}], "connections": {}}
+    code, out = run(proj, "--branch", "development")
+    check("un ID que ese n8n usa con el nombre de otra base: aborta", code == 1 and "ese ID es el de otra base" in out
+          and "DEVELOPMENT__N8N_MONGO_CRED_ID_DEMO" in out, out[-500:])
+    fake.workflows["OTRO"]["nodes"][0]["credentials"]["mongoDb"] = {"id": "M2", "name": "Mongo de siempre"}
+    code, out = run(proj, "--branch", "development")
+    check("con un nombre anterior a N8N-MULTIPROYECTO: despliega y avisa de renombrarla", code == 0
+          and "con un nombre anterior, renómbrala en n8n a «DEMO · MongoDB · demo»" in out, out[-500:])
+    del fake.workflows["OTRO"]
+    (proj / ENV_NAME).write_text(ENV.format(url=fake.url) + IDS.replace("DEVELOPMENT__N8N_MONGO_CRED_ID_DEMO=M2", "DEVELOPMENT__N8N_MONGO_CRED_ID_DEMO=M1"))
+    code, out = run(proj, "--branch", "development")
+    check("el mismo ID para dos bases: aborta", code == 1 and "tienen el mismo ID" in out, out[-400:])
+    (proj / ENV_NAME).write_text(ENV.format(url=fake.url) + IDS + "DEVELOPMENT__N8N_MONGO_CRED_ID=VIEJO\nLOCAL__N8N_MONGO_CRED_ID=VIEJO\n")
+    code, out = run(proj, "--branch", "development")
+    check("N8N_MONGO_CRED_ID sin base: se ignora con aviso", code == 0 and "N8N_MONGO_CRED_ID ya no se usa" in out, out[-400:])
+    fake.stop()
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url) + IDS.replace("M1", "NO-EXISTE"))
+    code, out = run(proj, "--branch", "development", "--general")
+    check("n8n que lista: el nombre manda sobre la variable", code == 0 and {i for w in fake.workflows.values() for i in mongo_ids(w).values()} == {CTL, DEMO}, out[-400:])
+    fake.credentials = [c for c in fake.credentials if c["id"] != CTL]
+    code, out = run(proj, "--branch", "development")
+    check("n8n que lista y un ID que no existe: aborta", code == 1 and "ese n8n no tiene ninguna credencial con ese ID" in out, out[-400:])
     fake.stop()
 
 print("E. Secretos en el .env: solo si está ignorado por git")
 def git_init(proj, ignore_env):
     subprocess.run(["git", "init", "-q", str(proj)], check=True)
-    (proj / ".gitignore").write_text("dataFAST/.deploy/\n" + (".env\n" if ignore_env else ""))
+    (proj / ".gitignore").write_text("dataFAST/.deploy/\n" + (ENV_NAME + "\n" if ignore_env else ""))
 
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url) + f"DEVELOPMENT__N8N_API_KEY={API_KEY}\n")
     git_init(proj, ignore_env=False)
-    code, out = run(proj, "--branch", "development", api_key="")
+    code, out = run(proj, "--branch", "development", "--general", api_key="")
     check(".env versionado con secretos: aborta", code == 1 and "NO está ignorado por git" in out and API_KEY not in out, out[-300:])
     check("y no despliega nada", len(fake.workflows) == 0)
-    (proj / ".gitignore").write_text("dataFAST/.deploy/\n.env\n")
-    code, out = run(proj, "--branch", "development", api_key="")
-    check(".env ignorado con la API key: despliega con ella", code == 0 and len(fake.workflows) == 8, out[-400:])
+    (proj / ".gitignore").write_text("dataFAST/.deploy/\n" + ENV_NAME + "\n")
+    code, out = run(proj, "--branch", "development", "--general", api_key="")
+    check(".env ignorado con la API key: despliega con ella", code == 0 and len(fake.workflows) == 6, out[-400:])
     check("y no la imprime", API_KEY not in out)
     fake.stop()
 
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url) + "DEVELOPMENT__N8N_API_KEY=clave-vieja-del-env\n")
-    code, out = run(proj, "--branch", "development")
-    check("la variable de entorno gana al .env", code == 0 and len(fake.workflows) == 8, out[-300:])
-    (proj / ".env").write_text(ENV.format(url=fake.url).replace("N8N_MONGO_CRED_NAME", "N8N_MONGODB_CRED_NAME"))
-    code, out = run(proj, "--branch", "development")
-    check("nombre antiguo aceptado con aviso de renombrar", code == 0 and "N8N_MONGODB_CRED_NAME es un nombre antiguo" in out, out[-300:])
+    code, out = run(proj, "--branch", "development", "--general")
+    check("la variable de entorno gana al .env", code == 0 and len(fake.workflows) == 6, out[-300:])
     fake.stop()
 
 print("E2. Protecciones")
@@ -277,38 +358,56 @@ with tempfile.TemporaryDirectory() as tmp:
     check("rama sin valores en el .env aborta", code == 1 and "QUALITY__" in out)
     code, out = run(proj, "--branch", "development", api_key="")
     check("sin N8N_API_KEY aborta", code == 1 and "N8N_API_KEY" in out)
+    code, out = run(proj, "--branch", "development")
+    check("procesos sin los generales en ese n8n: aborta y pide --general", code == 1 and "falta el despliegue general" in out
+          and "--general" in out, out[-400:])
+    check("y no despliega nada", len(fake.workflows) == 0)
     wf = proj / "src" / "DMS" / "01_base_demo" / "dataFAST" / "workflows" / "DEMO_DMS_01_base_demo.json"
     original = wf.read_text()
     wf.write_text(original.replace('"Code_PrepareRunning"', '"Code_PrepareRunning_editado"', 1))
-    code, out = run(proj, "--branch", "development")
+    code, out = run(proj, "--branch", "development", "--general")
     check("un generado editado a mano aborta (--check)", code == 1 and "no está al día" in out, out[-400:])
     check("y no despliega nada", len(fake.workflows) == 0)
-    code, out = run(proj, "--branch", "development", "--only", "process", "--skip-check")
-    check("--only process sin ErrorHandler en n8n aborta", code == 1 and "ErrorHandler no está" in out, out[-300:])
     wf.write_text(original)
+    code, out = run(proj, "--branch", "development", "--general", "--process", "01_base_demo")
+    check("--general con --process: aborta", code == 1 and "no se combina" in out, out[-300:])
+    code, out = run(proj, "--branch", "development", "--general", "--only", "test")
+    check("--general con --only test: aborta", code == 1 and "no se combina" in out, out[-300:])
     fake.stop()
 
-print("E3. Workflows del proyecto entero (dataFAST/workflows/): una plantilla de marketing")
+print("E3. Workflows del proyecto entero (dataFAST/workflows/): declaran su base si tienen nodos operativos")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url))
     (proj / "dataFAST" / "workflows").mkdir(parents=True)
     shutil.copy(ROOT / "workflows" / "templates" / "marketing" / "MKT_01_processwebhook.json", proj / "dataFAST" / "workflows")
-    code, out = run(proj, "--branch", "development")
+    code, out = run(proj, "--branch", "development", "--general")
+    check("sin declarar su base: aborta y dice qué línea falta", code == 1 and "dataFAST/workflows.yaml" in out
+          and "MKT_01_processwebhook: <base>" in out, out[-500:])
+    check("y no despliega nada", len(fake.workflows) == 0)
+    (proj / "dataFAST" / "workflows.yaml").write_text("# base operativa de cada workflow del proyecto entero\nMKT_01_processwebhook: marketing  # la del módulo de marketing\n")
+    code, out = run(proj, "--branch", "development", "--general")
     mkt = fake.by_name("MKT_01_processwebhook")[1]
     eh_id = fake.by_name("dataFAST_ErrorHandler")[0]
-    check("se despliega", code == 0 and mkt is not None, out[-400:])
+    check("declarada: se despliega en el general", code == 0 and mkt is not None, out[-400:])
+    ids = mongo_ids(mkt or {"nodes": []})
+    check("sus nodos operativos con la credencial de marketing, los de control con la de control",
+          set(ids.values()) == {CTL, MKT} and ids.get("MongoDB_InsertControllerLog") == CTL and ids.get("MongoDB_AtomicServerSideLock") == MKT, ids)
     blob = json.dumps(mkt or {})
     check("sin marcadores CONFIGURAR_* ni URL de ejemplo", "CONFIGURAR_" not in blob and "localhost:5678" not in blob)
     check("con el ErrorHandler real", (mkt or {}).get("settings", {}).get("errorWorkflow") == eh_id)
+    check("no hay collection_management de marketing (solo los de los módulos)", fake.by_name("dataFAST_collection_management_marketing")[0] is None)
     fake.stop()
 
 print("F. Dry-run: no llama a nada")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url))
+    code, out = run(proj, "--branch", "development", "--general", "--dry-run", api_key="")
+    check("--general --dry-run termina sin error y sin API key", code == 0 and "[dry-run] dataFAST_collection_management_demo " in out, out[-600:])
+    check("muestra la credencial de cada base", "«DEMO · MongoDB · dataFAST» id=<por resolver>" in out and "«DEMO · MongoDB · demo» id=<por resolver>" in out, out[-600:])
     code, out = run(proj, "--branch", "development", "--dry-run", api_key="")
-    check("termina sin error y sin API key", code == 0, out[-600:])
+    check("procesos --dry-run termina sin error", code == 0, out[-600:])
     check("no llama a n8n", fake.calls == [])
     fake.stop()
 
@@ -316,7 +415,7 @@ print("G. Selección: --process / --module (un proceso o un grupo)")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url))
-    code, out = run(proj, "--branch", "development")
+    code, out = deploy_all(proj)
     check("primero todo", code == 0 and len(fake.workflows) == 8, out[-400:])
     fake.calls.clear()
     code, out = run(proj, "--branch", "development", "--process", "01_base_demo")
@@ -332,28 +431,27 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(proj, "--branch", "development", "--process", "no_existe")
     check("proceso inexistente: aborta y lista los que hay", code == 1 and "no_existe" in out and "DMS/02_resumen_demo" in out, out[-300:])
     code, out = run(proj, "--branch", "development", "--process", "01_base_demo", "--only", "general")
-    check("--only general con selección: aborta", code == 1 and "no se combina" in out, out[-300:])
+    check("--only general (nombre anterior de --general) con selección: aborta", code == 1 and "no se combina" in out, out[-300:])
     wf2 = proj / "src" / "DMS" / "02_resumen_demo" / "dataFAST" / "workflows" / "DEMO_DMS_02_resumen_demo.json"
     wf2.write_text(wf2.read_text().replace('"Code_PrepareRunning"', '"Code_PrepareRunning_editado"', 1))
     code, out = run(proj, "--branch", "development", "--process", "src/DMS/01_base_demo")
     check("otro proceso desactualizado no bloquea la selección", code == 0, out[-500:])
     code, out = run(proj, "--branch", "development", "--process", "DMS/02_resumen_demo")
     check("pero el seleccionado sí se comprueba", code == 1 and "no está al día" in out, out[-300:])
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("N8N_", "DATAFAST_", "MONGODB_", "PROJECT_CODE"))}
-    r = subprocess.run([sys.executable, "-I", str(DEPLOY), "--project", str(proj), "--branch", "development", "--dry-run",
-                        "--only", "mongo", "--process", "01_base_demo"], capture_output=True, text=True, env=env)
-    seeded = [l for l in r.stdout.splitlines() if "Datafastprocess upsert" in l]
-    check("--only mongo con selección: siembra solo ese blueprint", r.returncode == 0 and len(seeded) == 1 and "01_base_demo" in seeded[0], r.stdout[-400:] + r.stderr[-300:])
+    code, out = run(proj, "--branch", "development", "--dry-run", "--only", "mongo", "--process", "01_base_demo", skip_mongo=False, api_key="")
+    seeded = [ln for ln in out.splitlines() if "Datafastprocess upsert" in ln]
+    check("--only mongo con selección: siembra solo ese blueprint, con su base", code == 0 and len(seeded) == 1
+          and "01_base_demo" in seeded[0] and "database=demo" in seeded[0], out[-400:])
     fake.stop()
 
 print("H. .env con la forma de la plantilla: la URI solo en local")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url) + "LOCAL__MONGODB_URI=mongodb://localhost:27017\n")
-    code, out = run(proj, "--branch", "development")
+    code, out = run(proj, "--branch", "development", "--general")
     check("un secreto definido solo en local no exige el de las demás ramas", code == 0, out[-400:])
-    (proj / ".env").write_text(ENV.format(url=fake.url).replace("DEVELOPMENT__N8N_API_CRED_NAME=n8n API local\n", ""))
-    code, out = run(proj, "--branch", "development")
+    (proj / ENV_NAME).write_text(ENV.format(url=fake.url).replace("DEVELOPMENT__N8N_API_CRED_NAME=n8n API local\n", ""))
+    code, out = run(proj, "--branch", "development", "--general")
     check("si falta una variable no secreta en la rama, aborta", code == 1 and "DEVELOPMENT__N8N_API_CRED_NAME" in out, out[-300:])
     fake.stop()
 
@@ -362,11 +460,11 @@ with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     fake.workflows["OLD-1"] = {"name": "Sidis_dataFAS_splitter", "nodes": [], "connections": {}}
     proj = make_project(tmp, ENV.format(url=fake.url))
-    code, out = run(proj, "--branch", "development")
+    code, out = run(proj, "--branch", "development", "--general")
     check("aborta y nombra los workflows viejos", code == 1 and "Sidis_dataFAS_splitter" in out and "migration-from-sidis.md" in out, out[-400:])
     check("y no despliega nada", len(fake.workflows) == 1)
-    code, out = run(proj, "--branch", "development", "--allow-legacy")
-    check("con --allow-legacy despliega y avisa", code == 0 and len(fake.workflows) == 9 and "nombre anterior" in out, out[-400:])
+    code, out = run(proj, "--branch", "development", "--general", "--allow-legacy")
+    check("con --allow-legacy despliega y avisa", code == 0 and len(fake.workflows) == 7 and "nombre anterior" in out, out[-400:])
     fake.stop()
 
 print("J. Proyecto de la plantilla (.copier-answers.yml): secretos solo del entorno (T30)")
@@ -374,12 +472,12 @@ with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url) + f"DEVELOPMENT__N8N_API_KEY={API_KEY}\n")
     (proj / ".copier-answers.yml").write_text("_src_path: template-data-flow-automation\n")
-    code, out = run(proj, "--branch", "development", api_key="")
+    code, out = run(proj, "--branch", "development", "--general", api_key="")
     check("no lee la API key del archivo: aborta pidiéndola al entorno",
           code == 1 and "N8N_API_KEY" in out and "variables de entorno" in out and API_KEY not in out, out[-400:])
     check("y no despliega nada", len(fake.workflows) == 0)
-    code, out = run(proj, "--branch", "development")
-    check("con la API key en el entorno despliega", code == 0 and len(fake.workflows) == 8, out[-400:])
+    code, out = run(proj, "--branch", "development", "--general")
+    check("con la API key en el entorno despliega", code == 0 and len(fake.workflows) == 6, out[-400:])
     check("y avisa de que ignora el secreto del archivo", "se ignoran N8N_API_KEY" in out, out[-400:])
     fake.stop()
 
@@ -387,56 +485,73 @@ print("K. Fuera de la plantilla: secreto del archivo aceptado con aviso")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url) + f"DEVELOPMENT__N8N_API_KEY={API_KEY}\n")
-    code, out = run(proj, "--branch", "development", api_key="")
-    check("despliega con la clave del archivo", code == 0 and len(fake.workflows) == 8, out[-400:])
+    code, out = run(proj, "--branch", "development", "--general", api_key="")
+    check("despliega con la clave del archivo", code == 0 and len(fake.workflows) == 6, out[-400:])
     check("avisa de que mejor como variable de entorno", "mejor como variable de entorno" in out and API_KEY not in out, out[-300:])
     fake.stop()
 
-print("L. MONGODB_URI / MONGODB_DATABASE son nombres normales (sin aviso)")
+print("L. Bases: MONGODB_DATABASE y DATAFAST_MONGO_DB dejan de usarse; prefijo solo en local")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
-    proj = make_project(tmp, ENV.format(url=fake.url) + "LOCAL__MONGODB_DATABASE=demo\nDEVELOPMENT__MONGODB_DATABASE=demo\n")
-    code, out = run(proj, "--branch", "development")
-    check("sin aviso de nombre antiguo", code == 0 and "nombre antiguo" not in out, out[-300:])
+    proj = make_project(tmp, ENV.format(url=fake.url) + "LOCAL__MONGODB_DATABASE=demo_dummy\nDEVELOPMENT__MONGODB_DATABASE=demo\nDATAFAST_MONGO_DB=otra\n")
+    code, out = run(proj, "--branch", "development", "--general")
+    check("se ignoran con aviso", code == 0 and "MONGODB_DATABASE ya no se usa" in out and "DATAFAST_MONGO_DB ya no se usa" in out, out[-500:])
     fake.stop()
 sys.path.insert(0, str(ROOT / "deploy"))
 import deploy as _d  # noqa: E402
 with tempfile.TemporaryDirectory() as tmp:
     proj = Path(tmp)
-    (proj / ".env").write_text("MONGODB_DATABASE=proyecto\nN8N_BASE_URL=http://x:1\n")
-    os.environ.pop("DATAFAST_MONGO_DB", None)
-    check("la base del proyecto sale de MONGODB_DATABASE", _d.Config(proj, "development", True).mongo_db == "proyecto")
-    (proj / ".env").write_text("MONGODB_DATABASE=proyecto\nDATAFAST_MONGO_DB=otra\n")
-    check("DATAFAST_MONGO_DB gana si dataFAST usa otra base", _d.Config(proj, "development", True).mongo_db == "otra")
+    (proj / ENV_NAME).write_text("PROJECT_CODE=SB7\nLOCAL__N8N_BASE_URL=http://x:1\nLOCAL__DATABASE_PREFIX=piloto_suiche7b_\n"
+                                 "DEVELOPMENT__N8N_BASE_URL=http://y:1\n")
+    for k in ("DATABASE_PREFIX", "PROJECT_CODE"):
+        os.environ.pop(k, None)
+    loc, dev = _d.Config(proj, "local", True), _d.Config(proj, "development", True)
+    check("local: base de control con el prefijo", loc.control_db == "piloto_suiche7b_dataFAST" and loc.real_db("bdv") == "piloto_suiche7b_bdv")
+    check("development: sin prefijo", dev.control_db == "dataFAST" and dev.real_db("bdv") == "bdv")
+    check("nombre de la credencial con la base real (decisión 2)", _d.mongo_cred_name(loc, "bdv") == "SB7 · MongoDB · piloto_suiche7b_bdv"
+          and _d.mongo_cred_name(dev, "dataFAST") == "SB7 · MongoDB · dataFAST")
+    check("variable del ID: nombre lógico en mayúsculas", _d.mongo_cred_var("dataFAST") == "N8N_MONGO_CRED_ID_DATAFAST"
+          and _d.mongo_cred_var("pagos-2") == "N8N_MONGO_CRED_ID_PAGOS_2")
+    (proj / ENV_NAME).write_text("PROJECT_CODE=SB7\nDATABASE_PREFIX=x_\n")
+    cfg = _d.Config(proj, "development", True)
+    check("DATABASE_PREFIX fuera de local: se ignora con aviso", cfg.control_db == "dataFAST" and any("solo de local" in w for w in cfg.alias_warnings))
+    try:
+        _d.Config(proj, "development", True).real_db("x" * 70)
+        check("una base de más de 63 bytes: error", False)
+    except _d.DeployError:
+        check("una base de más de 63 bytes: error", True)
 
 print("M. N8N_VERSION <= 1.89: nodos ajustados aunque la rama no sea local")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url) + "LOCAL__N8N_VERSION=1.89.0\nDEVELOPMENT__N8N_VERSION=1.89.0\n")
     add_control_v12(proj)
-    code, out = run(proj, "--branch", "development")
+    code, out = run(proj, "--branch", "development", "--general")
     rtw = {n["typeVersion"] for w in fake.workflows.values() for n in w["nodes"] if n["type"] == "n8n-nodes-base.respondToWebhook"}
     check("development contra n8n 1.89: respondToWebhook 1.1", code == 0 and rtw == {1.1}, (rtw, out[-300:]))
     fake.stop()
     fake = FakeN8n()
     proj2 = make_project(tmp + "/b", ENV.format(url=fake.url) + "LOCAL__N8N_VERSION=1.95.1\nDEVELOPMENT__N8N_VERSION=1.95.1\n")
     add_control_v12(proj2)
-    code, out = run(proj2, "--branch", "development")
+    code, out = run(proj2, "--branch", "development", "--general")
     rtw = {n["typeVersion"] for w in fake.workflows.values() for n in w["nodes"] if n["type"] == "n8n-nodes-base.respondToWebhook"}
     check("versión posterior: no toca versiones (núcleo 1.1, panel 1.2)", code == 0 and rtw == {1.1, 1.2}, (rtw, out[-300:]))
     fake.stop()
 
-print("N. Panel de control: Config.baseUrl de ejemplo -> URL del ambiente")
+print("N. Panel de control: va en el general; Config.baseUrl de ejemplo -> URL del ambiente")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url))
     (proj / "dataFAST").mkdir(exist_ok=True)
     shutil.copy(ROOT / "workflows" / "templates" / "template_datafast_control.json", proj / "dataFAST" / "control.json")
-    code, out = run(proj, "--branch", "development")
+    code, out = run(proj, "--branch", "development", "--general")
     ctl = next((w for w in fake.workflows.values() if any(n["name"] == "Config" for n in w["nodes"])), None)
     base = next((a["value"] for n in (ctl or {}).get("nodes", []) if n["name"] == "Config"
                  for a in n["parameters"]["assignments"]["assignments"] if a["name"] == "baseUrl"), None)
     check("baseUrl = N8N_BASE_URL/webhook", code == 0 and base == "http://n8n-dev.svc.cluster.local:5678/webhook", (base, out[-300:]))
+    check("solo nodos de control: no necesita declarar base", set(mongo_ids(ctl or {"nodes": []}).values()) == {CTL})
+    code, out = run(proj, "--branch", "development")
+    check("el de procesos no lo vuelve a enviar", code == 0 and "control" not in " ".join(l for l in out.splitlines() if "[OK]" in l), out[-300:])
     fake.stop()
 
 print("P. dataFAST/.deploy/ se ignora sola (sin tocar el .gitignore del proyecto)")
@@ -444,15 +559,15 @@ with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url))
     subprocess.run(["git", "init", "-q", str(proj)], check=True)
-    (proj / ".gitignore").write_text(".env\n")  # sin la línea dataFAST/.deploy/
+    (proj / ".gitignore").write_text(ENV_NAME + "\n")  # sin la línea dataFAST/.deploy/
     code, out = run(proj, "--branch", "development", "--dry-run", api_key="")
     check("proyecto sin la línea en su .gitignore: --dry-run pasa", code == 0, out[-400:])
     marker = proj / "dataFAST" / ".deploy" / ".gitignore"
     check("deja dataFAST/.deploy/.gitignore con una sola línea, '*'", marker.exists() and marker.read_text() == "*\n")
     st = subprocess.run(["git", "-C", str(proj), "status", "--porcelain", "--untracked-files=all"],
                         capture_output=True, text=True).stdout
-    check("git status no muestra nada de dataFAST/.deploy/", "dataFAST/.deploy" not in st and "dataFAST/" in st, st)
-    code, out = run(proj, "--branch", "development")
+    check("git status no muestra nada de dataFAST/.deploy/", "dataFAST/.deploy" not in st and "src/" in st, st)
+    code, out = deploy_all(proj)
     st = subprocess.run(["git", "-C", str(proj), "status", "--porcelain", "--untracked-files=all"],
                         capture_output=True, text=True).stdout
     check("y tras un despliegue real con copias, tampoco", code == 0 and "dataFAST/.deploy" not in st, (st, out[-300:]))
@@ -466,15 +581,16 @@ print("Q. --only test: workflows de prueba de cada operación (OPERACIONES-N8N)"
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url))
-    code, out = run(proj, "--branch", "development")
-    check("un despliegue completo no incluye los workflows de prueba", code == 0 and len(fake.workflows) == 8
-          and not any("_test_" in w["name"] for w in fake.workflows.values()), (len(fake.workflows), out[-300:]))
     code, out = run(proj, "--branch", "development", "--only", "test")
     tests = {w["name"]: w for w in fake.workflows.values() if "_test_" in w["name"]}
-    check("--only test despliega uno por operación", code == 0 and sorted(tests) == [
+    check("--only test no necesita los generales y despliega uno por operación", code == 0 and sorted(tests) == [
         "DEMO_DMS_01_base_demo_test_01_normaliza", "DEMO_DMS_01_base_demo_test_02_enriquece", "DEMO_DMS_02_resumen_demo_test_01_resume"],
           (sorted(tests), out[-300:]))
     check("y no los activa (disparador manual)", not any(i in fake.active for i, w in fake.workflows.items() if "_test_" in w["name"]))
+    t_ids = mongo_ids(tests["DEMO_DMS_01_base_demo_test_01_normaliza"])
+    check("la prueba: operación y borrado previo con la credencial de demo", t_ids == {"MongoDB_01_normaliza": DEMO, "MongoDB_01_normaliza_BorradoPrevio": DEMO}, t_ids)
+    code, out = deploy_all(proj)
+    check("un despliegue completo no incluye los workflows de prueba", code == 0 and len([n for n in fake.names() if "_test_" not in n]) == 8, out[-300:])
     ex = fake.by_name("DEMO_DMS_01_base_demo")[1]
     strip = lambda n: {k: v for k, v in n.items() if k not in ("id", "position")}
     same = all(strip(next(n for n in ex["nodes"] if n["name"] == f"MongoDB_{op}"))
@@ -496,21 +612,23 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(proj, "--branch", "development", "--dry-run", "--only", "test", api_key="")
     check("--dry-run --only test lista las pruebas con el código", code == 0
           and "[dry-run] DEMO_DMS_01_base_demo_test_01_normaliza " in out, out[-600:])
-    (proj / ".env").write_text(ENV.format(url=fake.url).replace("PROJECT_CODE=DEMO\n", ""))
+    (proj / ENV_NAME).write_text(ENV.format(url=fake.url).replace("PROJECT_CODE=DEMO\n", ""))
     code, out = run(proj, "--branch", "development", "--dry-run", api_key="")
-    check("sin PROJECT_CODE aborta en la comprobación (paso 0)", code == 1 and "falta PROJECT_CODE" in out, out[-400:])
+    check("sin PROJECT_CODE aborta", code == 1 and "falta PROJECT_CODE" in out, out[-400:])
     other = Path(tmp) / "variables-aparte"
     other.write_text(ENV.format(url=fake.url))
     code, out = run(proj, "--branch", "development", "--dry-run", "--env-file", str(other), api_key="")
     check("con --env-file el código sale de ese archivo", code == 0 and "[dry-run] DEMO_DMS_01_base_demo " in out, out[-400:])
-    (proj / ".env").write_text(ENV.format(url=fake.url))
+    (proj / ENV_NAME).write_text(ENV.format(url=fake.url))
+    run(proj, "--branch", "development", "--general")
 
     fake.workflows["OLD-EX"] = {"name": "DMS_01_base_demo", "nodes": [], "connections": {}}
     fake.workflows["OLD-T"] = {"name": "DMS_01_base_demo_test_01_normaliza", "nodes": [], "connections": {}}
+    n = len(fake.workflows)
     code, out = run(proj, "--branch", "development")
     check("n8n con el ejecutor de nombre anterior: aborta y lo nombra", code == 1
           and "DMS_01_base_demo (ahora DEMO_DMS_01_base_demo)" in out and "--allow-legacy" in out, out[-500:])
-    check("y no despliega nada", len(fake.workflows) == 2)
+    check("y no despliega nada", len(fake.workflows) == n)
     code, out = run(proj, "--branch", "development", "--only", "test")
     check("--only test: la prueba de nombre anterior solo da un aviso", code == 0
           and "DMS_01_base_demo_test_01_normaliza. No tienen webhook" in out, out[-500:])
@@ -524,17 +642,53 @@ print("O. workflow-ids.json: IDs acumulados entre despliegues parciales")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url))
-    run(proj, "--branch", "development", "--only", "general")
+    run(proj, "--branch", "development", "--general")
     code, out = run(proj, "--branch", "development", "--only", "process")
     idx = json.loads((proj / "dataFAST" / ".deploy" / "development" / "workflow-ids.json").read_text())["workflows"]
     eh_id = fake.by_name("dataFAST_ErrorHandler")[0]
     check("tras --only process conserva el ID del ErrorHandler", code == 0 and idx.get("dataFAST_ErrorHandler", {}).get("id") == eh_id, sorted(idx))
     check("y tiene los 8", len(idx) == 8, sorted(idx))
-    r = subprocess.run([sys.executable, "-I", str(DEPLOY), "--project", str(proj), "--branch", "development", "--dry-run", "--skip-mongo"],
-                       capture_output=True, text=True, env={k: v for k, v in os.environ.items() if not k.startswith(("N8N_", "DATAFAST_", "MONGODB_", "PROJECT_CODE"))})
+    run(proj, "--branch", "development", "--dry-run", api_key="")
     idx2 = json.loads((proj / "dataFAST" / ".deploy" / "development" / "workflow-ids.json").read_text())["workflows"]
     check("un dry-run no lo toca", idx2 == idx)
     fake.stop()
+
+print("S. La base operativa de cada proceso (module.yaml)")
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url))
+    dp = proj / "src" / "DMS" / "01_base_demo" / "dataFAST" / "Datafastprocess.json"
+    docs = json.loads(dp.read_text())
+    docs[0].pop("database")
+    dp.write_text(json.dumps(docs))
+    code, out = run(proj, "--branch", "development", "--dry-run", "--skip-check", api_key="")
+    check("un Datafastprocess.json sin database: aborta y pide declararla y regenerar", code == 1
+          and "no tiene database" in out and "module.yaml" in out, out[-400:])
+    docs[0]["database"], docs[0]["processType"] = "demo", "CollectionManagement"
+    dp.write_text(json.dumps(docs))
+    code, out = run(proj, "--branch", "development", "--dry-run", "--skip-check", "--only", "mongo", skip_mongo=False, api_key="")
+    check("un CollectionManagement llama a la copia de su base", code == 0
+          and "webhookUrl=http://n8n-dev.svc.cluster.local:5678/webhook/datafast-collection-management-demo" in out, out[-400:])
+    docs[0]["processType"], docs[0]["projectCode"] = "DailyExecution", "OTRO"
+    dp.write_text(json.dumps(docs))
+    code, out = run(proj, "--branch", "development", "--dry-run", "--skip-check", "--only", "mongo", skip_mongo=False, api_key="")
+    check("un blueprint con otro projectCode: aborta", code == 1 and "no es el PROJECT_CODE" in out, out[-400:])
+    fake.stop()
+
+print("T. --migrate-control: copia de la base vieja a la de control")
+with tempfile.TemporaryDirectory() as tmp:
+    proj = make_project(tmp, ENV.format(url="http://127.0.0.1:9"))
+    code, out = run(proj, "--branch", "local", "--migrate-control", api_key="", skip_mongo=False)
+    check("sin --from: aborta y explica", code == 1 and "necesita --from" in out, out[-300:])
+    code, out = run(proj, "--branch", "local", "--migrate-control", "--from", "demo_dummy", "--dry-run", api_key="", skip_mongo=False)
+    check("--dry-run: dice de dónde a dónde y no conecta", code == 0 and "de demo_dummy a demo_dataFAST" in out
+          and "Databasecollection a: demo_demo" in out and "no se conecta" in out, out[-400:])
+    check("por defecto solo cuenta", "SOLO CUENTA" in out)
+    code, out = run(proj, "--branch", "local", "--migrate-control", "--from", "demo_dataFAST", "--dry-run", api_key="", skip_mongo=False)
+    check("--from la propia base de control: solo marca sus documentos sin projectCode", code == 0
+          and "es la propia base de control: solo marca con DEMO" in out, out[-300:])
+    code, out = run(proj, "--branch", "local", "--migrate-control", "--from", "mal.nombre", "--dry-run", api_key="", skip_mongo=False)
+    check("--from con un nombre de base no válido: aborta", code == 1 and "no es un nombre de base válido" in out, out[-300:])
 
 check("los JSON versionados no cambian (repo y proyecto de prueba)", repo_hashes() == before)
 

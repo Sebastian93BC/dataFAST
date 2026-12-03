@@ -79,7 +79,7 @@ El `processType` decide qué workflow recibe el proceso cuando alguien lo lanza:
 | `SequentialDates` | `dataFAST` (core), igual que `DailyExecution` | `datafast-entry` | **Sí**, igual. La secuencia de fechas no la da el tipo: la da quien llama a `dataFAST_sequential_dates_controller`, que despacha cada fecha a la `webhookUrl` del blueprint con cualquier tipo |
 | `Batch` | `template_datafast_batch`, instanciada en el proyecto | `batch-controller` | No: la lógica de negocio va dentro de la plantilla |
 | `Little` | `template_datafast_little`, instanciada en el proyecto | `datafast-little` | No: es una sola operación dentro de la plantilla |
-| `CollectionManagement` | `dataFAST_collection_management` (core) | `datafast-collection-management` | No: cada operación es una colección que purgar |
+| `CollectionManagement` | `dataFAST_collection_management_<database>` (core, una copia por base operativa) | `datafast-collection-management-<database>` | No: cada operación es una colección que purgar |
 
 **Para un proceso con operaciones en `operations/mongo/`, usa `DailyExecution`.** Es el tipo cuyo lanzador llama al ejecutor generado. Con `Batch`, `Little` o `CollectionManagement`, el ejecutor se genera igual, pero no lo llama nadie, y las operaciones tienen que vivir en la plantilla correspondiente.
 

@@ -8,8 +8,13 @@ universal-ide-agents bloquea cualquier comando que lo mencione): deploy.py lo us
 
 Uso (los argumentos pasan tal cual a deploy/deploy.py):
     python3 tests/deploy_local.py --dry-run
-    python3 tests/deploy_local.py --only general
+    python3 tests/deploy_local.py --general          # generales, collection_management de demo, base de control
+    python3 tests/deploy_local.py                    # ejecutores de los procesos (después del general)
     python3 tests/deploy_local.py --process 01_base_demo
+
+Bases (N8N-MULTIPROYECTO): la de control <LOCAL__DATABASE_PREFIX>dataFAST y la operativa del módulo DMS,
+<LOCAL__DATABASE_PREFIX>demo. El archivo de variables necesita LOCAL__DATABASE_PREFIX y, como el n8n 1.89 no lista
+credenciales, LOCAL__N8N_MONGO_CRED_ID_DATAFAST y LOCAL__N8N_MONGO_CRED_ID_DEMO (deploy/local/README.md).
 
 Con el proyecto de prueba pasa PROJECT_CODE=DEMO, el de sus generados versionados: sus workflows se llaman
 DEMO_<módulo>_<proceso> (T51).

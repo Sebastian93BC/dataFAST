@@ -23,7 +23,7 @@ const GONE = {
   "templates/template_datafast_little": ["Trigger_ManualTestLittle"],
 };
 const COUNT = { "dataFAST": 42 /* 37 tras G3; +5: una respuesta por origen (2026-11-26) */, "dataFAST_ModuleOrchestrator": 22, "dataFAST_sequential_dates_controller": 34 /* 33; +1: una respuesta por origen */, "dataFAST_splitter": 17,
-  "templates/template_datafast_batch": 42 /* 40 tras G3; +2 netos en R-BATCH2 */, "core/dataFAST_collection_management": 39, "templates/template_datafast_little": 24 };
+  "templates/template_datafast_batch": 42 /* 40 tras G3; +2 netos en R-BATCH2 */, "core/dataFAST_collection_management": 40 /* 39; +1 MongoDB_ReadProjectCode (N8N-MULTIPROYECTO) */, "templates/template_datafast_little": 26 /* 24; +2 MongoDB_ReadProjectCode y Code_AddProjectCode (N8N-MULTIPROYECTO) */ };
 
 console.log("A. Nodos eliminados y conteo");
 for (const [f, gone] of Object.entries(GONE)) {

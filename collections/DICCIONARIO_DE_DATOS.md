@@ -17,9 +17,9 @@ Sin snapshot disponible: no hay columna de ejemplos. Correr `db.sh inspect` para
 
 | Coleccion | Campos | Proposito |
 | :--- | ---: | :--- |
-| [Datafastoperationlogs](#datafastoperationlogs) | 34 | Maquina de estados en tiempo de ejecucion, una fila por operacion y lote. |
-| [Datafastprocess](#datafastprocess) | 15 | Blueprints: la definicion logica de cada proceso y sus operaciones. |
-| [Datafastprocessmetrics](#datafastprocessmetrics) | 25 | Estadisticas acumuladas y estado actual, un unico documento por proceso. |
+| [Datafastoperationlogs](#datafastoperationlogs) | 35 | Maquina de estados en tiempo de ejecucion, una fila por operacion y lote. |
+| [Datafastprocess](#datafastprocess) | 17 | Blueprints: la definicion logica de cada proceso y sus operaciones. |
+| [Datafastprocessmetrics](#datafastprocessmetrics) | 26 | Estadisticas acumuladas y estado actual, un unico documento por proceso. |
 
 ---
 
@@ -53,6 +53,7 @@ Maquina de estados en tiempo de ejecucion, una fila por operacion y lote.
 | `parallelizationValue` | null \| number | **si** | `ux_processCustomId_operationName_parallelizationValue` (u)* |  | Indice del lote cuando isSubOperation es true; null si la operacion no se particiona. |
 | `processCustomId` | string | **si** | `ux_processCustomId_operationName_parallelizationValue` (u) |  | UUID v4 de UNA corrida concreta del proceso. Distingue una ejecucion de otra del mismo processName. |
 | `processName` | string | **si** | — |  | Nombre del proceso. Clave funcional: unica en Datafastprocess y en Datafastprocessmetrics. |
+| `projectCode` | string | **si** | — |  | Codigo del proyecto dueño del documento (PROJECT_CODE: SB7). La base de control es de un solo proyecto: el despliegue se detiene si encuentra documentos de otro o sin este campo (N8N-MULTIPROYECTO). Lo pone build_project.js en Datafastprocess y lo copian de ahi los workflows que crean logs y metricas. |
 | `startTimestamp` | date \| null |  | — |  | Instante en que la operacion paso a RUNNING. |
 | `status` | string | **si** | `ix_n8nProcessExecutionId_status`*<br>`ix_moduleName_status`* |  | Estado de la maquina de estados: PENDING, QUEUED, RUNNING, COMPLETED, FAILED, SKIPPED. Terminales: COMPLETED, SKIPPED, FAILED. |
 | `skipReason` | string \| null |  | — |  | Por que la operacion quedo SKIPPED al expandirla: isActive false en el blueprint, o su cadencia no toca en la fecha de la corrida (p. ej. 'cadencia semanal (lunes): 2026-11-03 es martes'). null si no se salto. |
@@ -128,6 +129,8 @@ Blueprints: la definicion logica de cada proceso y sus operaciones.
 | `operations` | array | **si** | — |  | Definicion ordenada de las operaciones del proceso: nombre, tipo, etapa, dependencias, paralelizacion, reintentos y cadencia (cadence: diaria, semanal (<dia>) o fin de mes, de la cabecera de la operacion; sin el campo, diaria). Es la plantilla que dataFAST expande en Datafastoperationlogs. |
 | `processDescription` | string |  | — |  | Descripcion funcional del proceso. |
 | `processName` | string | **si** | `ux_processName` (u) |  | Nombre del proceso. Clave funcional: unica en Datafastprocess y en Datafastprocessmetrics. |
+| `projectCode` | string | **si** | — |  | Codigo del proyecto dueño del documento (PROJECT_CODE: SB7). La base de control es de un solo proyecto: el despliegue se detiene si encuentra documentos de otro o sin este campo (N8N-MULTIPROYECTO). Lo pone build_project.js en Datafastprocess y lo copian de ahi los workflows que crean logs y metricas. |
+| `database` | string |  | — |  | Base operativa del proceso: la de la linea database de su module.yaml (o process.yaml), con el nombre logico, igual en todas las ramas (en local el despliegue le pone delante el prefijo del proyecto). Decide la credencial de los nodos de sus operaciones y, en CollectionManagement, a que copia de dataFAST_collection_management llama. |
 | `processType` | string | **si** | — |  | Clasificacion del proceso: Batch, Analytics, etc. |
 | `updateAt` | date | **si** | — |  | Fecha de la ultima modificacion del blueprint. |
 | `updateBy` | string | **si** | — |  | Usuario que modifico el blueprint por ultima vez. |
@@ -175,6 +178,7 @@ Estadisticas acumuladas y estado actual, un unico documento por proceso.
 | `errorsHistory` | array | **si** | — |  | Historico de fallos del proceso con operacion, nodo, mensaje y momento. |
 | `lastSuccessfulExecution` | object \| null | **si** | — |  | Fin y fecha de negocio de la ultima ejecucion exitosa. null si el proceso aun no tiene ninguna corrida exitosa. |
 | `processName` | string | **si** | `ux_metrics_processName` (u) |  | Nombre del proceso. Clave funcional: unica en Datafastprocess y en Datafastprocessmetrics. |
+| `projectCode` | string | **si** | — |  | Codigo del proyecto dueño del documento (PROJECT_CODE: SB7). La base de control es de un solo proyecto: el despliegue se detiene si encuentra documentos de otro o sin este campo (N8N-MULTIPROYECTO). Lo pone build_project.js en Datafastprocess y lo copian de ahi los workflows que crean logs y metricas. |
 | `totalDurationSecondsSum` | number | **si** | — |  | Suma de las duraciones (segundos) de las corridas terminadas en SUCCESS. Las corridas FAILED no suman. Dividido por totalSuccessCount da averageDurationSeconds. |
 | `lastExecutionDurationSeconds` | number \| null |  | — |  | Duracion en segundos de la ultima corrida terminada, tanto en exito como en fallo. null si el proceso aun no termino ninguna corrida con este campo. |
 | `averageDurationSeconds` | number \| null |  | — |  | Duracion media historica en segundos de las corridas exitosas (totalDurationSecondsSum / totalSuccessCount). null si aun no hay exitos. Es la que usa el watchdog de sequential_dates_controller para calibrar su presupuesto de espera. |

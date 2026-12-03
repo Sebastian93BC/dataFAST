@@ -24,7 +24,7 @@ El 2026-11-26 el módulo se renombró (decisión D22 en [`design-decisions.md`](
 | Ruta de webhook | `sidis-collection-management` | `datafast-collection-management` |
 | Valor de `triggeredBy` por defecto | `manual_sidis` | `manual_datafast` |
 | Valor | `Sidis_Sync_System` | `dataFAST_Sync_System` |
-| Variables | `N8N_MONGO_CREDENTIALS`, `N8N_MONGODB_CRED_NAME`… | [`environment-configuration.md`](environment-configuration.md) (los viejos se aceptan con aviso; `MONGODB_URI` y `MONGODB_DATABASE` son nombres normales) |
+| Variables | `N8N_MONGO_CREDENTIALS`, `N8N_MONGODB_CRED_NAME`… | [`environment-configuration.md`](environment-configuration.md) (los viejos se aceptan con aviso; `MONGODB_URI` es el nombre normal; desde `N8N-MULTIPROYECTO` la base sale del proyecto y `MONGODB_DATABASE` ya no se usa) |
 
 Las rutas `webhook-splitter`, `module-orchestrator`, `sequential-dates-controller`, `batch-controller` y la de cada ejecutor (`<processName>`) no cambian: por eso el viejo y el nuevo chocan.
 

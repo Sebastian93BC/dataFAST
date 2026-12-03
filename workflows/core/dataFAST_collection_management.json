@@ -117,14 +117,36 @@
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Code_ValidateAndInit').first().json;\nconst now = ctx.startTimestamp;\nreturn [{ json: {\n  processCustomId: ctx.processCustomId,\n  processName: ctx.processName,\n  operationName: 'collection_management_controller',\n  parallelizationValue: null,\n  isSubOperation: false,\n  dependencies: [],\n  status: 'RUNNING',\n  n8nProcessExecutionId: ctx.controllerExecutionId,\n  n8nExecutionId: ctx.controllerExecutionId,\n  operationSpecificDate: ctx.operationSpecificDate,\n  triggeredBy: ctx.triggeredBy,\n  moduleName: ctx.moduleName,\n  moduleStage: ctx.moduleStage,\n  moduleExecutionId: ctx.moduleExecutionId,\n  n8nModuleExecutionId: ctx.n8nModuleExecutionId,\n  sequenceExecutionId: ctx.sequenceExecutionId,\n  n8nSequenceExecutionId: ctx.n8nSequenceExecutionId,\n  retryAttempts: 0,\n  retryCount: 0,\n  isSelected: true,\n  errorHistory: [],\n  executionHistory: [],\n  startTimestamp: now,\n  createdAt: now,\n  createdAtDate: now.split(\"T\")[0],\n  updatedAt: now,\n  updatedAtDate: now.split(\"T\")[0],\n  updatedBy: $workflow.name\n} }];"
+        "operation": "aggregate",
+        "collection": "Datafastprocess",
+        "query": "={{ JSON.stringify([\n  // N8N-MULTIPROYECTO: la base de control es de un solo proyecto; vale el projectCode de cualquier blueprint,\n  // el de este proceso si lo tiene\n  { $match: { projectCode: { $exists: true, $ne: null } } },\n  { $addFields: { _same: { $eq: [ '$processName', $('Code_ValidateAndInit').first().json.processName ] } } },\n  { $sort: { _same: -1 } },\n  { $limit: 1 },\n  { $project: { _id: 0, projectCode: 1 } }\n]) }}"
+      },
+      "id": "32d1842d-376d-54af-abc2-4e33921e2b15",
+      "name": "MongoDB_ReadProjectCode",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        0
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Code_ValidateAndInit').first().json;\nconst now = ctx.startTimestamp;\n// N8N-MULTIPROYECTO: el proyecto dueño de la base de control (MongoDB_ReadProjectCode)\nconst projectCode = $('MongoDB_ReadProjectCode').first().json.projectCode || null;\nreturn [{ json: {\n  processCustomId: ctx.processCustomId,\n  processName: ctx.processName,\n  projectCode,\n  operationName: 'collection_management_controller',\n  parallelizationValue: null,\n  isSubOperation: false,\n  dependencies: [],\n  status: 'RUNNING',\n  n8nProcessExecutionId: ctx.controllerExecutionId,\n  n8nExecutionId: ctx.controllerExecutionId,\n  operationSpecificDate: ctx.operationSpecificDate,\n  triggeredBy: ctx.triggeredBy,\n  moduleName: ctx.moduleName,\n  moduleStage: ctx.moduleStage,\n  moduleExecutionId: ctx.moduleExecutionId,\n  n8nModuleExecutionId: ctx.n8nModuleExecutionId,\n  sequenceExecutionId: ctx.sequenceExecutionId,\n  n8nSequenceExecutionId: ctx.n8nSequenceExecutionId,\n  retryAttempts: 0,\n  retryCount: 0,\n  isSelected: true,\n  errorHistory: [],\n  executionHistory: [],\n  startTimestamp: now,\n  createdAt: now,\n  createdAtDate: now.split(\"T\")[0],\n  updatedAt: now,\n  updatedAtDate: now.split(\"T\")[0],\n  updatedBy: $workflow.name\n} }];"
       },
       "id": "5ffd2ffe-8cfe-43fc-a935-f2d08eae0530",
       "name": "Code_PrepareControllerLog",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1200,
+        1500,
         0
       ]
     },
@@ -142,7 +164,7 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        1500,
+        1800,
         0
       ],
       "credentials": {
@@ -163,7 +185,7 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2100,
+        2400,
         0
       ],
       "alwaysOutputData": true,
@@ -185,7 +207,7 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        2400,
+        2700,
         0
       ],
       "alwaysOutputData": true,
@@ -198,14 +220,14 @@
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Code_ValidateAndInit').first().json;\nconst docs = $input.all().map(i => i.json).filter(d => d && d.name);\nconst nowMs = Date.now();\nconst nowIso = new Date(nowMs).toISOString();\nconst MS = { hours: 3600000, days: 86400000, weeks: 7 * 86400000 };\n\n// Intentar leer operaciones del blueprint en Datafastprocess si existen\nlet processOps = [];\ntry {\n  const proc = $('MongoDB_FetchDatafastprocess').first()?.json;\n  if (proc && Array.isArray(proc.operations)) {\n    processOps = proc.operations;\n  }\n} catch (e) {\n  processOps = [];\n}\n\nfunction resolvePolicy(doc) {\n  const rm = doc.retentionManagement || {};\n  // Si managementStatus es explicitamente false y no hay retentionPolicy, se omite\n  if (rm.managementStatus === false && !doc.retentionPolicy) return null;\n\n  // Campo de fecha: retentionManagement.field -> fallback doc.dateField -> default 'file_date'\n  const dateField = (typeof rm.field === 'string' && rm.field.trim())\n    ? rm.field.trim()\n    : (doc.dateField || 'file_date');\n\n  // Dias de retencion: retentionManagement.days -> fallback doc.retentionPolicy -> default 731\n  let days = 731;\n  if (rm.days !== undefined && rm.days !== null && !isNaN(Number(rm.days)) && Number(rm.days) > 0) {\n    days = Number(rm.days);\n  } else if (doc.retentionPolicy && !isNaN(Number(doc.retentionPolicy.value)) && Number(doc.retentionPolicy.value) > 0) {\n    days = Number(doc.retentionPolicy.value);\n  }\n\n  // Buscar coincidencia en Datafastprocess (por collectionName, sufijo de nombre o inclusion)\n  const colLower = doc.name.toLowerCase();\n  const matchedOp = processOps.find(op => op.collectionName && op.collectionName.toLowerCase() === colLower)\n    || processOps.find(op => op.operationName && op.operationName.toLowerCase().endsWith('_' + colLower))\n    || processOps.find(op => op.operationName && op.operationName.toLowerCase().includes(colLower));\n\n  // Si la operacion existe en Datafastprocess y esta inactiva, omitir\n  if (matchedOp && matchedOp.isActive === false) return null;\n\n  // Paralelizacion: Datafastprocess (parallelBatchCount) > Databasecollection > default 1\n  let pCount = 1;\n  if (matchedOp && matchedOp.parallelBatchCount !== undefined && !isNaN(Number(matchedOp.parallelBatchCount))) {\n    pCount = Number(matchedOp.parallelBatchCount);\n  } else if (rm.parallelCount !== undefined || rm.parallelBatchCount !== undefined) {\n    pCount = Number(rm.parallelCount || rm.parallelBatchCount);\n  } else if (doc.parallelCount !== undefined) {\n    pCount = Number(doc.parallelCount);\n  }\n\n  // Campo de paralelismo: 'parallelizationValue' por defecto\n  const pField = (matchedOp && matchedOp.parallelizationField)\n    || rm.parallelizationField\n    || doc.parallelizationField\n    || 'parallelizationValue';\n\n  return {\n    unit: 'days',\n    value: days,\n    dateField: dateField,\n    parallelCount: pCount > 1 ? Math.floor(pCount) : 1,\n    parallelizationField: pField\n  };\n}\n\nconst specs = []; // {targetCollection, dateField, baseFilter, parallelizationField, parallelCount, source, ...}\nconst manualByCol = new Set(ctx.manualOperations.map(m => m.targetCollection));\n\nfor (const doc of docs) {\n  if (manualByCol.has(doc.name)) continue; // el filtro manual tiene precedencia\n  const policy = resolvePolicy(doc);\n  if (!policy) continue;\n  const cutoff = new Date(nowMs - policy.value * MS[policy.unit]);\n  const cutoffDay = cutoff.toISOString().substring(0, 10); // Truncado al dia (YYYY-MM-DD)\n  const dateField = policy.dateField;\n\n  // Filtro seguro: asegura que el campo exista y no sea null antes de evaluar $expr (evita borrar toda la coleccion si falta el campo)\n  const baseFilter = {\n    [dateField]: { $exists: true, $ne: null },\n    $expr: { $lte: ['$' + dateField, { $toDate: cutoffDay }] }\n  };\n\n  specs.push({\n    targetCollection: doc.name,\n    dateField: dateField,\n    baseFilter: baseFilter,\n    parallelizationField: policy.parallelizationField,\n    parallelCount: policy.parallelCount,\n    retentionPolicy: { unit: 'days', value: policy.value },\n    cutoffDate: cutoffDay,\n    source: 'SIDISCOLLECTION'\n  });\n}\n\nfor (const m of ctx.manualOperations) {\n  specs.push({\n    targetCollection: m.targetCollection,\n    dateField: m.dateField || null,\n    baseFilter: m.queryFilter,\n    parallelizationField: m.parallelizationField || 'parallelizationValue',\n    parallelCount: Number(m.parallelCount) > 1 ? Math.floor(Number(m.parallelCount)) : 1,\n    retentionPolicy: null,\n    cutoffDate: null,\n    source: 'MANUAL'\n  });\n}\n\nconst items = [];\nfor (const s of specs) {\n  const parallel = s.parallelCount > 1;\n  const count = parallel ? s.parallelCount : 1;\n  for (let i = 0; i < count; i++) {\n    // Para particiones paralelas, evalua explicitamente la existencia del campo y el valor { $exists: true, $eq: i }\n    const queryFilter = parallel\n      ? { ...s.baseFilter, [s.parallelizationField]: { $exists: true, $eq: i } }\n      : s.baseFilter;\n    items.push({ json: {\n      processCustomId: ctx.processCustomId,\n      processName: ctx.processName,\n      operationName: 'delete_' + s.targetCollection,\n      parallelizationValue: parallel ? i : null,\n      isSubOperation: parallel,\n      dependencies: [],\n      status: 'PENDING',\n      n8nProcessExecutionId: ctx.controllerExecutionId,\n      n8nParentExecutionId: ctx.controllerExecutionId,\n      operationSpecificDate: ctx.operationSpecificDate,\n      triggeredBy: ctx.triggeredBy,\n      moduleName: ctx.moduleName,\n      moduleStage: ctx.moduleStage,\n      moduleExecutionId: ctx.moduleExecutionId,\n      n8nModuleExecutionId: ctx.n8nModuleExecutionId,\n      sequenceExecutionId: ctx.sequenceExecutionId,\n      n8nSequenceExecutionId: ctx.n8nSequenceExecutionId,\n      targetCollection: s.targetCollection,\n      dateField: s.dateField,\n      deleteMode: parallel ? 'DATE_PARALLEL' : (s.source === 'MANUAL' ? 'MANUAL' : 'DATE'),\n      source: s.source,\n      parallelizationField: parallel ? s.parallelizationField : null,\n      queryFilterJson: JSON.stringify(queryFilter),\n      retentionPolicy: s.retentionPolicy,\n      cutoffDate: s.cutoffDate,\n      retryAttempts: 0,\n      retryCount: 0,\n      isSelected: true,\n      errorHistory: [],\n      executionHistory: [],\n      createdAt: nowIso,\n      createdAtDate: nowIso.split(\"T\")[0],\n      updatedAt: nowIso,\n      updatedAtDate: nowIso.split(\"T\")[0],\n      updatedBy: $workflow.name\n    } });\n  }\n}\nif (items.length === 0) return [{ json: { noOps: true, processCustomId: ctx.processCustomId } }];\nreturn items;"
+        "jsCode": "const ctx = $('Code_ValidateAndInit').first().json;\nconst docs = $input.all().map(i => i.json).filter(d => d && d.name);\nconst nowMs = Date.now();\nconst nowIso = new Date(nowMs).toISOString();\nconst MS = { hours: 3600000, days: 86400000, weeks: 7 * 86400000 };\n\n// Intentar leer operaciones del blueprint en Datafastprocess si existen\nlet processOps = [];\ntry {\n  const proc = $('MongoDB_FetchDatafastprocess').first()?.json;\n  if (proc && Array.isArray(proc.operations)) {\n    processOps = proc.operations;\n  }\n} catch (e) {\n  processOps = [];\n}\n\nfunction resolvePolicy(doc) {\n  const rm = doc.retentionManagement || {};\n  // Si managementStatus es explicitamente false y no hay retentionPolicy, se omite\n  if (rm.managementStatus === false && !doc.retentionPolicy) return null;\n\n  // Campo de fecha: retentionManagement.field -> fallback doc.dateField -> default 'file_date'\n  const dateField = (typeof rm.field === 'string' && rm.field.trim())\n    ? rm.field.trim()\n    : (doc.dateField || 'file_date');\n\n  // Dias de retencion: retentionManagement.days -> fallback doc.retentionPolicy -> default 731\n  let days = 731;\n  if (rm.days !== undefined && rm.days !== null && !isNaN(Number(rm.days)) && Number(rm.days) > 0) {\n    days = Number(rm.days);\n  } else if (doc.retentionPolicy && !isNaN(Number(doc.retentionPolicy.value)) && Number(doc.retentionPolicy.value) > 0) {\n    days = Number(doc.retentionPolicy.value);\n  }\n\n  // Buscar coincidencia en Datafastprocess (por collectionName, sufijo de nombre o inclusion)\n  const colLower = doc.name.toLowerCase();\n  const matchedOp = processOps.find(op => op.collectionName && op.collectionName.toLowerCase() === colLower)\n    || processOps.find(op => op.operationName && op.operationName.toLowerCase().endsWith('_' + colLower))\n    || processOps.find(op => op.operationName && op.operationName.toLowerCase().includes(colLower));\n\n  // Si la operacion existe en Datafastprocess y esta inactiva, omitir\n  if (matchedOp && matchedOp.isActive === false) return null;\n\n  // Paralelizacion: Datafastprocess (parallelBatchCount) > Databasecollection > default 1\n  let pCount = 1;\n  if (matchedOp && matchedOp.parallelBatchCount !== undefined && !isNaN(Number(matchedOp.parallelBatchCount))) {\n    pCount = Number(matchedOp.parallelBatchCount);\n  } else if (rm.parallelCount !== undefined || rm.parallelBatchCount !== undefined) {\n    pCount = Number(rm.parallelCount || rm.parallelBatchCount);\n  } else if (doc.parallelCount !== undefined) {\n    pCount = Number(doc.parallelCount);\n  }\n\n  // Campo de paralelismo: 'parallelizationValue' por defecto\n  const pField = (matchedOp && matchedOp.parallelizationField)\n    || rm.parallelizationField\n    || doc.parallelizationField\n    || 'parallelizationValue';\n\n  return {\n    unit: 'days',\n    value: days,\n    dateField: dateField,\n    parallelCount: pCount > 1 ? Math.floor(pCount) : 1,\n    parallelizationField: pField\n  };\n}\n\nconst specs = []; // {targetCollection, dateField, baseFilter, parallelizationField, parallelCount, source, ...}\nconst manualByCol = new Set(ctx.manualOperations.map(m => m.targetCollection));\n\nfor (const doc of docs) {\n  if (manualByCol.has(doc.name)) continue; // el filtro manual tiene precedencia\n  const policy = resolvePolicy(doc);\n  if (!policy) continue;\n  const cutoff = new Date(nowMs - policy.value * MS[policy.unit]);\n  const cutoffDay = cutoff.toISOString().substring(0, 10); // Truncado al dia (YYYY-MM-DD)\n  const dateField = policy.dateField;\n\n  // Filtro seguro: asegura que el campo exista y no sea null antes de evaluar $expr (evita borrar toda la coleccion si falta el campo)\n  const baseFilter = {\n    [dateField]: { $exists: true, $ne: null },\n    $expr: { $lte: ['$' + dateField, { $toDate: cutoffDay }] }\n  };\n\n  specs.push({\n    targetCollection: doc.name,\n    dateField: dateField,\n    baseFilter: baseFilter,\n    parallelizationField: policy.parallelizationField,\n    parallelCount: policy.parallelCount,\n    retentionPolicy: { unit: 'days', value: policy.value },\n    cutoffDate: cutoffDay,\n    source: 'SIDISCOLLECTION'\n  });\n}\n\nfor (const m of ctx.manualOperations) {\n  specs.push({\n    targetCollection: m.targetCollection,\n    dateField: m.dateField || null,\n    baseFilter: m.queryFilter,\n    parallelizationField: m.parallelizationField || 'parallelizationValue',\n    parallelCount: Number(m.parallelCount) > 1 ? Math.floor(Number(m.parallelCount)) : 1,\n    retentionPolicy: null,\n    cutoffDate: null,\n    source: 'MANUAL'\n  });\n}\n\nconst items = [];\nfor (const s of specs) {\n  const parallel = s.parallelCount > 1;\n  const count = parallel ? s.parallelCount : 1;\n  for (let i = 0; i < count; i++) {\n    // Para particiones paralelas, evalua explicitamente la existencia del campo y el valor { $exists: true, $eq: i }\n    const queryFilter = parallel\n      ? { ...s.baseFilter, [s.parallelizationField]: { $exists: true, $eq: i } }\n      : s.baseFilter;\n    items.push({ json: {\n      processCustomId: ctx.processCustomId,\n      processName: ctx.processName,\n      projectCode: $('MongoDB_ReadProjectCode').first().json.projectCode || null,\n      operationName: 'delete_' + s.targetCollection,\n      parallelizationValue: parallel ? i : null,\n      isSubOperation: parallel,\n      dependencies: [],\n      status: 'PENDING',\n      n8nProcessExecutionId: ctx.controllerExecutionId,\n      n8nParentExecutionId: ctx.controllerExecutionId,\n      operationSpecificDate: ctx.operationSpecificDate,\n      triggeredBy: ctx.triggeredBy,\n      moduleName: ctx.moduleName,\n      moduleStage: ctx.moduleStage,\n      moduleExecutionId: ctx.moduleExecutionId,\n      n8nModuleExecutionId: ctx.n8nModuleExecutionId,\n      sequenceExecutionId: ctx.sequenceExecutionId,\n      n8nSequenceExecutionId: ctx.n8nSequenceExecutionId,\n      targetCollection: s.targetCollection,\n      dateField: s.dateField,\n      deleteMode: parallel ? 'DATE_PARALLEL' : (s.source === 'MANUAL' ? 'MANUAL' : 'DATE'),\n      source: s.source,\n      parallelizationField: parallel ? s.parallelizationField : null,\n      queryFilterJson: JSON.stringify(queryFilter),\n      retentionPolicy: s.retentionPolicy,\n      cutoffDate: s.cutoffDate,\n      retryAttempts: 0,\n      retryCount: 0,\n      isSelected: true,\n      errorHistory: [],\n      executionHistory: [],\n      createdAt: nowIso,\n      createdAtDate: nowIso.split(\"T\")[0],\n      updatedAt: nowIso,\n      updatedAtDate: nowIso.split(\"T\")[0],\n      updatedBy: $workflow.name\n    } });\n  }\n}\nif (items.length === 0) return [{ json: { noOps: true, processCustomId: ctx.processCustomId } }];\nreturn items;"
       },
       "id": "8c631274-4192-4e3f-b70e-c97a7c609412",
       "name": "Code_BuildOperations",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2700,
+        3000,
         0
       ]
     },
@@ -224,7 +246,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        3000,
+        3300,
         0
       ]
     },
@@ -242,7 +264,7 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        3300,
+        3600,
         0
       ],
       "credentials": {
@@ -268,7 +290,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        4200,
+        4500,
         440
       ],
       "onError": "continueRegularOutput",
@@ -285,7 +307,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        6000,
+        6300,
         220
       ]
     },
@@ -300,7 +322,7 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        6300,
+        6600,
         220
       ],
       "alwaysOutputData": true,
@@ -495,14 +517,14 @@
       "parameters": {
         "operation": "aggregate",
         "collection": "Datafastoperationlogs",
-        "query": "={{ JSON.stringify([\n  { $match: { processCustomId: $('Code_ValidateAndInit').first().json.processCustomId, operationName: 'collection_management_controller', parallelizationValue: null } },\n  { $lookup: { from: 'Datafastprocessmetrics', localField: 'processName', foreignField: 'processName', as: 'existing' } },\n  { $replaceWith: {\n      processName: '$processName',\n      moduleName: '$moduleName',\n      moduleStage: { $toInt: { $ifNull: [ '$moduleStage', 1 ] } },\n      moduleExecutionId: '$moduleExecutionId',\n      n8nModuleExecutionId: '$n8nModuleExecutionId',\n      currentStatus: 'RUNNING',\n      currentProcessCustomId: '$processCustomId',\n      currentStartTimestamp: '$startTimestamp',\n      endTimestamp: { $ifNull: [ { $first: '$existing.endTimestamp' }, '$$NOW' ] },\n      totalExecutionsCount: { $toInt: { $add: [ { $ifNull: [ { $first: '$existing.totalExecutionsCount' }, 0 ] }, 1 ] } },\n      totalSuccessCount: { $toInt: { $ifNull: [ { $first: '$existing.totalSuccessCount' }, 0 ] } },\n      totalFailedCount: { $toInt: { $ifNull: [ { $first: '$existing.totalFailedCount' }, 0 ] } },\n      totalDurationSecondsSum: { $toDouble: { $ifNull: [ { $first: '$existing.totalDurationSecondsSum' }, 0 ] } },\n      lastExecutionDurationSeconds: { $ifNull: [ { $first: '$existing.lastExecutionDurationSeconds' }, null ] },\n      averageDurationSeconds: { $ifNull: [ { $first: '$existing.averageDurationSeconds' }, null ] },\n      lastSuccessfulExecution: { $ifNull: [ { $first: '$existing.lastSuccessfulExecution' }, { endTimestamp: { $dateFromString: { dateString: '1970-01-01T00:00:00.000Z' } }, operationDate: { $dateFromString: { dateString: '1970-01-01T00:00:00.000Z' } } } ] },\n      errorsHistory: { $ifNull: [ { $first: '$existing.errorsHistory' }, [] ] },\n      createdAt: { $ifNull: [ { $first: '$existing.createdAt' }, '$$NOW' ] },\n      createdAtDate: { $ifNull: [ { $first: '$existing.createdAtDate' }, { $dateTrunc: { date: '$$NOW', unit: 'day' } } ] },\n      updatedAt: '$$NOW',\n      updatedAtDate: { $dateTrunc: { date: '$$NOW', unit: 'day' } },\n      updatedBy: $workflow.name\n  } },\n  { $merge: { into: 'Datafastprocessmetrics', on: 'processName', whenMatched: 'merge', whenNotMatched: 'insert' } }\n]) }}"
+        "query": "={{ JSON.stringify([\n  { $match: { processCustomId: $('Code_ValidateAndInit').first().json.processCustomId, operationName: 'collection_management_controller', parallelizationValue: null } },\n  { $lookup: { from: 'Datafastprocessmetrics', localField: 'processName', foreignField: 'processName', as: 'existing' } },\n  { $replaceWith: {\n      processName: '$processName',\n      projectCode: '$projectCode',\n      moduleName: '$moduleName',\n      moduleStage: { $toInt: { $ifNull: [ '$moduleStage', 1 ] } },\n      moduleExecutionId: '$moduleExecutionId',\n      n8nModuleExecutionId: '$n8nModuleExecutionId',\n      currentStatus: 'RUNNING',\n      currentProcessCustomId: '$processCustomId',\n      currentStartTimestamp: '$startTimestamp',\n      endTimestamp: { $ifNull: [ { $first: '$existing.endTimestamp' }, '$$NOW' ] },\n      totalExecutionsCount: { $toInt: { $add: [ { $ifNull: [ { $first: '$existing.totalExecutionsCount' }, 0 ] }, 1 ] } },\n      totalSuccessCount: { $toInt: { $ifNull: [ { $first: '$existing.totalSuccessCount' }, 0 ] } },\n      totalFailedCount: { $toInt: { $ifNull: [ { $first: '$existing.totalFailedCount' }, 0 ] } },\n      totalDurationSecondsSum: { $toDouble: { $ifNull: [ { $first: '$existing.totalDurationSecondsSum' }, 0 ] } },\n      lastExecutionDurationSeconds: { $ifNull: [ { $first: '$existing.lastExecutionDurationSeconds' }, null ] },\n      averageDurationSeconds: { $ifNull: [ { $first: '$existing.averageDurationSeconds' }, null ] },\n      lastSuccessfulExecution: { $ifNull: [ { $first: '$existing.lastSuccessfulExecution' }, { endTimestamp: { $dateFromString: { dateString: '1970-01-01T00:00:00.000Z' } }, operationDate: { $dateFromString: { dateString: '1970-01-01T00:00:00.000Z' } } } ] },\n      errorsHistory: { $ifNull: [ { $first: '$existing.errorsHistory' }, [] ] },\n      createdAt: { $ifNull: [ { $first: '$existing.createdAt' }, '$$NOW' ] },\n      createdAtDate: { $ifNull: [ { $first: '$existing.createdAtDate' }, { $dateTrunc: { date: '$$NOW', unit: 'day' } } ] },\n      updatedAt: '$$NOW',\n      updatedAtDate: { $dateTrunc: { date: '$$NOW', unit: 'day' } },\n      updatedBy: $workflow.name\n  } },\n  { $merge: { into: 'Datafastprocessmetrics', on: 'processName', whenMatched: 'merge', whenNotMatched: 'insert' } }\n]) }}"
       },
       "id": "3656b31a-cee7-4367-b877-04112daa70e8",
       "name": "MongoDB_InitMetrics",
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        1800,
+        2100,
         0
       ],
       "alwaysOutputData": true,
@@ -522,7 +544,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4200,
+        4500,
         0
       ],
       "executeOnce": true
@@ -538,7 +560,7 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        4500,
+        4800,
         0
       ],
       "alwaysOutputData": true,
@@ -558,7 +580,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        4800,
+        5100,
         0
       ],
       "webhookId": "cm-polling-wait-0001"
@@ -574,7 +596,7 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        5100,
+        5400,
         0
       ],
       "alwaysOutputData": true,
@@ -594,7 +616,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5400,
+        5700,
         0
       ]
     },
@@ -615,7 +637,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        5700,
+        6000,
         0
       ]
     },
@@ -628,7 +650,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3300,
+        3600,
         880
       ]
     },
@@ -643,7 +665,7 @@
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
       "position": [
-        6600,
+        6900,
         220
       ],
       "alwaysOutputData": true,
@@ -663,7 +685,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3600,
+        3900,
         0
       ],
       "executeOnce": true
@@ -678,7 +700,7 @@
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
-        3900,
+        4200,
         0
       ]
     },
@@ -691,7 +713,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        4500,
+        4800,
         440
       ],
       "webhookId": "cm-launch-wait-0001"
@@ -742,7 +764,7 @@
       "main": [
         [
           {
-            "node": "Code_PrepareControllerLog",
+            "node": "MongoDB_ReadProjectCode",
             "type": "main",
             "index": 0
           }
@@ -1072,6 +1094,17 @@
         [
           {
             "node": "MongoDB_FetchDatabasecollection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_ReadProjectCode": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareControllerLog",
             "type": "main",
             "index": 0
           }

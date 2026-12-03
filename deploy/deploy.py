@@ -1,44 +1,55 @@
 #!/usr/bin/env python3
 """
-deploy.py — despliega dataFAST en el ambiente de la rama actual de un proyecto (plan INTEGRACION-DFA, fase 1).
+deploy.py — despliega dataFAST en el ambiente de la rama actual de un proyecto (planes INTEGRACION-DFA y N8N-MULTIPROYECTO).
 
 Lo llama `dfa deploy` desde la raíz del proyecto, con el submódulo en .modules/dataFAST:
 
     python3 .modules/dataFAST/deploy/deploy.py --project . [--branch RAMA] [--dry-run]
-        [--only general|process|mongo|test] [--process NOMBRE ...] [--module NOMBRE ...]
+        [--general] [--only process|mongo|test] [--process NOMBRE ...] [--module NOMBRE ...]
         [--skip-mongo] [--skip-check] [--allow-legacy] [--result ARCHIVO]
+    python3 .modules/dataFAST/deploy/deploy.py --project . --migrate-control --from BASE [--yes]
 
-Con --process o --module (repetibles) se despliegan solo los blueprints y los ejecutores de esos procesos:
-ni los generales, ni el panel de control, ni los workflows del proyecto entero. Con --only mongo, solo sus
-blueprints; con --only process, solo sus ejecutores. Con --only test, solo los workflows de prueba de sus
-operaciones (dataFAST/test/<operación>.json: disparador manual + el mismo nodo que el ejecutor), parcheados igual
-que el ejecutor y sin activar: se prueban en n8n antes de desplegar el proceso. Un despliegue sin --only no los
-incluye.
+Un proyecto usa un n8n por ambiente y tres clases de base (N8N-MULTIPROYECTO):
+  - la base de control, `dataFAST`: Datafastprocess, los logs y las métricas, con el projectCode de cada documento;
+  - una base operativa por módulo, la `database` de su module.yaml (o process.yaml), que build_project.js copia a
+    Datafastprocess.json;
+  - en la rama local el clúster dummy es compartido: cada base lleva delante LOCAL__DATABASE_PREFIX
+    (<proyecto>_dataFAST, <proyecto>_<base>). En las demás ramas no hay prefijo: cambia el clúster (MONGODB_URI).
+
+Cada nodo mongoDb lleva la credencial de su base: la de control en los nodos de Datafast*, la del módulo en los de
+sus operaciones (deploy/patch.py). Las credenciales las crea una persona en cada n8n, con el nombre
+`<PROJECT_CODE> · MongoDB · <base real>`, y su ID va en N8N_MONGO_CRED_ID_<BASE> (con el prefijo de la rama). Si el
+n8n sabe listar credenciales (después de 1.89), basta el nombre. Si falta alguna, el despliegue se detiene antes de
+tocar nada y dice cuál crear.
+
+Dos despliegues:
+  --general  los workflows generales (workflows/core/), una copia de collection_management por base operativa, el panel
+             de control (dataFAST/control.json) y los workflows del proyecto entero (dataFAST/workflows/*.json, p. ej.
+             copias de templates/marketing/, con su base en dataFAST/workflows.yaml si tienen nodos operativos); en
+             MongoDB, validadores e índices de las colecciones de control. Solo cuando se pide: al configurar el
+             proyecto o al subir de versión de dataFAST.
+  (sin él)   los ejecutores de los procesos (todos, o los de --process/--module) y sus blueprints en Datafastprocess.
+             Nunca toca los generales; se detiene si ese n8n o esa base de control todavía no los tiene.
+Con --only mongo, solo la parte de MongoDB; con --only process, solo los ejecutores; con --only test, solo los
+workflows de prueba de las operaciones (dataFAST/test/<operación>.json), sin activar.
+
+Antes de escribir nada, el despliegue comprueba la base de control: si tiene documentos de otro proyecto, o sin
+projectCode (datos anteriores sin migrar), se detiene. --migrate-control --from <base> copia a la base de control los
+Datafast* de la base vieja del proyecto (por defecto solo cuenta; escribe con --yes; nunca borra).
 
 Los workflows de un proceso se llaman <PROJECT_CODE>_<módulo>_<proceso> (y ..._test_<operación> los de prueba,
-decisión T51 de la plantilla): el código lo pone build_project.js, que lo toma de PROJECT_CODE. Si ese n8n tiene
-todavía el ejecutor con el nombre anterior (<módulo>_<proceso>), el despliegue aborta: el nuevo tiene la misma ruta
-de webhook.
+decisión T51 de la plantilla). Si ese n8n tiene todavía el ejecutor con el nombre anterior, el despliegue aborta.
 
-Orden (sección 4.5 del plan):
-  0. Comprueba que lo generado está al día (build_project.js --check, con el PROJECT_CODE de la rama).
-  1. Colecciones de dataFAST: apply_validators.js (crea las que faltan; collMod e índices en las demás). Nunca drop().
-  2. Datafastprocess: upsert por processName de cada src/<módulo>/<proceso>/dataFAST/Datafastprocess.json,
-     con la webhookUrl del ambiente; createAt solo al insertar. Nunca borra un documento.
-  3. Workflows generales desde este repo (el submódulo): el ErrorHandler primero.
-  4. Workflows de cada proceso, el panel de control del proyecto (dataFAST/control.json, si existe) y los
-     workflows del proyecto entero (dataFAST/workflows/*.json, p. ej. copias de templates/marketing/).
-  5. Activación de los que tienen webhook o disparador por tiempo.
-  6. Registro: dataFAST/.deploy/<rama>/deploy-result.json (D9, el último despliegue), que `dfa deploy` lleva a
-     plans/, y workflow-ids.json (el ID de cada workflow en ese n8n, acumulado entre despliegues parciales).
+Orden: 0. lo generado está al día (build_project.js --check); 1. comprobaciones (n8n, credenciales, base de control);
+2. MongoDB; 3. workflows (el ErrorHandler primero) y su activación; 4. registro en dataFAST/.deploy/<rama>/
+(deploy-result.json, el último despliegue, y workflow-ids.json, los IDs acumulados).
 
-Variables: nombres normalizados en docs/guides/environment-configuration.md (plantilla copiable: .env.example
-del módulo). Orden de precedencia: variable de entorno > <RAMA>__VAR del .env > VAR del .env.
-Los secretos (N8N_API_KEY, DATAFAST_MONGO_URI) pueden venir del entorno (lo que hace `dfa`) o del .env del
-proyecto SOLO si ese .env está ignorado por git; si está versionado y los contiene, se aborta.
+Variables: docs/guides/environment-configuration.md (plantilla copiable: .env.example del módulo). Precedencia:
+variable de entorno > <RAMA>__VAR del .env > VAR del .env. Los secretos (N8N_API_KEY, MONGODB_URI) pueden venir del
+entorno (lo que hace `dfa`) o del .env del proyecto SOLO si ese .env está ignorado por git; si está versionado y los
+contiene, se aborta.
 
-Las copias parcheadas se escriben en dataFAST/.deploy/<rama>/. La carpeta se ignora sola: el despliegue deja
-dentro un .gitignore con «*», así que el proyecto no tiene que añadir nada a su .gitignore.
+Las copias parcheadas se escriben en dataFAST/.deploy/<rama>/, que se ignora sola (un .gitignore con «*»).
 Ningún valor secreto se imprime ni se escribe en disco.
 """
 
@@ -59,21 +70,37 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import patch  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]  # raíz de dataFAST (el submódulo)
-SECRET_VARS = ("N8N_API_KEY", "DATAFAST_MONGO_URI", "MONGODB_URI")
-# Nombres viejos que se aceptan con un aviso (esquema anterior de la simulación y de SUICHE7B)
-ALIASES = {"N8N_MONGO_CRED_ID": "N8N_MONGODB_CRED_ID", "N8N_MONGO_CRED_NAME": "N8N_MONGODB_CRED_NAME"}
-# La base es del proyecto: MONGODB_URI / MONGODB_DATABASE son los nombres de template-data-flow-automation y
-# los normales. DATAFAST_MONGO_* solo hace falta si dataFAST usa otra base distinta de la del proyecto, y gana.
-MONGO_NAMES = {"uri": ("DATAFAST_MONGO_URI", "MONGODB_URI"), "db": ("DATAFAST_MONGO_DB", "MONGODB_DATABASE")}
+SECRET_VARS = ("N8N_API_KEY", "MONGODB_URI", "DATAFAST_MONGO_URI")
+# Nombres viejos que se aceptan con un aviso: {nombre actual: nombre anterior}
+ALIASES = {"MONGODB_URI": "DATAFAST_MONGO_URI"}
+# Variables que dejaron de usarse con N8N-MULTIPROYECTO: si están, se avisa y se ignoran
+RETIRED = {
+    "MONGODB_DATABASE": "la base de control es [prefijo]dataFAST y las operativas salen de la línea database de cada module.yaml",
+    "DATAFAST_MONGO_DB": "la base de control es [prefijo]dataFAST y las operativas salen de la línea database de cada module.yaml",
+    "N8N_MONGO_CRED_NAME": "el nombre de cada credencial lo fija dataFAST: <PROJECT_CODE> · MongoDB · <base>",
+    "N8N_MONGODB_CRED_NAME": "el nombre de cada credencial lo fija dataFAST: <PROJECT_CODE> · MongoDB · <base>",
+    "N8N_MONGO_CRED_ID": "hay una credencial por base: N8N_MONGO_CRED_ID_<BASE>",
+    "N8N_MONGODB_CRED_ID": "hay una credencial por base: N8N_MONGO_CRED_ID_<BASE>",
+}
+# Bases (N8N-MULTIPROYECTO): la de control y las reglas de nombre de las operativas, del prefijo y del código
+CONTROL_DATABASE = "dataFAST"
+DATABASE_RULE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$")
+PREFIX_RULE = re.compile(r"^[A-Za-z0-9_-]{1,30}$")
+PROJECT_CODE_RULE = re.compile(r"^[A-Z][A-Z0-9]{1,9}$")
+# Nombre de una credencial de base de dataFAST, de este u otro proyecto (comprobación cruzada de IDs)
+DATAFAST_CRED_NAME = re.compile(r"^[A-Z][A-Z0-9]{1,9} · MongoDB · ")
+# Base operativa de los workflows del proyecto entero con nodos operativos: <archivo sin .json>: <base>, y control: <base>
+WORKFLOWS_YAML = Path("dataFAST") / "workflows.yaml"
 # Proyecto generado por la plantilla: sus secretos llegan solo del llavero, vía dfa, como variables de entorno (T30)
 TEMPLATE_MARKER = ".copier-answers.yml"
 # n8n 1.89.x no trae respondToWebhook 1.2: con N8N_VERSION <= 1.89 (o en la rama local) se bajan esos nodos.
 # Los de dataFAST ya vienen en 1.1 (RESPOND-1.1): la bajada cubre lo del proyecto editado en un n8n nuevo.
 COMPAT_MAX_VERSION = (1, 89)
-CRED_TYPES = {"mongoDb": "MONGO", "n8nApi": "API", "gmailOAuth2": "GMAIL"}
+CRED_TYPES = {"n8nApi": "API", "gmailOAuth2": "GMAIL"}  # mongoDb: una credencial por base (resolve_mongo_credentials)
 
 # Generales = workflows/core/ (se despliegan tal cual, solo parcheados): (archivo, nombre en n8n).
-# El ErrorHandler va primero. Las plantillas (workflows/templates/) no se despliegan: se instancian por proceso.
+# El ErrorHandler va primero. collection_management va una vez por base operativa (patch.collection_management_for).
+# Las plantillas (workflows/templates/) no se despliegan: se instancian por proceso.
 GENERALS = [
     ("workflows/core/dataFAST_ErrorHandler.json", None),
     ("workflows/core/dataFAST.json", None),
@@ -85,12 +112,13 @@ GENERALS = [
 
 # Ruta del lanzador de cada processType, para la webhookUrl del blueprint. Batch y Little usan por ahora
 # las rutas fijas de sus plantillas; tendrán ruta propia por proceso con I4 (fase 2).
+GENERAL_NAMES = [Path(rel).stem for rel, _ in GENERALS if Path(rel).stem != "dataFAST_collection_management"]
 LAUNCHER_PATHS = {
     "DailyExecution": "datafast-entry",
     "SequentialDates": "datafast-entry",
     "Batch": "batch-controller",
     "Little": "datafast-little",
-    "CollectionManagement": "datafast-collection-management",
+    "CollectionManagement": "datafast-collection-management",  # + -<base>: la copia de su base operativa
 }
 
 
@@ -158,7 +186,8 @@ def load_env(path, branch):
             known = ", ".join(sorted(p[:-2] for p in prefixed))
             raise DeployError(f"el .env no tiene valores para la rama '{branch}' (prefijo {prefix}; hay: {known}).")
         # Los secretos quedan fuera: pueden llegar como variable de entorno (dfa los toma del llavero).
-        missing = sorted(set().union(*prefixed.values()) - set(mine) - set(SECRET_VARS))
+        # El prefijo de las bases es solo de local (N8N-MULTIPROYECTO): las demás ramas no lo llevan
+        missing = sorted(set().union(*prefixed.values()) - set(mine) - set(SECRET_VARS) - {"DATABASE_PREFIX"})
         if missing:
             raise DeployError(f"faltan en el .env para la rama '{branch}': " + ", ".join(prefix + k for k in missing))
         env.update(mine)
@@ -210,9 +239,21 @@ class Config:
         self.api_url = self.get("N8N_API_URL").rstrip("/")
         self.base_url = self.get("N8N_BASE_URL").rstrip("/")
         self.api_key = self.get("N8N_API_KEY")
-        self.mongo_uri = next((v for v in map(self.get, MONGO_NAMES["uri"]) if v), "")
-        self.mongo_db = next((v for v in map(self.get, MONGO_NAMES["db"]) if v), "")
-        used_secrets = {"N8N_API_KEY"} | {n for n in MONGO_NAMES["uri"] if self.get(n) == self.mongo_uri and self.mongo_uri}
+        self.mongo_uri = self.get("MONGODB_URI")
+        used_secrets = {"N8N_API_KEY"} | ({"MONGODB_URI", "DATAFAST_MONGO_URI"} if self.mongo_uri else set())
+        both = os.environ.get("DATAFAST_MONGO_URI") or file_env.get("DATAFAST_MONGO_URI")
+        if both and (os.environ.get("MONGODB_URI") or file_env.get("MONGODB_URI")):
+            self.alias_warnings.append("DATAFAST_MONGO_URI ya no se usa y se ignora: la base de control está en el clúster de MONGODB_URI")
+        for old, why in RETIRED.items():
+            if os.environ.get(old) or file_env.get(old):
+                self.alias_warnings.append(f"{old} ya no se usa y se ignora: {why} (N8N-MULTIPROYECTO)")
+        # Código del proyecto y bases (N8N-MULTIPROYECTO). El prefijo es solo de local: el clúster dummy es compartido
+        self.project_code = self.get("PROJECT_CODE")
+        prefix = self.get("DATABASE_PREFIX")
+        self.db_prefix = prefix if self.branch == "local" else ""
+        if prefix and self.branch != "local":
+            self.alias_warnings.append(f"DATABASE_PREFIX se ignora en la rama '{self.branch}': el prefijo de las bases es solo de local")
+        self.control_db = self.db_prefix + CONTROL_DATABASE
         read_from_file = sorted(set(file_secrets) & used_secrets)
         if read_from_file:
             self.alias_warnings.append(
@@ -224,7 +265,7 @@ class Config:
     def require(self, *names):
         missing = [n for n in names if not getattr(self, n)]
         labels = {"api_url": "N8N_API_URL", "base_url": "N8N_BASE_URL", "api_key": "N8N_API_KEY",
-                  "mongo_uri": "MONGODB_URI (o DATAFAST_MONGO_URI)"}
+                  "mongo_uri": "MONGODB_URI"}
         if missing:
             secret = any(n in ("api_key", "mongo_uri") for n in missing)
             hint = (" — proyecto de la plantilla: los secretos van como variables de entorno (dfa)"
@@ -233,6 +274,27 @@ class Config:
                               + " (ver docs/guides/environment-configuration.md)")
         if "base_url" in names and not re.match(r"^https?://[^\s]+[^/\s]$", self.base_url):
             raise DeployError(f"N8N_BASE_URL debe ser una URL http(s) sin barra final: {self.base_url}")
+
+    def check_databases(self):
+        """PROJECT_CODE y, en local, el prefijo de las bases (N8N-MULTIPROYECTO)."""
+        if not self.project_code:
+            raise DeployError("falta PROJECT_CODE, el código del proyecto: va en el nombre de sus workflows y en cada documento "
+                              "de la base de control. La plantilla lo pone en el .env sin prefijo de rama (PROJECT_CODE=SB7).")
+        if not PROJECT_CODE_RULE.match(self.project_code):
+            raise DeployError(f"PROJECT_CODE \"{self.project_code}\" no vale: mayúsculas y números, de 2 a 10, empezando por letra.")
+        if self.branch == "local":
+            if not self.db_prefix:
+                raise DeployError("falta LOCAL__DATABASE_PREFIX: en local el clúster dummy es de todos los proyectos y cada base "
+                                  "lleva delante el del proyecto (LOCAL__DATABASE_PREFIX=<proyecto>_ da <proyecto>_dataFAST).")
+            if not PREFIX_RULE.match(self.db_prefix):
+                raise DeployError(f"LOCAL__DATABASE_PREFIX \"{self.db_prefix}\" no vale: letras, números, _ y -, hasta 30.")
+
+    def real_db(self, logical):
+        """Nombre real de una base en esta rama: el lógico, con el prefijo en local."""
+        name = self.db_prefix + logical
+        if len(name.encode()) > 63:
+            raise DeployError(f"la base {name} pasa de 63 bytes, el límite de MongoDB: acorta el prefijo o la database del módulo.")
+        return name
 
 
 # ---------------------------------------------------------------- n8n
@@ -273,13 +335,22 @@ class N8nApi:
                 return 200, items
 
 
-def resolve_credentials(cfg, api, needed, warnings):
-    """Referencias {tipo: {id, name}} por nombre en ese n8n (D11); si la API no lista credenciales, el ID del .env."""
+def list_credentials(api, warnings):
+    """(se pueden listar, credenciales de ese n8n). n8n 1.89 no las lista (HTTP 405): entonces van los IDs del .env."""
+    if not api:
+        return False, []
+    status, creds = api.list_all("/credentials")
+    if status != 200:
+        warnings.append(f"la API de este n8n no lista credenciales (HTTP {status}): se usan los IDs del .env "
+                        f"(N8N_MONGO_CRED_ID_<BASE> y N8N_<TIPO>_CRED_ID)")
+        return False, []
+    return True, creds
+
+
+def resolve_credentials(cfg, api, needed, warnings, listed, creds):
+    """Referencias {tipo: {id, name}} de las credenciales que no son de MongoDB (n8nApi, gmailOAuth2): por nombre en
+    ese n8n (D11); si la API no lista credenciales, el ID del .env."""
     names = {t: cfg.get(f"N8N_{CRED_TYPES[t]}_CRED_NAME") for t in needed if t in CRED_TYPES}
-    status, creds = api.list_all("/credentials") if api else (0, [])
-    listed = status == 200
-    if api and not listed:
-        warnings.append(f"la API de este n8n no lista credenciales (HTTP {status}): se usan los N8N_<TIPO>_CRED_ID del .env")
     refs, missing = {}, []
     for ctype, name in names.items():
         var = CRED_TYPES[ctype]
@@ -305,6 +376,82 @@ def resolve_credentials(cfg, api, needed, warnings):
             missing.append(f"la credencial '{name}' ({ctype}) no existe en ese n8n" if listed else f"N8N_{var}_CRED_ID")
     if missing:
         raise DeployError("credenciales sin resolver: " + "; ".join(missing))
+    return refs
+
+
+def mongo_cred_var(base):
+    """Variable con el ID de la credencial de una base: N8N_MONGO_CRED_ID_<BASE> (nombre lógico en mayúsculas)."""
+    return "N8N_MONGO_CRED_ID_" + re.sub(r"[^A-Z0-9]", "_", base.upper())
+
+
+def mongo_cred_name(cfg, base):
+    """Nombre de la credencial de una base en ese n8n: <PROJECT_CODE> · MongoDB · <base real> (decisión 2)."""
+    return f"{cfg.project_code} · MongoDB · {cfg.real_db(base)}"
+
+
+def credentials_in_workflows(existing):
+    """{id: {nombres}} de las credenciales mongoDb que usan los workflows que ya están en ese n8n."""
+    seen = {}
+    for w in existing:
+        for node in w.get("nodes") or []:
+            c = (node.get("credentials") or {}).get("mongoDb")
+            if isinstance(c, dict) and c.get("id"):
+                seen.setdefault(str(c["id"]), set()).add(c.get("name") or "")
+    return seen
+
+
+def resolve_mongo_credentials(cfg, api, bases, existing, warnings, listed, creds):
+    """{base lógica: {id, name}}: una credencial por base (N8N-MULTIPROYECTO, decisión 1). El nombre lo fija dataFAST;
+    el ID sale de la lista de credenciales si ese n8n la da, y si no de N8N_MONGO_CRED_ID_<BASE>. Comprobación cruzada:
+    si los workflows de ese n8n usan ese ID con el nombre de otra base de dataFAST, se detiene. Si falta alguna, dice
+    cuál crear. Nunca crea credenciales."""
+    prefix = branch_prefix(cfg.branch)
+    var_of = {}
+    for b in sorted(bases):
+        v = mongo_cred_var(b)
+        clash = [o for o, x in var_of.items() if x == v]
+        if clash:
+            raise DeployError(f"las bases {clash[0]} y {b} comparten la variable {v}: cambia la database de uno de los módulos.")
+        var_of[b] = v
+    by_id = {str(c.get("id")): c for c in creds} if listed else {}
+    refs, missing = {}, []
+    for b in sorted(bases):
+        name, var = mongo_cred_name(cfg, b), var_of[b]
+        if listed:
+            match = [c for c in creds if c.get("name") == name and c.get("type") == "mongoDb"]
+            if len(match) > 1:
+                raise DeployError(f"hay {len(match)} credenciales «{name}» en ese n8n: deja una.")
+            if match:
+                refs[b] = {"id": str(match[0]["id"]), "name": name}
+                continue
+        cid = cfg.get(var)
+        if cid:
+            if listed and cid not in by_id:
+                raise DeployError(f"{var}={cid}: ese n8n no tiene ninguna credencial con ese ID.")
+            if listed and by_id[cid].get("name") != name:
+                raise DeployError(f"{var}={cid} es, en ese n8n, la credencial «{by_id[cid].get('name')}»: renómbrala a «{name}» "
+                                  f"si es la de la base {cfg.real_db(b)}, o corrige el ID.")
+            refs[b] = {"id": cid, "name": name}
+        elif api is None:  # dry-run: se muestra el nombre; el ID se resuelve al desplegar
+            refs[b] = {"id": "<por resolver>", "name": name}
+        else:
+            missing.append(f"falta la credencial de la base {cfg.real_db(b)}: créala en n8n con el nombre «{name}» y pon su ID "
+                           f"en {prefix}{var}")
+    if missing:
+        raise DeployError("credenciales de MongoDB sin resolver (una por base, N8N-MULTIPROYECTO):\n  - " + "\n  - ".join(missing))
+    owner = {}
+    for b, r in refs.items():
+        if r["id"] in owner and not r["id"].startswith("<"):
+            raise DeployError(f"{var_of[owner[r['id']]]} y {var_of[b]} tienen el mismo ID ({r['id']}): cada base necesita su credencial.")
+        owner[r["id"]] = b
+    seen = credentials_in_workflows(existing)
+    for b, r in sorted(refs.items()):
+        for other in sorted(seen.get(r["id"], set()) - {r["name"]}):
+            if DATAFAST_CRED_NAME.match(other):
+                raise DeployError(f"{var_of[b]}={r['id']} es, en los workflows de ese n8n, la credencial «{other}», no «{r['name']}»: "
+                                  f"ese ID es el de otra base. Revisa {prefix}{var_of[b]}.")
+            warnings.append(f"el ID {r['id']} ({var_of[b]}) aparece en workflows de ese n8n con el nombre «{other}»: si es la "
+                            f"credencial de {cfg.real_db(b)} con un nombre anterior, renómbrala en n8n a «{r['name']}»")
     return refs
 
 
@@ -347,58 +494,141 @@ def select_processes(cfg, processes, modules):
     return sorted(set(chosen))
 
 
-def collect_workflows(cfg, only):
-    """[(origen relativo, nombre, workflow)] en orden de despliegue."""
+def read_flat_yaml(path):
+    """Claves de primer nivel con valor escalar de un YAML sencillo (module.yaml, dataFAST/workflows.yaml)."""
+    out = {}
+    for raw in path.read_text().splitlines():
+        m = re.match(r"^([A-Za-z_][\w.-]*)\s*:\s*(.*)$", raw)
+        if not m:
+            continue
+        value, quote = m.group(2), None
+        for i, ch in enumerate(value):
+            if quote:
+                quote = None if ch == quote else quote
+            elif ch in "\"'":
+                quote = ch
+            elif ch == "#" and (i == 0 or value[i - 1].isspace()):
+                value = value[:i]
+                break
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        out[m.group(1)] = value
+    return out
+
+
+def process_database(cfg, proc_dir):
+    """Base operativa (nombre lógico) de un proceso: la database de su Datafastprocess.json, que build_project.js toma
+    de su module.yaml o process.yaml (N8N-MULTIPROYECTO)."""
+    cache = cfg.__dict__.setdefault("_databases", {})
+    if proc_dir in cache:
+        return cache[proc_dir]
+    f = proc_dir / "dataFAST" / "Datafastprocess.json"
+    rel = f.relative_to(cfg.project)
+    docs = load_json(f) if f.exists() else []
+    dbs = {d.get("database") or "" for d in docs}
+    if not docs or "" in dbs:
+        raise DeployError(f"{rel} no tiene database (N8N-MULTIPROYECTO): declara la base del módulo en su module.yaml "
+                          f"(database: <base>) y regenera con build_project.js.")
+    if len(dbs) > 1:
+        raise DeployError(f"{rel}: más de una database ({', '.join(sorted(dbs))}).")
+    base = dbs.pop()
+    if not DATABASE_RULE.match(base) or base.lower() == CONTROL_DATABASE.lower():
+        raise DeployError(f"{rel}: database \"{base}\" no vale (letras, números, _ y -; no puede ser {CONTROL_DATABASE}).")
+    cache[proc_dir] = base
+    return base
+
+
+def project_databases(cfg):
+    """Bases operativas (lógicas) que declaran los procesos del proyecto."""
+    return sorted({process_database(cfg, d) for d in process_dirs(cfg)})
+
+
+def load_workflow(path, default_name):
+    wf = load_json(path)
+    wf["name"] = wf.get("name") or default_name
+    return wf
+
+
+def project_workflows(cfg):
+    """Panel de control y workflows del proyecto entero: [(origen, workflow, base operativa o None)]. Los que tienen nodos
+    operativos declaran su base en dataFAST/workflows.yaml (<archivo sin .json>: <base>; el panel, control: <base>);
+    mientras no la declaren, el despliegue se detiene (decisión 4)."""
+    path = cfg.project / WORKFLOWS_YAML
+    declared = read_flat_yaml(path) if path.exists() else {}
+    entries = []
+    control = cfg.project / "dataFAST" / "control.json"
+    if control.exists():
+        entries.append(("dataFAST/control.json", "control", load_workflow(control, f"{cfg.project.name}_control")))
+    for f in sorted((cfg.project / "dataFAST" / "workflows").glob("*.json")):
+        entries.append((str(f.relative_to(cfg.project)), f.stem, load_workflow(f, f.stem)))
+    found, errors = [], []
+    for source, key, wf in entries:
+        operational = patch.mongo_classes(wf)["operational"]
+        base = None
+        if operational:
+            base = declared.get(key)
+            shown = ", ".join(operational[:3]) + ("…" if len(operational) > 3 else "")
+            if not base:
+                errors.append(f"{source} tiene nodos de una base operativa ({shown}): declara su base en {WORKFLOWS_YAML} "
+                              f"(una línea «{key}: <base>»)")
+            elif not DATABASE_RULE.match(base) or base.lower() == CONTROL_DATABASE.lower():
+                errors.append(f"{WORKFLOWS_YAML}: «{key}: {base}» no es un nombre de base válido")
+        found.append((source, wf, base))
+    if errors:
+        raise DeployError("workflows del proyecto sin base operativa (N8N-MULTIPROYECTO):\n  - " + "\n  - ".join(errors))
+    return found
+
+
+def collect_workflows(cfg, mode, only):
+    """[(origen relativo, nombre, workflow, base operativa lógica o None)] en orden de despliegue.
+    mode "general": generales, un collection_management por base, panel de control y workflows del proyecto entero.
+    mode "process": los ejecutores (o con only "test", los workflows de prueba) de la selección o de todos los procesos."""
     items = []
-    selection = getattr(cfg, "selection", None)
-    if selection is not None:
-        if only == "general":
-            raise DeployError("--only general no se combina con --process ni --module.")
-        sub = "test" if only == "test" else "workflows"
-        for d in selection:
-            for f in sorted((d / "dataFAST" / sub).glob("*.json")):
-                wf = load_json(f)
-                wf["name"] = wf.get("name") or f.stem
-                items.append((str(f.relative_to(cfg.project)), wf["name"], wf))
-        return items
-    if only == "test":
-        for f in sorted((cfg.project / "src").glob("*/*/dataFAST/test/*.json")):
-            wf = load_json(f)
-            wf["name"] = wf.get("name") or f.stem
-            items.append((str(f.relative_to(cfg.project)), wf["name"], wf))
-        return items
-    if only in (None, "general"):
+    if mode == "general":
+        bases = project_databases(cfg)
+        if not bases:
+            cfg.alias_warnings.append("ningún proceso declara base operativa: no se despliega ningún collection_management")
         for rel, name in GENERALS:
             wf = load_json(REPO / rel)
             wf["name"] = name or wf.get("name")
-            items.append((f"dataFAST/{rel}", wf["name"], wf))
-    if only in (None, "process"):
-        for f in sorted((cfg.project / "src").glob("*/*/dataFAST/workflows/*.json")):
-            wf = load_json(f)
-            wf["name"] = wf.get("name") or f.stem
-            items.append((str(f.relative_to(cfg.project)), wf["name"], wf))
-        control = cfg.project / "dataFAST" / "control.json"
-        if control.exists():
-            wf = load_json(control)
-            wf["name"] = wf.get("name") or f"{cfg.project.name}_control"
-            items.append(("dataFAST/control.json", wf["name"], wf))
-        # Workflows del proyecto entero (p. ej. copias de workflows/templates/marketing/): se despliegan
-        # con el mismo parcheo que el resto (credenciales, errorWorkflow, URL interna)
-        for f in sorted((cfg.project / "dataFAST" / "workflows").glob("*.json")):
-            wf = load_json(f)
-            wf["name"] = wf.get("name") or f.stem
-            items.append((str(f.relative_to(cfg.project)), wf["name"], wf))
-    names = [n for _, n, _ in items]
+            if wf["name"] == patch.COLLECTION_MANAGEMENT_NAME:
+                for b in bases:
+                    copy_ = patch.collection_management_for(wf, b)
+                    items.append((f"dataFAST/{rel}", copy_["name"], copy_, b))
+                continue
+            items.append((f"dataFAST/{rel}", wf["name"], wf, None))
+        for source, wf, base in project_workflows(cfg):
+            items.append((source, wf["name"], wf, base))
+    else:
+        sub = "test" if only == "test" else "workflows"
+        for d in (cfg.selection if cfg.selection is not None else process_dirs(cfg)):
+            base = process_database(cfg, d)
+            for f in sorted((d / "dataFAST" / sub).glob("*.json")):
+                wf = load_workflow(f, f.stem)
+                items.append((str(f.relative_to(cfg.project)), wf["name"], wf, base))
+    names = [n for _, n, _, _ in items]
     dup = sorted({n for n in names if names.count(n) > 1})
     if dup:
         raise DeployError("nombres de workflow repetidos (el despliegue es por nombre exacto): " + ", ".join(dup))
+    errors = []
+    for source, name, wf, base in items:
+        cls = patch.mongo_classes(wf)
+        if cls["mixed"]:
+            errors.append(f"{name}: {', '.join(cls['mixed'])} mezcla colecciones de control y de una base operativa; "
+                          f"un nodo trabaja en una sola base")
+        if cls["operational"] and not base:
+            errors.append(f"{name} ({source}) tiene nodos de una base operativa ({', '.join(cls['operational'][:3])}) y "
+                          f"no es de ninguna")
+    if errors:
+        raise DeployError("nodos MongoDB sin base clara:\n  - " + "\n  - ".join(errors))
     return items
 
 
 def pre_t51_names(items):
     """{nombre anterior a T51: (nombre nuevo, es de prueba)}: <módulo>_<proceso> y <módulo>_<proceso>_test_<op>."""
     out = {}
-    for source, name, _ in items:
+    for source, name, *_ in items:
         m = PROCESS_SOURCE.match(source.replace(os.sep, "/"))
         if not m:
             continue
@@ -410,13 +640,21 @@ def pre_t51_names(items):
 
 
 def seed_documents(cfg):
+    """Blueprints de la selección (o de todos los procesos) con la webhookUrl del ambiente. Un CollectionManagement
+    llama a la copia de collection_management de su base operativa."""
     docs = []
-    selection = getattr(cfg, "selection", None)
-    files = sorted((cfg.project / "src").glob("*/*/dataFAST/Datafastprocess.json")) if selection is None else \
-        [d / "dataFAST" / "Datafastprocess.json" for d in selection if (d / "dataFAST" / "Datafastprocess.json").exists()]
-    for f in files:
+    for d in (cfg.selection if cfg.selection is not None else process_dirs(cfg)):
+        f = d / "dataFAST" / "Datafastprocess.json"
+        if not f.exists():
+            continue
+        base = process_database(cfg, d)
         for doc in load_json(f):
+            if doc.get("projectCode") != cfg.project_code:
+                raise DeployError(f"{f.relative_to(cfg.project)}: projectCode {doc.get('projectCode')!r} no es el PROJECT_CODE "
+                                  f"de la rama ({cfg.project_code}): regenera con build_project.js.")
             route = LAUNCHER_PATHS.get(doc.get("processType"), LAUNCHER_PATHS["DailyExecution"])
+            if doc.get("processType") == "CollectionManagement":
+                route = f"{route}-{base}"
             doc["webhookUrl"] = f"{cfg.base_url}/webhook/{route}"
             docs.append(doc)
     return docs
@@ -451,45 +689,123 @@ def ensure_ignored(cfg):
 
 # ---------------------------------------------------------------- MongoDB
 
-def mongosh(cfg, script, extra_eval=""):
-    db_eval = f"db = db.getSiblingDB({json.dumps(cfg.mongo_db)}); " if cfg.mongo_db else ""
+def mongosh(cfg, script, extra_eval="", database=None):
+    """Ejecuta un script de mongosh en una base del clúster de la rama (por defecto, la de control)."""
+    db_eval = f"db = db.getSiblingDB({json.dumps(database or cfg.control_db)}); "
     cmd = ["mongosh", cfg.mongo_uri, "--quiet", "--eval", db_eval + extra_eval + "void 0", "--file", str(script)]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True)
     except OSError:
         raise DeployError("mongosh no está instalado o no está en el PATH.")
-    out = (r.stdout + r.stderr).replace(cfg.mongo_uri, "<DATAFAST_MONGO_URI>")
+    out = (r.stdout + r.stderr).replace(cfg.mongo_uri, "<MONGODB_URI>")
     if r.returncode != 0:
         raise DeployError(f"mongosh falló con {script.name}:\n{out[-2000:]}")
     return out
 
 
-def deploy_mongo(cfg, result):
-    docs = seed_documents(cfg)
-    result["mongo"] = {"validators": "apply_validators.js", "datafastprocess": [d["processName"] for d in docs]}
+def tagged_json(out, tag, script):
+    line = next((ln for ln in out.splitlines() if ln.startswith(tag + " ")), None)
+    if not line:
+        raise DeployError(f"{script}: no devolvió su resultado:\n{out[-800:]}")
+    return json.loads(line[len(tag) + 1:])
+
+
+def check_control_base(cfg, need_collections):
+    """Antes de escribir (N8N-MULTIPROYECTO): la base de control es de un solo proyecto. Se detiene si tiene documentos
+    de otro, o sin projectCode (datos anteriores sin migrar, decisión 5); en un despliegue de procesos, también si
+    todavía no tiene las colecciones (falta el general)."""
+    script = Path(__file__).with_name("check_control_base.js")
+    info = tagged_json(mongosh(cfg, script, f"const PROJECT_CODE = {json.dumps(cfg.project_code)}; "), "CONTROL_BASE", script.name)
+    foreign, unmarked = {}, {}
+    for coll, v in info.items():
+        for o in v.get("others", []):
+            if o.get("projectCode") in (None, ""):
+                unmarked[coll] = unmarked.get(coll, 0) + o["n"]
+            else:
+                foreign[str(o["projectCode"])] = foreign.get(str(o["projectCode"]), 0) + o["n"]
+    if foreign:
+        raise DeployError(f"la base de control {cfg.control_db} tiene documentos de otro proyecto ("
+                          + ", ".join(f"{c}: {n}" for c, n in sorted(foreign.items()))
+                          + f"); es la de {cfg.project_code} y no se mezcla. Revisa MONGODB_URI"
+                          + (" y LOCAL__DATABASE_PREFIX." if cfg.branch == "local" else "."))
+    if unmarked:
+        raise DeployError(f"la base de control {cfg.control_db} tiene documentos sin projectCode ("
+                          + ", ".join(f"{c}: {n}" for c, n in sorted(unmarked.items()))
+                          + "): datos anteriores a N8N-MULTIPROYECTO. Cópialos con la migración, que les pone el código "
+                          "(deploy.py --migrate-control --from <base vieja>; docs/guides/migracion-base-de-control.md).")
+    if need_collections and not info.get("Datafastprocess", {}).get("exists"):
+        raise DeployError(f"la base de control {cfg.control_db} todavía no tiene las colecciones de dataFAST: falta el despliegue "
+                          f"general. Hazlo antes con --general (deploy/README.md).")
+    print(f"  base de control {cfg.control_db}: de {cfg.project_code}, sin documentos de otros proyectos")
+
+
+def deploy_mongo(cfg, mode, result):
     print(f"\n--- MongoDB {'(dry-run) ' if cfg.dry_run else ''}---")
-    print("  colecciones: apply_validators.js (crea las que faltan, nunca drop())")
+    if mode == "general":
+        result["mongo"] = {"database": cfg.control_db, "validators": "apply_validators.js"}
+        print(f"  base de control {cfg.control_db}: apply_validators.js (crea las colecciones que faltan, nunca drop())")
+        if not cfg.dry_run:
+            print(mongosh(cfg, REPO / "collections" / "scripts" / "apply_validators.js").strip("\n"))
+        return
+    docs = seed_documents(cfg)
+    result["mongo"] = {"database": cfg.control_db, "datafastprocess": [d["processName"] for d in docs]}
     for d in docs:
-        print(f"  Datafastprocess upsert: {d['processName']}  webhookUrl={d['webhookUrl']}")
+        print(f"  Datafastprocess upsert: {d['processName']}  database={d.get('database')}  webhookUrl={d['webhookUrl']}")
     if cfg.dry_run:
         return
-    cfg.require("mongo_uri")
-    print(mongosh(cfg, REPO / "collections" / "scripts" / "apply_validators.js").strip())
     with tempfile.NamedTemporaryFile("w", suffix=".json", dir=cfg.out_dir, delete=False) as tmp:
         json.dump(docs, tmp)
     try:
         out = mongosh(cfg, Path(__file__).with_name("seed_datafastprocess.js"), f"const SEED_FILE = {json.dumps(tmp.name)}; ")
     finally:
         os.unlink(tmp.name)
-    print(out.strip())
+    print(out.strip("\n"))
+
+
+def migrate_control(cfg, from_db, apply):
+    """--migrate-control: copia a la base de control los Datafast* de la base vieja del proyecto, con su projectCode, y
+    Databasecollection a las bases operativas que no lo tienen. Por defecto solo cuenta; con --yes escribe. Nunca borra."""
+    if not from_db:
+        raise DeployError("--migrate-control necesita --from <base>: la base vieja del proyecto, con su nombre real "
+                          "(p. ej. piloto_suiche7b_dummy).")
+    if not re.match(r"^[A-Za-z0-9_-]{1,63}$", from_db):
+        raise DeployError(f"--from \"{from_db}\" no es un nombre de base válido.")
+    operational = [cfg.real_db(b) for b in project_databases(cfg)]
+    print("==================================================")
+    print(f"  dataFAST — migración a la base de control  rama={cfg.branch}  proyecto={cfg.project_code}")
+    if from_db == cfg.control_db:
+        print(f"  {from_db} es la propia base de control: solo marca con {cfg.project_code} sus documentos sin projectCode")
+    else:
+        print(f"  de {from_db} a {cfg.control_db} (y marca con {cfg.project_code} los que allí ya no tengan projectCode)")
+    print(f"  Databasecollection a: {', '.join(operational) or '(ningún módulo declara base)'}")
+    print(f"  {'ESCRIBE (--yes)' if apply else 'SOLO CUENTA: repite con --yes para copiar'}; nunca borra nada")
+    print("==================================================")
+    if cfg.dry_run:
+        print("  dry-run: no se conecta a MongoDB")
+        return {"dryRun": True}
+    cfg.require("mongo_uri")
+    script = REPO / "collections" / "scripts" / "migrate_control_base.js"
+    consts = (f"const FROM_DB = {json.dumps(from_db)}; const TO_DB = {json.dumps(cfg.control_db)}; "
+              f"const PROJECT_CODE = {json.dumps(cfg.project_code)}; const OPERATIONAL_DBS = {json.dumps(operational)}; "
+              f"const APPLY = {json.dumps(bool(apply))}; ")
+    out = mongosh(cfg, script, consts, database=from_db)
+    print("\n".join(ln for ln in out.splitlines() if not ln.startswith("MIGRATION_REPORT ")).strip("\n"))
+    report = tagged_json(out, "MIGRATION_REPORT", script.name)
+    invalid = {c: v["invalid"] for c, v in report.get("collections", {}).items() if v.get("invalid")}
+    if invalid:
+        cfg.alias_warnings.append("no se copiaron documentos que no cumplen el validador de la base de control ("
+                                  + ", ".join(f"{c}: {n}" for c, n in sorted(invalid.items()))
+                                  + f"): siguen en {from_db}; corrígelos allí y repite, o déjalos si ya no hacen falta")
+    return report
 
 
 # ---------------------------------------------------------------- workflows
 
-def deploy_workflows(cfg, only, result, warnings):
-    items = collect_workflows(cfg, only)
+def prepare_n8n(cfg, mode, only, items, warnings):
+    """Lo que se comprueba en n8n antes de escribir nada: workflows con nombre anterior, que estén los generales (en
+    un despliegue de procesos) y las credenciales de cada base. Devuelve el contexto para send_workflows."""
     api = None if cfg.dry_run else N8nApi(cfg.api_url, cfg.api_key)
-    ids_by_name = {}
+    ids_by_name, existing = {}, []
     if api:
         status, existing = api.list_all("/workflows")
         if status != 200:
@@ -520,19 +836,52 @@ def deploy_workflows(cfg, only, result, warnings):
         if old_test:
             warnings.append("siguen en ese n8n workflows de prueba con el nombre anterior a T51: " + ", ".join(old_test)
                             + ". No tienen webhook y no estorban; bórralos en n8n cuando quieras.")
+        if mode == "process" and only != "test":
+            missing = [n for n in GENERAL_NAMES if n not in ids_by_name]
+            if missing:
+                raise DeployError("ese n8n no tiene los workflows generales (" + ", ".join(missing) + "): falta el despliegue "
+                                  "general. Hazlo antes con --general (deploy/README.md).")
+        if mode == "process":
+            for b in sorted({b for *_, b in items if b}):
+                if f"{patch.COLLECTION_MANAGEMENT_NAME}_{b}" not in ids_by_name:
+                    warnings.append(f"ese n8n no tiene {patch.COLLECTION_MANAGEMENT_NAME}_{b}, el de la base {cfg.real_db(b)}: "
+                                    f"sale en el próximo despliegue general (--general)")
 
-    needed = sorted({t for _, _, wf in items for t in patch.credential_types(wf)})
-    credentials = resolve_credentials(cfg, api, needed, warnings)
+    needed = sorted({t for _, _, wf, _ in items for t in patch.credential_types(wf)})
+    listed, creds = list_credentials(api, warnings)
+    credentials = resolve_credentials(cfg, api, [t for t in needed if t != "mongoDb"], warnings, listed, creds)
+    mongo_refs = {}
+    if "mongoDb" in needed:
+        bases = set()
+        for _, _, wf, base in items:
+            cls = patch.mongo_classes(wf)
+            if cls["control"]:
+                bases.add(CONTROL_DATABASE)
+            if cls["operational"]:
+                bases.add(base)
+        mongo_refs = resolve_mongo_credentials(cfg, api, bases, existing, warnings, listed, creds)
+        for b in sorted(mongo_refs):
+            print(f"  credencial de {cfg.real_db(b)}: «{mongo_refs[b]['name']}» id={mongo_refs[b]['id']}")
+    return {"api": api, "ids_by_name": ids_by_name, "credentials": credentials, "mongo": mongo_refs}
+
+
+def send_workflows(cfg, items, ctx, result, warnings):
+    api, ids_by_name, credentials, mongo_refs = ctx["api"], ctx["ids_by_name"], ctx["credentials"], ctx["mongo"]
     error_id = ids_by_name.get(patch.ERROR_HANDLER_NAME)
-
     wf_dir = cfg.out_dir / "workflows"
     wf_dir.mkdir(parents=True, exist_ok=True)
     print(f"\n--- n8n {'(dry-run) ' if cfg.dry_run else ''}{cfg.api_url} ---")
 
-    def patched(wf):
-        return patch.patch_for_environment(
-            wf, base_url=cfg.base_url, credentials=credentials,
-            error_workflow_id=error_id or "<ID del ErrorHandler>", ids_by_name=ids_by_name, local=cfg.local)
+    def patched(wf, base):
+        mongo = None
+        if mongo_refs:
+            mongo = {"control": mongo_refs.get(CONTROL_DATABASE), "operational": mongo_refs.get(base) if base else None}
+        try:
+            return patch.patch_for_environment(
+                wf, base_url=cfg.base_url, credentials=credentials, mongo_credentials=mongo,
+                error_workflow_id=error_id or "<ID del ErrorHandler>", ids_by_name=ids_by_name, local=cfg.local)
+        except patch.PatchError as e:
+            raise DeployError(str(e))
 
     def send(name, copy_, existing_id):
         method, path = ("PUT", f"/workflows/{existing_id}") if existing_id else ("POST", "/workflows")
@@ -547,15 +896,19 @@ def deploy_workflows(cfg, only, result, warnings):
             err = None if active else f"HTTP {st}: {ab.get('message', '')}"[:300]
         return body["id"], active, err
 
+    # Antes de enviar nada: que todos se puedan parchear (credencial de su base)
+    for _, _, wf, base in items:
+        patched(wf, base)
+
     pending = []  # workflows que llaman a otro que todavía no estaba en ese n8n
-    for source, name, wf in items:
+    for source, name, wf, base in items:
         if not cfg.dry_run and not error_id and name != patch.ERROR_HANDLER_NAME and "errorWorkflow" in wf.get("settings", {}):
-            raise DeployError(f"{name}: el ErrorHandler no está en ese n8n. Despliega primero los generales (sin --only process).")
-        copy_, changes, warns = patched(wf)
+            raise DeployError(f"{name}: el ErrorHandler no está en ese n8n. Despliega primero los generales (--general).")
+        copy_, changes, warns = patched(wf, base)
         missing = [w for w in warns if "no está en ese n8n" in w]
         warnings += [w for w in warns if w not in missing]
         (wf_dir / f"{name}.json").write_text(json.dumps(copy_, indent=2, ensure_ascii=False) + "\n")
-        entry = {"name": name, "source": source, "changes": len(changes)}
+        entry = {"name": name, "source": source, "changes": len(changes), "database": cfg.real_db(base) if base else None}
         if cfg.dry_run:
             entry.update(action="dry-run", id=ids_by_name.get(name), activate=patch.needs_activation(copy_))
             print(f"  [dry-run] {name}  ({len(changes)} cambios, {'PUT' if name in ids_by_name else 'POST'}, activar={entry['activate']})")
@@ -571,20 +924,20 @@ def deploy_workflows(cfg, only, result, warnings):
             entry["activationError"] = err
             warnings.append(f"{name}: no se pudo activar ({err})")
         if missing:
-            pending.append((name, wf, entry))
+            pending.append((name, wf, base, entry))
         print(f"  [OK] {name} → {entry['action']}  id={wid}  activo={active}")
         result["workflows"].append(entry)
 
     # Segunda pasada: los que llamaban a un workflow creado después en esta misma ejecución
-    for name, wf, entry in pending:
-        copy_, _, warns = patched(wf)
+    for name, wf, base, entry in pending:
+        copy_, _, warns = patched(wf, base)
         warnings += warns
         (wf_dir / f"{name}.json").write_text(json.dumps(copy_, indent=2, ensure_ascii=False) + "\n")
         _, entry["active"], _ = send(name, copy_, ids_by_name[name])
         print(f"  [OK] {name} → referencias resueltas")
     if cfg.dry_run:
-        warnings += [w for _, _, wf in items for w in patched(wf)[2] if "no está en ese n8n" in w and not
-                     any(n == w.split("'")[1] for _, n, _ in items)]
+        warnings += [w for _, _, wf, base in items for w in patched(wf, base)[2] if "no está en ese n8n" in w and not
+                     any(n == w.split("'")[1] for _, n, _, _ in items)]
 
 
 def update_workflow_index(cfg, result):
@@ -613,34 +966,61 @@ def main(argv=None):
     ap.add_argument("--branch", help="rama/ambiente (por defecto, la rama actual del proyecto)")
     ap.add_argument("--env-file", help="archivo de variables (por defecto, <proyecto>/.env)")
     ap.add_argument("--dry-run", action="store_true", help="muestra lo que haría; no llama a n8n ni a MongoDB")
-    ap.add_argument("--only", choices=["general", "process", "mongo", "test"])
+    ap.add_argument("--general", action="store_true",
+                    help="el despliegue general: workflows generales, collection_management por base, panel de control, "
+                         "workflows del proyecto entero y colecciones de control. Solo al configurar el proyecto o al "
+                         "subir de versión de dataFAST")
+    ap.add_argument("--only", choices=["general", "process", "mongo", "test"],
+                    help="process: solo ejecutores; mongo: solo MongoDB; test: workflows de prueba (general = --general)")
     ap.add_argument("--process", action="append", metavar="NOMBRE",
                     help="solo este proceso: su nombre, <módulo>/<proceso> o src/<módulo>/<proceso> (repetible)")
     ap.add_argument("--module", action="append", metavar="NOMBRE", help="solo los procesos de este módulo (repetible)")
-    ap.add_argument("--skip-mongo", action="store_true", help="no toca MongoDB (pasos 1 y 2)")
+    ap.add_argument("--skip-mongo", action="store_true", help="no toca MongoDB (ni su comprobación)")
     ap.add_argument("--allow-legacy", action="store_true",
                     help="despliega aunque ese n8n tenga workflows Sidis_* anteriores al renombrado, o ejecutores con "
                          "el nombre anterior al código del proyecto (T51), ya inactivos")
     ap.add_argument("--skip-check", action="store_true", help="no comprueba que lo generado esté al día")
     ap.add_argument("--result", help="copia del registro del despliegue en esta ruta")
+    ap.add_argument("--migrate-control", action="store_true",
+                    help="copia a la base de control los Datafast* de la base vieja (--from); solo cuenta sin --yes; nunca borra")
+    ap.add_argument("--from", dest="from_db", metavar="BASE", help="--migrate-control: la base vieja, con su nombre real")
+    ap.add_argument("--yes", action="store_true", help="--migrate-control: copia de verdad")
     args = ap.parse_args(argv)
 
     started = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     try:
         cfg = Config(Path(args.project).resolve(), args.branch, args.dry_run, args.env_file)
-        cfg.require("base_url") if args.dry_run else cfg.require("api_url", "base_url", "api_key")
+        cfg.check_databases()
         cfg.allow_legacy = args.allow_legacy
+        if args.migrate_control:
+            ensure_deploy_dir(cfg)
+            ensure_ignored(cfg)
+            report = migrate_control(cfg, args.from_db, args.yes)
+            (cfg.out_dir / "migrate-control.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+            for w in sorted(set(cfg.alias_warnings)):
+                print(f"  AVISO: {w}")
+            print(f"\nRegistro: {(cfg.out_dir / 'migrate-control.json').relative_to(cfg.project)}")
+            return 0
+        cfg.require("base_url") if args.dry_run else cfg.require("api_url", "base_url", "api_key")
+        general = args.general or args.only == "general"
+        if args.only == "general":
+            cfg.alias_warnings.append("--only general es el nombre anterior de --general")
+        only = None if args.only == "general" else args.only
         cfg.selection = select_processes(cfg, args.process, args.module)
-        if cfg.selection is not None and args.only == "general":
-            raise DeployError("--only general no se combina con --process ni --module.")
+        if general and cfg.selection is not None:
+            raise DeployError("--general no se combina con --process ni --module: el despliegue general no toca procesos.")
+        if general and only in ("process", "test"):
+            raise DeployError(f"--general no se combina con --only {only}: los procesos van en un despliegue sin --general.")
+        mode = "general" if general else "process"
         ensure_deploy_dir(cfg)
         ensure_ignored(cfg)
         commit = git(REPO, "rev-parse", "HEAD")
         dirty = bool(git(REPO, "status", "--porcelain"))
         print("==================================================")
         compat = "  (nodos para n8n 1.89)" if cfg.local else ""
-        print(f"  dataFAST — despliegue  rama={cfg.branch}{compat}")
+        print(f"  dataFAST — despliegue {'GENERAL' if general else 'de procesos'}  rama={cfg.branch}{compat}")
         print(f"  n8n: {cfg.api_url or '-'}   URL interna: {cfg.base_url}")
+        print(f"  proyecto {cfg.project_code}   base de control: {cfg.control_db}")
         print(f"  dataFAST {commit[:12] or '?'}{' (con cambios sin commit)' if dirty else ''}")
         if cfg.dry_run:
             print("  MODO DRY-RUN: no se llama a n8n ni a MongoDB")
@@ -653,8 +1033,7 @@ def main(argv=None):
             targets = [None] if cfg.selection is None else [str(d.relative_to(cfg.project)) for d in cfg.selection]
             # El código del proyecto que resuelve el despliegue (también con --env-file): build_project.js lo exige
             check_env = dict(os.environ)
-            if cfg.get("PROJECT_CODE"):
-                check_env["PROJECT_CODE"] = cfg.get("PROJECT_CODE")
+            check_env["PROJECT_CODE"] = cfg.project_code
             for target in targets:
                 cmd = ["node", str(REPO / "deploy" / "build" / "build_project.js"), "--project", str(cfg.project), "--check"]
                 r = subprocess.run(cmd + (["--process", target] if target else []), capture_output=True, text=True,
@@ -664,15 +1043,25 @@ def main(argv=None):
                     raise DeployError("lo generado no está al día con sus blueprints (ver arriba).")
 
         result = {"tool": "dataFAST", "datafastCommit": commit, "datafastDirty": dirty, "branch": cfg.branch,
+                  "mode": mode, "projectCode": cfg.project_code, "controlDatabase": cfg.control_db,
                   "n8nApiUrl": cfg.api_url, "baseUrl": cfg.base_url, "dryRun": cfg.dry_run,
                   "startedAt": started, "workflows": [], "warnings": [],
                   "selection": None if cfg.selection is None else
                   [f"{d.parent.name}/{d.name}" for d in cfg.selection]}
         warnings = result["warnings"]
-        if args.only in (None, "mongo") and not args.skip_mongo:
-            deploy_mongo(cfg, result)
-        if args.only != "mongo":
-            deploy_workflows(cfg, args.only, result, warnings)
+        # 1. Comprobaciones, antes de escribir nada
+        items = [] if only == "mongo" else collect_workflows(cfg, mode, only)
+        result["databases"] = {b: cfg.real_db(b) for b in sorted({b for *_, b in items if b})}
+        ctx = prepare_n8n(cfg, mode, only, items, warnings) if items else None
+        do_mongo = only in (None, "mongo") and not args.skip_mongo
+        if do_mongo and not cfg.dry_run:
+            cfg.require("mongo_uri")
+            check_control_base(cfg, need_collections=(mode == "process"))
+        # 2. MongoDB y 3. workflows
+        if do_mongo:
+            deploy_mongo(cfg, mode, result)
+        if items:
+            send_workflows(cfg, items, ctx, result, warnings)
         warnings += sorted(set(cfg.alias_warnings))
         result["finishedAt"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     except DeployError as e:

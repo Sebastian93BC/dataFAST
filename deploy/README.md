@@ -9,6 +9,9 @@ Cómo despliega un proyecto de `template-data-flow-automation` sus procesos de d
 | `deploy.py` | El despliegue completo de un ambiente, en orden. Lo llama `dfa deploy`. |
 | `patch.py` | El parcheo de una copia de cada workflow para un ambiente: URL interna, credenciales, `errorWorkflow`, referencias entre workflows y ajustes de `local`. Funciones puras. |
 | `seed_datafastprocess.js` | Upsert de los blueprints en `Datafastprocess` (lo ejecuta `deploy.py` con `mongosh`). |
+| `check_control_base.js` | Antes de escribir: cuenta en la base de control los documentos de otro proyecto o sin `projectCode` (solo lee). |
+
+La migración de los datos de control de antes (`deploy.py --migrate-control`) ejecuta [`collections/scripts/migrate_control_base.js`](../collections/scripts/migrate_control_base.js): ver [`docs/guides/migracion-base-de-control.md`](../docs/guides/migracion-base-de-control.md).
 
 El generador de los artefactos de cada proceso es [`deploy/build/build_project.js`](../deploy/build/build_project.js), y el n8n de la rama `local`, [`deploy/local/docker-compose.yml`](../deploy/local/README.md). Qué lleva el `blueprint.csv` de un proceso, columna por columna: [`docs/guides/blueprint.md`](../docs/guides/blueprint.md).
 
@@ -22,12 +25,47 @@ Desde la raíz del proyecto, en la rama del ambiente:
 
 ```bash
 node .modules/dataFAST/deploy/build/build_project.js --project .          # genera; revisa el diff y haz commit
+python3 .modules/dataFAST/deploy/deploy.py --project . --general --dry-run        # muestra lo que haría el general
+python3 .modules/dataFAST/deploy/deploy.py --project . --general                  # el general: una vez por ambiente y versión de dataFAST
 python3 .modules/dataFAST/deploy/deploy.py --project . --only test --process <proceso>   # workflows de prueba de sus operaciones
-python3 .modules/dataFAST/deploy/deploy.py --project . --dry-run                  # muestra lo que haría
-python3 .modules/dataFAST/deploy/deploy.py --project .                            # despliega (lo normal: dfa deploy)
+python3 .modules/dataFAST/deploy/deploy.py --project . --module <módulo>          # los procesos de un módulo (lo normal: dfa deploy)
+python3 .modules/dataFAST/deploy/deploy.py --project .                            # todos los procesos
 ```
 
-Opciones: `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only general|process|mongo|test`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`.
+Opciones: `--general`, `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only process|mongo|test`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`, y para la migración `--migrate-control --from BASE [--yes]`. `--only general` es el nombre anterior de `--general` (avisa).
+
+### Los dos despliegues (plan `N8N-MULTIPROYECTO`)
+
+Un n8n por proyecto y ambiente. El despliegue está partido en dos, porque lo general cambia poco y es de todo el proyecto:
+
+| | General (`--general`) | De procesos (sin `--general`) |
+| :--- | :--- | :--- |
+| Cuándo | Al configurar el proyecto en un ambiente y al subir de versión de dataFAST. También cuando un módulo trae una base nueva | Cada vez que cambia un proceso |
+| n8n | Los cinco generales (`ErrorHandler`, `dataFAST`, `splitter`, orquestador de módulos, controlador de fechas), un `dataFAST_collection_management_<base>` por base operativa, el panel `dataFAST/control.json` y los workflows del proyecto entero (`dataFAST/workflows/*.json`) | Los ejecutores (o con `--only test`, los workflows de prueba) de lo pedido: `--module`, `--process` o todos |
+| MongoDB | Validadores e índices de las colecciones de control en la base de control (`apply_validators.js`, crea las que faltan, nunca `drop()`) | Siembra `Datafastprocess` de lo pedido en la base de control |
+| Se detiene si | Faltan credenciales; la base de control tiene documentos de otro proyecto o sin `projectCode` | Lo mismo, y además si ese n8n no tiene los generales o la base de control no tiene sus colecciones: «falta el despliegue general» |
+
+`--general` no se combina con `--module`, `--process` ni `--only process|test`. Si un módulo trae una base nueva, su despliegue avisa de que su `collection_management` sale en el próximo general.
+
+### Las bases y sus credenciales
+
+- **Base de control** `dataFAST` (en `local`, `<LOCAL__DATABASE_PREFIX>dataFAST`): `Datafastprocess`, `Datafastoperationlogs` y `Datafastprocessmetrics` del proyecto, cada documento con su `projectCode`.
+- **Bases operativas:** la `database` del `module.yaml` de cada módulo, o la del `process.yaml` de un proceso (que sustituye entero al `module.yaml`). `build_project.js` la escribe en `Datafastprocess.json`; sin ella no genera. En `local` lleva el mismo prefijo.
+- **Qué credencial lleva cada nodo MongoDB:** la regla es la colección del nodo. `Datafast*` van con la de control; cualquier otra, `Databasecollection` o una expresión incluidas, con la de la base operativa del workflow. Cuentan también las colecciones de un pipeline (`from`, `into`, `coll`, `$out`, `$unionWith`). Un nodo que mezcle las dos clases detiene el despliegue: un nodo trabaja en una sola base.
+- **Base operativa de cada workflow:** la del proceso para su ejecutor y sus pruebas; la de su copia para cada `collection_management`; ninguna para los generales (un nodo operativo en ellos detiene el despliegue). Un workflow del proyecto entero (`dataFAST/workflows/*.json`) con nodos operativos declara la suya en `dataFAST/workflows.yaml`, una línea `<archivo sin .json>: <base>` (el panel, `control: <base>`). Mientras no la declare, el despliegue se detiene y dice qué línea falta.
+- **Credenciales:** una por base, `<PROJECT_CODE> · MongoDB · <base real>`, creada a mano en cada n8n. El despliegue la busca por ese nombre o, si ese n8n no lista credenciales (1.89), por `N8N_MONGO_CRED_ID_<BASE>`. Antes de tocar nada comprueba los IDs contra los workflows que ya están en ese n8n: si un ID aparece allí con el nombre de otra base, se detiene. Si falta alguna, dice cuál crear y en qué variable va su ID. Detalle: [`docs/guides/environment-configuration.md`](../docs/guides/environment-configuration.md).
+
+### Datos de control de antes del modelo
+
+Si la base de control tiene documentos sin `projectCode`, el despliegue se detiene y pide migrar. La migración copia los `Datafast*` de la base vieja del proyecto a la de control, con su `projectCode`, y marca los que ya estaban sin él. Por defecto solo cuenta; nunca borra:
+
+```bash
+python3 .modules/dataFAST/deploy/deploy.py --project . --general                                  # crea las colecciones de control
+python3 .modules/dataFAST/deploy/deploy.py --project . --migrate-control --from <base vieja>      # cuenta
+python3 .modules/dataFAST/deploy/deploy.py --project . --migrate-control --from <base vieja> --yes  # copia
+```
+
+Contra la base de un proyecto la lanza una persona. Guía: [`docs/guides/migracion-base-de-control.md`](../docs/guides/migracion-base-de-control.md).
 
 ### El nombre de los workflows de un proceso (`PROJECT_CODE`)
 
@@ -54,7 +92,7 @@ Qué cambia con el nombre y qué no:
 
 ### Actualizar solo uno o varios blueprints
 
-`--process` (repetible) acepta el nombre del proceso, `<módulo>/<proceso>` o `src/<módulo>/<proceso>`; `--module` (repetible) toma todos los procesos del módulo. Con cualquiera de los dos se despliegan **solo** los blueprints y los ejecutores de esos procesos: ni los generales, ni el panel de control, ni los workflows del proyecto entero. La comprobación de generados (`--check`) se limita a ellos, así que otro proceso a medio editar no bloquea.
+`--process` (repetible) acepta el nombre del proceso, `<módulo>/<proceso>` o `src/<módulo>/<proceso>`; `--module` (repetible) toma todos los procesos del módulo. Con cualquiera de los dos se despliegan **solo** los blueprints y los ejecutores de esos procesos (los generales, el panel y los workflows del proyecto entero son del despliegue general). La comprobación de generados (`--check`) se limita a ellos, así que otro proceso a medio editar no bloquea.
 
 ```bash
 python3 .modules/dataFAST/deploy/deploy.py --project . --process 01_base_transaccional              # blueprint + ejecutor
@@ -71,12 +109,11 @@ Si ese n8n todavía tiene workflows `Sidis_*` o `template_sidis_*`, el despliegu
 ## Orden
 
 0. `build_project.js --check`: si un generado está editado a mano o un blueprint cambió sin regenerar, no se despliega nada.
-1. Colecciones de dataFAST con `collections/scripts/apply_validators.js`: crea las que faltan con su validador e índices; en las existentes, `collMod` e índices. **Nunca `drop()`** (el `setup_collections.js` greenfield queda fuera del despliegue).
-2. `Datafastprocess`: upsert por `processName` de cada `src/<módulo>/<proceso>/dataFAST/Datafastprocess.json`, con `webhookUrl = N8N_BASE_URL + /webhook/<lanzador del processType>`; `createAt` y `createBy` solo al insertar. Nunca borra documentos.
-3. Los workflows de `workflows/core/` desde este repo (el submódulo), el `ErrorHandler` primero: se despliegan tal cual, solo parcheados. Las plantillas de `workflows/templates/` no se despliegan solas: se instancian por proceso (los ejecutores generados, paso 4).
-4. Los ejecutores de cada proceso, el panel de control del proyecto (`dataFAST/control.json`, si existe) y los workflows del proyecto entero (`dataFAST/workflows/*.json`, por ejemplo copias de `workflows/templates/marketing/`).
-5. Activación de los que tienen webhook o disparador por tiempo (un `PUT` los deja inactivos).
-6. Registro en `dataFAST/.deploy/<rama>/deploy-result.json` (el último despliegue) y `workflow-ids.json` (el ID de cada workflow en ese n8n, acumulado entre despliegues parciales: ahí está, por ejemplo, el del `ErrorHandler`). En `deploy-result.json`: commit de dataFAST (y si tenía cambios sin commit), rama, y por workflow su nombre, origen, id, acción y si quedó activo. `dfa deploy` lo lleva a `plans/`.
+1. Comprobaciones, antes de escribir nada: la base operativa de cada workflow y la clase de cada nodo MongoDB; en ese n8n, los nombres anteriores, los generales (en el de procesos) y las credenciales de cada base; en MongoDB, la base de control (`check_control_base.js`).
+2. MongoDB, en la base de control. General: `collections/scripts/apply_validators.js`, que crea las colecciones que faltan con su validador e índices y en las existentes hace `collMod` e índices. **Nunca `drop()`** (el `setup_collections.js` greenfield queda fuera del despliegue). De procesos: upsert por `processName` de cada `src/<módulo>/<proceso>/dataFAST/Datafastprocess.json` de lo pedido, con `webhookUrl = N8N_BASE_URL + /webhook/<lanzador del processType>` (para `CollectionManagement`, `datafast-collection-management-<base>`); `createAt` y `createBy` solo al insertar. Se detiene si un blueprint tiene otro `projectCode`. Nunca borra documentos.
+3. Workflows. General: los de `workflows/core/` desde este repo (el submódulo), el `ErrorHandler` primero, tal cual y solo parcheados; una copia de `collection_management` por base operativa; el panel y los workflows del proyecto entero. De procesos: los ejecutores generados. Las plantillas de `workflows/templates/` no se despliegan solas: se instancian por proceso o se copian al proyecto.
+4. Activación de los que tienen webhook o disparador por tiempo (un `PUT` los deja inactivos).
+5. Registro en `dataFAST/.deploy/<rama>/deploy-result.json` (el último despliegue) y `workflow-ids.json` (el ID de cada workflow en ese n8n, acumulado entre despliegues parciales: ahí está, por ejemplo, el del `ErrorHandler`). En `deploy-result.json`: modo (`general` o `process`), commit de dataFAST (y si tenía cambios sin commit), rama, código del proyecto, base de control, bases operativas, y por workflow su nombre, origen, base, id, acción y si quedó activo. `dfa deploy` lo lleva a `plans/`.
 
 Cada workflow se busca por **nombre exacto** en ese n8n: `PUT` si existe, `POST` si no. Nunca se borra un workflow. Si hay dos con el mismo nombre, se aborta. Por eso un cambio de nombre deja el workflow anterior en n8n: ver [el nombre de los workflows de un proceso](#el-nombre-de-los-workflows-de-un-proceso-project_code).
 
@@ -84,10 +121,10 @@ Cada workflow se busca por **nombre exacto** en ese n8n: `PUT` si existe, `POST`
 
 Todo sale de variables con nombres normalizados: la tabla completa, la precedencia y las reglas de secretos están en [`docs/guides/environment-configuration.md`](../docs/guides/environment-configuration.md), y la plantilla copiable es [`.env.example`](../.env.example). En resumen:
 
-- **Secretos** (`N8N_API_KEY`, `DATAFAST_MONGO_URI`): variable de entorno (lo que hace `dfa`) o el `.env` del proyecto **solo si git lo ignora**; si el `.env` está versionado y los trae, el despliegue se niega. Nunca se imprimen.
+- **Secretos** (`N8N_API_KEY`, `MONGODB_URI`): variable de entorno (lo que hace `dfa`) o el `.env` del proyecto **solo si git lo ignora**; si el `.env` está versionado y los trae, el despliegue se niega. Nunca se imprimen.
 - **n8n:** `N8N_API_URL` (la API pública), `N8N_BASE_URL` (la URL interna para las llamadas entre workflows; puede llevar ruta, sin barra final).
-- **Credenciales dentro de n8n**, por nombre: `N8N_MONGO_CRED_NAME`, `N8N_API_CRED_NAME`; `N8N_*_CRED_ID` solo si la API no lista credenciales (n8n 1.89 no las lista: ahí van el nombre y el ID).
-- **Base:** `DATAFAST_MONGO_DB`.
+- **Credenciales dentro de n8n:** MongoDB, una por base con el nombre `<PROJECT_CODE> · MongoDB · <base real>` y, si la API no lista credenciales, su ID en `N8N_MONGO_CRED_ID_<BASE>`; n8n API por nombre, `N8N_API_CRED_NAME`, y `N8N_API_CRED_ID` si la API no lista (n8n 1.89 no lista).
+- **Bases:** `MONGODB_URI` es el clúster; la de control es `dataFAST` y las operativas, la `database` de cada módulo. En `local`, con el prefijo `LOCAL__DATABASE_PREFIX`.
 - **Proyecto:** `PROJECT_CODE`, sin prefijo de rama (lo pone la plantilla): el código delante del nombre de los workflows de cada proceso.
 - Precedencia: variable de entorno > `<RAMA>__VAR` > `VAR`. Sin prefijos, el valor vale para todas las ramas. Con `--env-file` se usa otro archivo en lugar de `<proyecto>/.env`.
 
@@ -96,7 +133,8 @@ Todo sale de variables con nombres normalizados: la tabla completa, la precedenc
 | Qué | Cómo |
 | :--- | :--- |
 | URL interna | `http://localhost:5678` (el ejemplo de los JSON, R-URL1) → `N8N_BASE_URL` en los nodos HTTP a `/webhook/` y `/api/v1/` y en la línea `const base = "..."; // N8N_BASE_URL` de los Code |
-| Credenciales | por nombre en ese n8n, o el ID del `.env`. También los marcadores `CONFIGURAR_*` de `workflows/templates/marketing/` |
+| Credenciales | MongoDB: la de control en los nodos de `Datafast*` y la de la base operativa del workflow en los demás ([las bases y sus credenciales](#las-bases-y-sus-credenciales)); n8n API y Gmail, por nombre en ese n8n o el ID del `.env`. También los marcadores `CONFIGURAR_*` de `workflows/templates/marketing/` |
+| `collection_management` | una copia por base operativa: nombre `dataFAST_collection_management_<base>`, rutas `datafast-collection-management-<base>` y `…-<base>-worker`, y la URL de su worker |
 | `settings.errorWorkflow` | el ID del `ErrorHandler` en ese n8n, en los workflows que lo declaran (little no: D21) |
 | Llamadas entre workflows | los `executeWorkflow` apuntan al ID que tiene en ese n8n el workflow de su `cachedResultName` |
 | Panel de control | `Config.baseUrl` = `http://localhost:5678/webhook` → `N8N_BASE_URL` + `/webhook` |
@@ -113,6 +151,8 @@ Todo sale de variables con nombres normalizados: la tabla completa, la precedenc
 
 ## Pruebas
 
-- `python3 -I tests/offline/test_dfa_deploy.py`: el despliegue completo contra un n8n falso en memoria (sin MongoDB).
+- `python3 -I tests/offline/test_dfa_deploy.py`: los dos despliegues contra un n8n falso en memoria (sin MongoDB): credenciales por base, comprobación cruzada, workflows del proyecto entero, selección, migración en seco.
+- `node tests/offline/test_n8n_multiproyecto.js`: la clase de cada nodo MongoDB, las copias de `collection_management` y el `projectCode` en los nodos que crean logs y métricas.
+- `python3 -I tests/offline/test_db_sh.py`: `db.sh` sobre la base de control.
 - `node tests/offline/test_dfa_build_project.js`: el generador.
 - `node tests/offline/test_adapt_operation.js`: de la forma de desarrollo al nodo de n8n, el ejecutor y el workflow de prueba con el mismo nodo.

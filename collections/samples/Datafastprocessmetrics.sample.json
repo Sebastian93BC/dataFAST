@@ -3,6 +3,7 @@
     "$oid": "6a4bdcb4bd7273f3958b34f2"
   },
   "processName": "Demo_ETL_DWH_Global",
+  "projectCode": "DEMO",
   "moduleName": "Modulo_ETL_Core",
   "moduleStage": 1,
   "moduleExecutionId": "a3f89e21-4d10-4b8c-9e12-881fa2c4e510",
@@ -59,6 +60,7 @@
     "$oid": "6a4d67741470a911c66717b1"
   },
   "processName": "Demo_Ingesta_Ventas_Diarias",
+  "projectCode": "DEMO",
   "moduleName": "Modulo_Finanzas",
   "moduleStage": 2,
   "moduleExecutionId": "b8c19e34-5f21-4c9d-af23-992eb3d5f621",

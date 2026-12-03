@@ -159,6 +159,7 @@ function project(files) {
   const pdir = path.join(proj, "src", "DMS", "01_demo");
   fs.mkdirSync(path.join(pdir, "operations", "mongo"), { recursive: true });
   fs.mkdirSync(path.join(pdir, "dataFAST"), { recursive: true });
+  fs.writeFileSync(path.join(proj, "src", "DMS", "module.yaml"), "tool: dataFAST\nengines: [mongo]\ndatabase: demo\n"); // N8N-MULTIPROYECTO
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(pdir, "operations", "mongo", name), text);
   const rows = Object.keys(files).map((f, i) => `${f.replace(/\.mongodb$/, "")},${i + 1},,3`).join("\n");
   fs.writeFileSync(path.join(pdir, "dataFAST", "blueprint.csv"), `operationName,processStage,dependencies,retryAttempts\n${rows}\n`);

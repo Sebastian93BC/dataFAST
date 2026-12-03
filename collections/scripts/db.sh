@@ -33,11 +33,13 @@ Opciones:
   --yes              setup: confirma el borrado de las colecciones.
   -h, --help         Muestra esta ayuda.
 
-Conexion (.env en la raiz del repo, ver .env.example):
-  URI:  DATAFAST_MONGO_URI; si no existe, MONGODB_URI.
-  Base: DATAFAST_MONGO_DB; si no existe, MONGODB_DATABASE; si tampoco, la
-        base que venga al final de la URI. La base configurada tiene
-        prioridad sobre la de la URI.
+Conexion (.env en la raiz del repo, ver .env.example; plan N8N-MULTIPROYECTO):
+  Rama: DFA_BRANCH (por defecto local). Cada variable se busca como variable
+        de entorno, despues <RAMA>__VAR y despues VAR en el .env.
+  URI:  MONGODB_URI (DATAFAST_MONGO_URI se acepta con aviso si falta).
+  Base: siempre la de control, <prefijo>dataFAST. El prefijo es
+        LOCAL__DATABASE_PREFIX y solo se usa en la rama local.
+        MONGODB_DATABASE y DATAFAST_MONGO_DB ya no se usan.
   Antes de conectar se imprime el host y la base (nunca las credenciales).
 
 Ejemplos:
@@ -70,44 +72,64 @@ read_env_clean() {
   read_env_var "$1" | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true
 }
 
+# Rama de las variables: DFA_BRANCH, o local (la de las pruebas de este repo).
+branch=${DFA_BRANCH:-local}
+branch_prefix=$(printf '%s' "$branch" | tr '[:lower:]-' '[:upper:]_')__
+
+# Valor de una variable con la precedencia del despliegue: entorno, <RAMA>__VAR
+# y VAR del archivo. Deja el valor en $found y el nombre con el que se encontro
+# en $found_as (sin subshell, para que las dos lleguen al llamador).
+lookup() {
+  found=""; found_as=""
+  eval "found=\${$1:-}"
+  if [ -n "$found" ]; then found_as="$1 (entorno)"; return 0; fi
+  found=$(read_env_clean "$branch_prefix$1")
+  if [ -n "$found" ]; then found_as="$branch_prefix$1"; return 0; fi
+  found=$(read_env_clean "$1")
+  [ -z "$found" ] || found_as="$1"
+}
+
+# Avisa de las variables que dejaron de usarse con N8N-MULTIPROYECTO.
+warn_retired() {
+  [ -f "$env_file" ] || return 0
+  for var in MONGODB_DATABASE DATAFAST_MONGO_DB; do
+    if grep -Eq "^[[:space:]]*([A-Z0-9_]+__)?$var[[:space:]]*=" "$env_file"; then
+      printf '[warn] %s ya no se usa: la base es la de control, <prefijo>dataFAST (plan N8N-MULTIPROYECTO).\n' "$var" >&2
+    fi
+  done
+}
+
 # Resuelve mongo_uri y mongo_db_eval. mongo_db_eval es el prefijo de --eval que
-# cambia a la base configurada; void(...) evita que mongosh imprima nada, para
+# cambia a la base de control; void(...) evita que mongosh imprima nada, para
 # no ensuciar la salida JSON de inspect.
 require_uri() {
-  if [ ! -f "$env_file" ]; then
-    fail "No existe $env_file. Copia .env.example a .env y rellena DATAFAST_MONGO_URI."
-  fi
-  uri_var=DATAFAST_MONGO_URI
-  mongo_uri=$(read_env_clean DATAFAST_MONGO_URI)
+  warn_retired
+  lookup MONGODB_URI; mongo_uri=$found; uri_var=$found_as
   if [ -z "$mongo_uri" ]; then
-    uri_var=MONGODB_URI
-    mongo_uri=$(read_env_clean MONGODB_URI)
+    lookup DATAFAST_MONGO_URI; mongo_uri=$found; uri_var=$found_as
+    [ -z "$mongo_uri" ] || printf '[warn] Se usa %s: el nombre normal es MONGODB_URI.\n' "$uri_var" >&2
   fi
   if [ -z "$mongo_uri" ]; then
-    fail "Ni DATAFAST_MONGO_URI ni MONGODB_URI estan definidas en $env_file. Ver .env.example."
+    fail "Falta MONGODB_URI (como variable de entorno, ${branch_prefix}MONGODB_URI o MONGODB_URI en $env_file). Ver .env.example."
   fi
   case "$mongo_uri" in
     mongodb://*|mongodb+srv://*) ;;
-    *) fail "$uri_var no empieza por mongodb:// ni mongodb+srv://. Revisa $env_file." ;;
+    *) fail "$uri_var no empieza por mongodb:// ni mongodb+srv://." ;;
   esac
 
-  mongo_db=$(read_env_clean DATAFAST_MONGO_DB)
-  [ -n "$mongo_db" ] || mongo_db=$(read_env_clean MONGODB_DATABASE)
-  mongo_db_eval=""
-  if [ -n "$mongo_db" ]; then
-    case "$mongo_db" in
-      *[!A-Za-z0-9_-]*) fail "Nombre de base invalido: $mongo_db" ;;
-    esac
-    mongo_db_eval="void (db = db.getSiblingDB('$mongo_db'));"
+  db_prefix=""
+  if [ "$branch" = "local" ]; then
+    lookup DATABASE_PREFIX; db_prefix=$found
+    [ -n "$db_prefix" ] || fail "Falta LOCAL__DATABASE_PREFIX en $env_file: en local las bases llevan el prefijo del proyecto (p. ej. datafast_)."
   fi
+  mongo_db="${db_prefix}dataFAST"
+  case "$mongo_db" in
+    *[!A-Za-z0-9_-]*) fail "Nombre de base invalido: $mongo_db (revisa LOCAL__DATABASE_PREFIX)" ;;
+  esac
+  mongo_db_eval="void (db = db.getSiblingDB('$mongo_db'));"
 
-  uri_host=$(printf '%s\n' "$mongo_uri" | sed -e 's#^[^@]*@##' -e 's#[/?].*##')
-  uri_db=$(printf '%s\n' "$mongo_uri" | sed -e 's#^[^@]*@[^/]*##' -e 's#^/##' -e 's#?.*##')
-  printf '[info] Conexion: host %s (%s) | base: %s\n' "$uri_host" "$uri_var" \
-    "${mongo_db:-${uri_db:-test (default de mongosh)}}" >&2
-  if [ -n "$mongo_db" ] && [ -n "$uri_db" ] && [ "$mongo_db" != "$uri_db" ]; then
-    printf '[warn] La URI apunta a la base "%s", pero se usara "%s" (base configurada).\n' "$uri_db" "$mongo_db" >&2
-  fi
+  uri_host=$(printf '%s\n' "$mongo_uri" | sed -e 's#^mongodb[^:]*://##' -e 's#^[^@]*@##' -e 's#[/?].*##')
+  printf '[info] Conexion: host %s (%s) | rama %s | base de control: %s\n' "$uri_host" "$uri_var" "$branch" "$mongo_db" >&2
 }
 
 # --- parseo de argumentos --------------------------------------------------

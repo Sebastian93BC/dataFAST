@@ -9,6 +9,8 @@
     "version": {
       "$numberInt": "1"
     },
+    "projectCode": "DEMO",
+    "database": "demo",
     "createBy": "dataFAST_build_project",
     "updateBy": "dataFAST_build_project",
     "operations": [

@@ -1,6 +1,6 @@
 # Plan: un n8n por proyecto, con base de control propia (`N8N-MULTIPROYECTO`, A20 de la plantilla)
 
-`ID: N8N-MULTIPROYECTO` | `Estado: En Progreso (plan reescrito con el modelo del usuario; espera su aprobación, no se implementa nada)` | `Creado: 2026-12-02`
+`ID: N8N-MULTIPROYECTO` | `Estado: Completado (aprobado el 2026-12-02 con las seis decisiones recomendadas; M1–M9 hechos y verificados)` | `Creado: 2026-12-02`
 
 ## 1. El modelo (decisión del usuario, 2026-12-02)
 
@@ -154,6 +154,8 @@ Un despliegue sin opciones deja de desplegar los generales: es el cambio que pid
 
 ## 6. Lo que decide el usuario
 
+**Decidido el 2026-12-02: las seis, con la recomendación.** 1) IDs por variable `N8N_MONGO_CRED_ID_<BASE>` con la comprobación cruzada; el despliegue no crea credenciales, las crea una persona en cada n8n. 2) En `local`, el nombre lleva la base real con el prefijo. 3) El `collection_management` de una base nueva sale en el general; el del módulo solo avisa. 4) `control.json` va en el general; los workflows de `dataFAST/workflows/` con nodos operativos declaran su base y el despliegue se detiene mientras no lo hagan. 5) Documentos sin `projectCode` en la base de control: el despliegue se detiene y pide migrar. 6) `deploy.py --general`.
+
 1. **IDs de credencial:** variables `N8N_MONGO_CRED_ID_<BASE>` con comprobación cruzada (recomendado), o que el despliegue cree las credenciales (`--create-credentials`).
 2. **Nombre de la credencial en `local`:** con la base real, prefijo incluido (`SB7 · MongoDB · piloto_suiche7b_bdv`, recomendado: dice a qué base apunta de verdad), o el nombre lógico (`SB7 · MongoDB · bdv`), igual en todas las ramas.
 3. **`collection_management` de una base nueva:** sale en el despliegue general, y el de módulo solo avisa (recomendado), o lo crea el despliegue del módulo si no existe.
@@ -164,3 +166,40 @@ Un despliegue sin opciones deja de desplegar los generales: es el cambio que pid
 6. **Forma de pedir el general:** `deploy.py --general` (recomendado) o un subcomando (`deploy.py general`).
 
 Con estas decisiones se implementa M1–M9.
+
+## 7. Resultado (2026-12-02)
+
+M1–M9 hechos. Resumen; el detalle está en el walkthrough ([`../walkthroughs/2026-12-02-n8n-varios-proyectos_walkthrough.md`](../walkthroughs/2026-12-02-n8n-varios-proyectos_walkthrough.md)).
+
+| Paso | Hecho | Pruebas |
+| :--- | :--- | :--- |
+| M1 | `build_project.js`: `readToolYaml`, `readProcessConfig` (process.yaml sustituye entero a module.yaml), `database` obligatoria con `tool: dataFAST` (no `dataFAST`, regla de nombre), `projectCode` y `database` en `Datafastprocess.json`. `generate_process_json.js` con `--project-code` y `--database` | `test_dfa_build_project.js` §F (53/53) |
+| M2 | Esquemas, descripciones, muestras, semillas, modelos y diccionario: `projectCode` en las tres, `database` en `Datafastprocess`. `apply_validators.js` no cambia (D17: validador mínimo) | `test_n8n_multiproyecto.js` |
+| M3 | `projectCode` en `dataFAST` (`Code_PreExpandLogs` y los cuatro `$merge` a métricas), `collection_management` (`MongoDB_ReadProjectCode` nuevo), `batch`, `little` (`MongoDB_ReadProjectCode` + `Code_AddProjectCode`) y `MKT_01` regenerado. El ErrorHandler no cambia: su `MongoDB_UpdateMetricsFailed` parte del propio documento de métricas (`$match` en la misma colección), así que si lo inserta lleva su `projectCode` | `test_n8n_multiproyecto.js` (36/36), batería completa |
+| M4 | `patch.py`: `mongo_node_class` (colección, pipeline, `db:` explícito), `patch_credentials` por clase, `collection_management_for` | `test_dfa_deploy.py`, `test_n8n_multiproyecto.js` |
+| M5 | `deploy.py`: bases con prefijo en `local`, credenciales por base con comprobación cruzada, los dos despliegues, `dataFAST/workflows.yaml`, `check_control_base.js`, `projectCode` de los blueprints | `test_dfa_deploy.py` reescrito (136/136) |
+| M6 | `migrate_control_base.js` y `--migrate-control --from [--yes]` | `test_dfa_deploy.py` §T y M9 |
+| M7 | `db.sh` sobre la base de control (rama `DFA_BRANCH`, precedencia del despliegue); `tests/proyecto_dfa/src/DMS/module.yaml` | `test_db_sh.py` (9/9) |
+| M8 | Guías, READMEs, arquitectura, D27, docs de workflows, `CHANGELOG.md`, `AGENTS.md`, `.env.example` y la guía nueva `docs/guides/migracion-base-de-control.md` | — |
+| M9 | n8n 1.89.0 y MongoDB 7.0 desechables (`docker run --rm`), bases propias `m9_*`, dos bases operativas | Ver abajo |
+
+**Cambios sobre lo planeado:**
+- **La migración no usa `$merge`** (§3.6) sino `insertMany` desordenado de lo que falta por `_id`. Con `$merge`, un documento cuya clave única ya existe con otro `_id` paraba la colección entera; así se cuenta como conflicto y sigue.
+- **La migración también marca** los documentos que la base de control ya tenía sin `projectCode`. Sin eso, el despliegue que pide migrar (decisión 5) quedaba sin salida. Con `--from` igual a la base de control, solo marca.
+- **Documentos que no cumplen el validador:** salió en M9. La migración no se salta el validador: los cuenta como rechazados, dice su `_id` y sigue con el resto.
+- **`DATABASE_PREFIX` queda fuera de la paridad entre ramas**, porque solo existe en `local`.
+
+**M9, verificado** (n8n `127.0.0.1:5699`, MongoDB `127.0.0.1:27099`, proyecto copia de `tests/proyecto_dfa` con `02_resumen_demo` en la base `resumen` por su `process.yaml`):
+1. Despliegue de procesos antes del general: se detiene, «falta el despliegue general». Nada escrito.
+2. General con dos credenciales sin ID: se detiene y nombra las dos («créala en n8n con el nombre «DEMO · MongoDB · m9_demo» y pon su ID en LOCAL__N8N_MONGO_CRED_ID_DEMO»).
+3. General: 5 generales y `collection_management_demo` y `_resumen` (rutas con la base; 3 nodos operativos con la credencial de su base, 11 con la de control). Colecciones de control creadas en `m9_dataFAST`.
+4. Un log con `projectCode: OTRO` en la base de control: se detiene. Un log sin `projectCode`: se detiene y pide migrar.
+5. Migración desde `m9_dummy`: cuenta; con `--yes`, 3 logs viejos rechazados por el validador con su `_id` y el resto copiado; con los logs corregidos, copia 3 y marca el log sin código; la segunda pasada copia 0. `Databasecollection` repartido: `raw_demo` a `m9_demo`, `base_demo` a `m9_resumen`, dos entradas sin base nombradas.
+6. Despliegue del módulo tras migrar: pasa la comprobación, siembra los dos blueprints y actualiza los dos ejecutores.
+7. Corrida de los dos procesos (lunes 2026-03-02): logs `COMPLETED` y métricas `SUCCESS` con `projectCode: DEMO` en `m9_dataFAST`; `m9_demo.base_demo` con los dos movimientos del día y `amountUsd`; `m9_resumen.resumen_demo` con el total de su propia base. La base de control solo tiene sus tres colecciones.
+8. IDs de `demo` y `resumen` intercambiados en las variables: se detiene, «ese ID es el de otra base».
+9. `db.sh register-models` contra `m9_dataFAST`.
+
+Contenedores parados (`--rm`: sin volúmenes); Docker Desktop apagado. No se tocó ninguna base de un proyecto.
+
+**No se probó en real:** la corrida de una copia de `collection_management` (sí su despliegue, rutas y credenciales). `tests/simulation` sigue con una base y una credencial (pendiente en el backlog).

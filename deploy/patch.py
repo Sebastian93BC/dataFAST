@@ -5,12 +5,30 @@ Funciones puras sobre el dict de un workflow: no leen archivos, no llaman a n8n 
 deploy.py las aplica a una COPIA de cada JSON; los JSON versionados nunca se modifican.
 
 Vienen de SUICHE7B/sidis_dataFAST/deploy/patch_credentials.py y deploy_n8n.sh (2026-11-24), generalizadas.
+
+N8N-MULTIPROYECTO: cada nodo mongoDb lleva la credencial de su base. La decide la colección del nodo: las de
+control (Datafastprocess, Datafastoperationlogs, Datafastprocessmetrics) van con la de la base de control; las demás,
+también Databasecollection o una colección por expresión, con la de la base operativa del workflow. Un nodo no puede
+mezclar las dos (un aggregate trabaja en una sola base, la de su credencial). collection_management tiene una copia
+por base operativa, con su nombre y sus rutas.
 """
 
 import copy
 import re
+import uuid
 
 ERROR_HANDLER_NAME = "dataFAST_ErrorHandler"
+COLLECTION_MANAGEMENT_NAME = "dataFAST_collection_management"
+# Rutas de collection_management (controlador y worker); cada copia lleva delante -<base>
+CM_ROUTE = "datafast-collection-management"
+CM_WORKER_ROUTE = CM_ROUTE + "-worker"
+
+# Colecciones de la base de control (N8N-MULTIPROYECTO)
+CONTROL_COLLECTIONS = ("Datafastprocess", "Datafastoperationlogs", "Datafastprocessmetrics")
+# Colecciones nombradas dentro de un pipeline: $lookup/$graphLookup from, $merge into, $unionWith y $out
+PIPELINE_REF_RE = re.compile(r"""(?:\bfrom|\binto|\bcoll|\$out|\$unionWith)['"]?\s*:\s*['"]([A-Za-z_][\w.-]*)['"]""")
+# Un destino con base explícita ({ db: ..., coll: ... }) no depende de la credencial: no cuenta para la clase
+EXPLICIT_DB_RE = re.compile(r"""\bdb['"]?\s*:""")
 
 # URL interna de ejemplo de los JSON versionados (R-URL1): nodos HTTP a /webhook/ y /api/v1/ ...
 INTERNAL_URL_RE = re.compile(r"^(=?)https?://[^/\s{}\"']+(?=/(?:webhook|api/v1)/)")
@@ -65,17 +83,73 @@ def patch_base_url(wf, base_url):
     return changes
 
 
+class PatchError(Exception):
+    pass
+
+
+def mongo_node_class(node):
+    """'control', 'operational' o 'mixed' para un nodo mongoDb: por su colección y las que nombra su pipeline."""
+    params = node.get("parameters", {})
+    col = str(params.get("collection", ""))
+    classes = {"control" if col in CONTROL_COLLECTIONS else "operational"}
+    query = str(params.get("query", ""))
+    if not EXPLICIT_DB_RE.search(query):
+        classes |= {"control" if r in CONTROL_COLLECTIONS else "operational" for r in PIPELINE_REF_RE.findall(query)}
+    return classes.pop() if len(classes) == 1 else "mixed"
+
+
+def mongo_classes(wf):
+    """{"control": [nodos], "operational": [nodos], "mixed": [nodos]} de los nodos mongoDb con credencial."""
+    out = {"control": [], "operational": [], "mixed": []}
+    for node in wf.get("nodes", []):
+        if node.get("type") == "n8n-nodes-base.mongoDb" or "mongoDb" in node.get("credentials", {}):
+            out[mongo_node_class(node)].append(node.get("name"))
+    return out
+
+
+def collection_management_for(wf, base):
+    """Copia de collection_management para la base operativa `base`: nombre dataFAST_collection_management_<base>,
+    rutas datafast-collection-management-<base> y ...-<base>-worker (webhookId incluido) y la llamada del controlador
+    a su worker. El JSON versionado no cambia."""
+    out = copy.deepcopy(wf)
+    out["name"] = f"{COLLECTION_MANAGEMENT_NAME}_{base}"
+    routes = {CM_ROUTE: f"{CM_ROUTE}-{base}", CM_WORKER_ROUTE: f"{CM_ROUTE}-{base}-worker"}
+    url_re = re.compile(r"/webhook/(" + re.escape(CM_WORKER_ROUTE) + "|" + re.escape(CM_ROUTE) + r")(?![\w-])")
+    for node in out.get("nodes", []):
+        params = node.get("parameters", {})
+        if node.get("type") == "n8n-nodes-base.webhook" and params.get("path") in routes:
+            new = routes[params["path"]]
+            params["path"] = new
+            if node.get("webhookId"):
+                node["webhookId"] = new if node["webhookId"] in routes else str(uuid.uuid5(uuid.NAMESPACE_URL, f"{node['webhookId']}:{base}"))
+        for key in ("url", "jsCode"):
+            if isinstance(params.get(key), str):
+                params[key] = url_re.sub(lambda m: "/webhook/" + routes[m.group(1)], params[key])
+    return out
+
+
 def credential_types(wf):
     """Tipos de credencial que usa el workflow (mongoDb, n8nApi, gmailOAuth2...)."""
     return sorted({ctype for node in wf.get("nodes", []) for ctype in node.get("credentials", {})})
 
 
-def patch_credentials(wf, refs):
-    """refs: {tipo: {"id": ..., "name": ...}}. Los tipos sin ref se dejan como están."""
+def patch_credentials(wf, refs, mongo=None):
+    """refs: {tipo: {"id": ..., "name": ...}}. Los tipos sin ref se dejan como están.
+    mongo (N8N-MULTIPROYECTO): {"control": ref, "operational": ref o None}; cada nodo mongoDb lleva la de su clase. Un
+    nodo operativo sin base operativa, o un nodo que mezcla las dos, es un error (PatchError)."""
     changes = []
     for node in wf.get("nodes", []):
         for ctype, cv in node.get("credentials", {}).items():
             ref = refs.get(ctype)
+            if ctype == "mongoDb" and mongo is not None:
+                cls = mongo_node_class(node)
+                if cls == "mixed":
+                    raise PatchError(f"{wf.get('name')}: el nodo {node.get('name')} mezcla colecciones de la base de control "
+                                     f"y de una base operativa; un nodo trabaja en una sola base")
+                ref = mongo.get(cls)
+                if ref is None:
+                    raise PatchError(f"{wf.get('name')}: el nodo {node.get('name')} trabaja en una base operativa y el "
+                                     f"workflow no tiene ninguna declarada")
             if ref and (cv.get("id"), cv.get("name")) != (ref["id"], ref["name"]):
                 cv["id"], cv["name"] = ref["id"], ref["name"]
                 changes.append(f"{ctype} {node.get('name')}")
@@ -163,12 +237,13 @@ def for_api(wf):
     return body
 
 
-def patch_for_environment(wf, *, base_url, credentials, error_workflow_id, ids_by_name, local):
-    """Aplica todo el parcheo a una copia. Devuelve (copia, cambios, avisos)."""
+def patch_for_environment(wf, *, base_url, credentials, error_workflow_id, ids_by_name, local, mongo_credentials=None):
+    """Aplica todo el parcheo a una copia. Devuelve (copia, cambios, avisos).
+    mongo_credentials: {"control": ref, "operational": ref o None} (N8N-MULTIPROYECTO); sin él, la de credentials."""
     out = copy.deepcopy(wf)
     changes, warnings = [], []
     changes += patch_base_url(out, base_url)
-    changes += patch_credentials(out, credentials)
+    changes += patch_credentials(out, credentials, mongo_credentials)
     if error_workflow_id:
         changes += patch_error_workflow(out, error_workflow_id)
     ref_changes, missing = patch_workflow_references(out, ids_by_name)

@@ -30,6 +30,13 @@
  * De la carpeta salen processName (nombre de la carpeta del proceso), moduleName (la del módulo) y los
  * nombres de las operaciones. Un proceso es de dataFAST si tiene dataFAST/blueprint.csv.
  *
+ * La base operativa (N8N-MULTIPROYECTO) sale de la línea `database` del process.yaml del proceso o, si no tiene,
+ * del module.yaml de su módulo (estándar de la plantilla: un process.yaml sustituye entero al module.yaml). Es
+ * obligatoria, con `tool: dataFAST`, y va a Datafastprocess.json junto con projectCode (el PROJECT_CODE): el
+ * despliegue elige con ella la credencial de los nodos de las operaciones, y los documentos de la base de control
+ * dicen de qué proyecto son. Es el nombre lógico, el mismo en todas las ramas; el prefijo de `local` lo pone el
+ * despliegue.
+ *
  * Lo generado es igual en todas las ramas: no lleva webhookUrl, createAt, updateAt, IDs de credencial ni
  * de workflow. La webhookUrl y las fechas las pone el despliegue (deploy/deploy.py) al sembrar
  * Datafastprocess; las credenciales y el errorWorkflow, al parchear la copia que despliega.
@@ -73,6 +80,11 @@ const OPERATION_ENTRY = /^\d+[_-].+/; // NN_nombre[.ext] o carpeta NN_nombre/
 // La regla de project_code en el copier.yml de la plantilla
 const PROJECT_CODE_RULE = /^[A-Z][A-Z0-9]{1,9}$/;
 const OPERATION_EXT = /\.(mongodb|js|json)$/i;
+// Base operativa de module.yaml/process.yaml: letras, números, _ y -, como un nombre de base de MongoDB sin
+// sorpresas; la de control se llama dataFAST y no puede ser la de un módulo
+const DATABASE_RULE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/;
+const CONTROL_DATABASE = "dataFAST";
+const TOOL = "dataFAST";
 
 function parseArgs(argv) {
   const opts = { project: null, process: null, check: false };
@@ -122,6 +134,62 @@ function readProjectCode(projectRoot, env = process.env) {
   return value;
 }
 
+/**
+ * Lee un module.yaml o process.yaml (formato provisional de la plantilla): solo las claves de primer nivel con valor
+ * escalar o lista en línea (`engines: [mongo]`). Sin dependencias: lo demás se ignora. Devuelve { clave: valor }.
+ */
+function readToolYaml(file) {
+  const out = {};
+  for (const raw of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+    const m = raw.match(/^([A-Za-z_][\w-]*)\s*:\s*(.*)$/);
+    if (!m) continue;
+    let v = m[2];
+    // Comentario al final, fuera de comillas
+    let q = null;
+    for (let i = 0; i < v.length; i++) {
+      const c = v[i];
+      if (q) { if (c === q) q = null; continue; }
+      if (c === '"' || c === "'") q = c;
+      else if (c === "#" && (i === 0 || /\s/.test(v[i - 1]))) { v = v.slice(0, i); break; }
+    }
+    v = v.trim();
+    const unquote = (x) => (x.length >= 2 && x[0] === x[x.length - 1] && `"'`.includes(x[0]) ? x.slice(1, -1) : x);
+    if (/^\[.*\]$/.test(v)) out[m[1]] = v.slice(1, -1).split(",").map((x) => unquote(x.trim())).filter(Boolean);
+    else out[m[1]] = unquote(v);
+  }
+  return out;
+}
+
+/**
+ * Herramienta y base del proceso: su process.yaml o, si no tiene, el module.yaml de su módulo.
+ * Devuelve { database, source, errors }.
+ */
+function readProcessConfig(proc) {
+  const label = `src/${proc.moduleName}/${proc.processName}`;
+  const candidates = [path.join(proc.dir, "process.yaml"), path.join(path.dirname(proc.dir), "module.yaml")];
+  const file = candidates.find((f) => fs.existsSync(f));
+  if (!file) {
+    return { database: null, source: null, errors: [`${label}: falta src/${proc.moduleName}/module.yaml (o un process.yaml en el proceso) con tool: ${TOOL} y database: <base del módulo>. dataFAST lo necesita para saber en qué base trabajan sus operaciones (N8N-MULTIPROYECTO).`] };
+  }
+  const source = path.relative(path.dirname(path.dirname(path.dirname(proc.dir))), file);
+  const cfg = readToolYaml(file);
+  const errors = [];
+  const tool = String(cfg.tool || "");
+  if (!tool) errors.push(`${source}: falta tool (${TOOL} para un proceso con dataFAST/blueprint.csv).`);
+  else if (tool.toLowerCase() !== TOOL.toLowerCase()) {
+    errors.push(`${source}: declara tool: ${tool}, pero ${label} tiene dataFAST/blueprint.csv. O el proceso es de ${TOOL} (tool: ${TOOL}, en un process.yaml si su módulo usa otra), o sobra su carpeta dataFAST/.`);
+  }
+  const database = typeof cfg.database === "string" ? cfg.database : "";
+  if (!database) {
+    errors.push(`${source}: falta database, la base en la que trabajan las operaciones del módulo, con su nombre real y sin el prefijo de local (database: payments). Es obligatoria con tool: ${TOOL}.`);
+  } else if (database.toLowerCase() === CONTROL_DATABASE.toLowerCase()) {
+    errors.push(`${source}: database: ${database} es el nombre de la base de control de dataFAST; la de un módulo tiene que ser otra.`);
+  } else if (!DATABASE_RULE.test(database)) {
+    errors.push(`${source}: database "${database}" no vale: letras, números, _ y -, empezando por letra o número, hasta 48 caracteres.`);
+  }
+  return { database: errors.length ? null : database, source, errors };
+}
+
 /** Procesos de dataFAST del proyecto: src/<módulo>/<proceso>/dataFAST/blueprint.csv */
 function findProcesses(projectRoot) {
   const src = path.join(projectRoot, "src");
@@ -150,8 +218,11 @@ function listOperations(processDir) {
     .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
 }
 
-/** Construye el documento de Datafastprocess de un proceso. Devuelve { doc, errors, warnings }. */
-function buildProcessDoc(proc, schema) {
+/**
+ * Construye el documento de Datafastprocess de un proceso. Devuelve { doc, errors, warnings }.
+ * projectCode: el PROJECT_CODE (los documentos de la base de control dicen de qué proyecto son).
+ */
+function buildProcessDoc(proc, schema, projectCode) {
   const errors = [];
   const warnings = [];
   const label = `src/${proc.moduleName}/${proc.processName}`;
@@ -167,12 +238,16 @@ function buildProcessDoc(proc, schema) {
     }
   }
 
+  const config = readProcessConfig(proc);
+  errors.push(...config.errors);
   const doc = {
     processName: proc.processName,
     processType: "DailyExecution",
     moduleName: proc.moduleName,
     moduleStage: 1,
     version: 1,
+    projectCode,
+    database: config.database || "",
     createBy: DEFAULT_AUTHOR,
     updateBy: DEFAULT_AUTHOR,
     operations: [],
@@ -240,7 +315,7 @@ function buildProcessDoc(proc, schema) {
   }
   if (doc.operations.length === 0) errors.push(`${label}: blueprint.csv no tiene operaciones.`);
 
-  validateProcess({ ...doc, ...DEPLOY_FIELDS }, schema, errors, warnings);
+  if (config.database) validateProcess({ ...doc, ...DEPLOY_FIELDS }, schema, errors, warnings);
   return { doc, errors, warnings, label, headers };
 }
 
@@ -328,7 +403,7 @@ function build(opts) {
   const files = {};
   const built = [];
   for (const proc of procs) {
-    const r = buildProcessDoc(proc, schema);
+    const r = buildProcessDoc(proc, schema, projectCode);
     errors.push(...r.errors);
     warnings.push(...r.warnings);
     if (r.errors.length === 0) {
@@ -407,4 +482,5 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { build, readProjectCode, findProcesses, listOperations, buildProcessDoc, adaptOperations, PLACEHOLDER_CREDENTIALS, FORBIDDEN_COLUMNS };
+module.exports = { build, readProjectCode, readToolYaml, readProcessConfig, findProcesses, listOperations, buildProcessDoc, adaptOperations,
+  PLACEHOLDER_CREDENTIALS, FORBIDDEN_COLUMNS, DATABASE_RULE, CONTROL_DATABASE };

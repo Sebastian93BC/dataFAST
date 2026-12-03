@@ -8,6 +8,18 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 
 ### Added
 
+- **Migración a la base de control:** `deploy.py --migrate-control --from <base vieja> [--yes]` (`collections/scripts/migrate_control_base.js`). Guía: `docs/guides/migracion-base-de-control.md`.
+  - Copia los `Datafast*` de la base vieja con `projectCode` y marca los que la de control ya tenía sin él.
+  - Reparte `Databasecollection` entre las bases operativas que no lo tienen.
+  - Por defecto solo cuenta. Se puede repetir y nunca borra.
+  - Los documentos que no cumplen el validador no se copian: los dice por su `_id`.
+- **`deploy/check_control_base.js`** (comprobación de la base de control antes de escribir) y pruebas `tests/offline/test_n8n_multiproyecto.js` y `tests/offline/test_db_sh.py`. `test_dfa_deploy.py` se reescribe para los dos despliegues (136 comprobaciones).
+- **Verificado en un n8n 1.89.0 y un MongoDB 7.0 desechables,** con dos bases operativas y la de control:
+  - el despliegue general;
+  - el de un módulo, con una corrida que escribe en cada base;
+  - paradas por credencial que falta, IDs cruzados, `projectCode` ajeno, documentos sin código y generales ausentes;
+  - la migración.
+
 - **El generador lee la cabecera de la operación (`CABECERA-GENERADOR`, estándar 650c871 de la plantilla):**
   - **`D`, la fecha de la corrida,** se sustituye dentro de las expresiones por la del log. La da el nodo nuevo `Set_RunDate`, que va en el ejecutor (desde `operationSpecificDate`) y en el workflow de prueba (con la fecha de ejemplo).
   - **`Borrado previo: <colección> { <filtro> }`** se convierte en un nodo `MongoDB_<operación>_BorradoPrevio` delante de la operación, en el ejecutor y en la prueba.
@@ -140,6 +152,26 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 
 ### Changed
 
+- **Un n8n por proyecto, con base de control propia (`N8N-MULTIPROYECTO`, D27).** Cambio incompatible para los proyectos que ya despliegan: ver «Qué tiene que hacer un proyecto».
+  - **Bases:** las colecciones de control van en la base `dataFAST`, y en `local` en `<LOCAL__DATABASE_PREFIX>dataFAST`. Las operaciones van en la `database` del `module.yaml` de su módulo, o del `process.yaml` del proceso, que sustituye entero al `module.yaml`. `build_project.js` exige `database` cuando el módulo es `tool: dataFAST` y la escribe, junto con `projectCode`, en `Datafastprocess.json`.
+  - **Credenciales:** una MongoDB por base, `<PROJECT_CODE> · MongoDB · <base real>`, creada a mano en cada n8n. Su ID va en `N8N_MONGO_CRED_ID_<BASE>` si ese n8n no lista credenciales.
+    - El despliegue pone en cada nodo la credencial que toca según su colección.
+    - Se detiene antes de tocar nada si falta una credencial, si dos bases comparten ID o si un ID aparece en los workflows de ese n8n con el nombre de otra base.
+  - **Dos despliegues:**
+    - `deploy.py --general` despliega los cinco generales, un `dataFAST_collection_management_<base>` por base operativa (rutas `datafast-collection-management-<base>`), el panel, los workflows del proyecto entero y las colecciones de control.
+    - Sin `--general`, solo los ejecutores y los blueprints de lo pedido. Se detiene si faltan los generales en ese n8n.
+    - `--only general` queda como nombre anterior de `--general`.
+  - **`projectCode`:** obligatorio en el esquema de las tres colecciones de control. `dataFAST`, `collection_management`, `batch` y `little` lo copian a los logs y métricas que crean (`MongoDB_ReadProjectCode` nuevo en `collection_management` y en `little`). `Datafastprocess` gana `database`.
+    - El despliegue se detiene si la base de control tiene documentos de otro proyecto, o sin `projectCode`.
+    - También se detiene si un blueprint tiene otro código.
+  - **Workflows del proyecto entero:** los de `dataFAST/workflows/*.json` con nodos operativos declaran su base en `dataFAST/workflows.yaml`. Mientras no lo hagan, el despliegue se detiene.
+  - **`collections/scripts/db.sh`:** trabaja sobre la base de control de la rama `DFA_BRANCH` (`local` por defecto), con la precedencia del despliegue. También imprime bien el host de una URI sin usuario.
+  - **Dejan de usarse, con aviso:** `MONGODB_DATABASE`, `DATAFAST_MONGO_DB`, `N8N_MONGO_CRED_NAME` y `N8N_MONGO_CRED_ID` sin base. `DATAFAST_MONGO_URI` solo vale si falta `MONGODB_URI`.
+  - **Qué tiene que hacer un proyecto:**
+    1. `database: <base>` en el `module.yaml` de cada módulo; regenerar con `build_project.js`.
+    2. `LOCAL__DATABASE_PREFIX` en el `.env` (lo pone la plantilla).
+    3. Crear en cada n8n una credencial MongoDB por base, con el nombre `<PROJECT_CODE> · MongoDB · <base real>`, y poner sus IDs en `<RAMA>__N8N_MONGO_CRED_ID_<BASE>` si ese n8n no lista credenciales.
+    4. Despliegue general (`--general`). Migración si hay historial (`--migrate-control`, la lanza una persona). Después, el despliegue de los procesos.
 - **`docs/guides/n8n-adaptation.md` §3 con la respuesta de la plantilla (650c871):** las cuatro peticiones (constantes `TOOL`/`RUN_ID`/`MODE`, fecha de la corrida `D` con las comparaciones dentro de `$expr`, una sola `aggregate`, cabecera con `Parámetros`, `Cadencia` y `Borrado previo`) ya son reglas del estándar. La sección dice qué hace hoy el generador con cada una y qué falta: sustituir `D`, leer la cabecera, el borrado previo y la cadencia, planificado en `CABECERA-GENERADOR` (sin implementar hasta que lo apruebe el usuario). Estudio aparte de un n8n para varios proyectos (`N8N-MULTIPROYECTO`, A20).
 - **`retryAttempts` obligatoria en `blueprint.csv` (decisión del usuario, `RETRY-OBLIGATORIA`):** `build_project.js` falla si va vacía, falta la columna o el valor no es un entero ≥ 0 (antes escribía `0` en silencio, que hace que dataFAST rechace todo reintento con 409). `0` escrito sigue valiendo: ningún reintento, a propósito. La planilla (`generate_process_json.js`) no cambia.
 - **`docs/guides/n8n-adaptation.md` remite a los estándares de la plantilla (T49, `FORMA-DESARROLLO-T49`):** la forma de desarrollo la definen `operation-development.md` y `traceability-metadata.md` del proyecto; la guía dice solo qué hace el generador (cómo lee la operación, las constantes `TOOL`/`RUN_ID`/`MODE` que sustituye si están, lo que convierte, lo que deja con el nodo vacío), cómo se hace a mano en n8n mientras tanto, y lo que falta en el estándar como peticiones a la plantilla (constantes de la herramienta, la fecha de la corrida, una escritura por operación, lo que va fuera del pipeline). Salen los marcadores `// DEVELOPMENT`/`// PRODUCTION` y la cabecera propia (`// Source Collection:`…). Los avisos del generador ya no piden constantes como regla.

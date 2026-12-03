@@ -1,0 +1,4 @@
+tool: dataFAST          # la herramienta de ETL del módulo (estándar de template-data-flow-automation)
+engines: [mongo]
+database: demo          # la base de sus operaciones: demo, o <prefijo>demo en local (N8N-MULTIPROYECTO)
+description: Módulo de prueba de dataFAST

@@ -8,7 +8,7 @@ El módulo de marketing es igual en todos los proyectos: sus colecciones tienen 
 | :--- | :--- | :--- | :--- | :--- |
 | `MKT_01_processwebhook.json` | `01_processwebhook` (Batch) | 1 | `workflows/templates/template_datafast_batch.json` | Lanzador (`MongoDB_AtomicServerSideLock`, operación `01_tag_webhook_process_id`), operaciones `MKT_01_02` a `MKT_01_07` en el worker, rutas propias |
 | `MKT_02_updateEmailResult.json` | `02_updateEmailResult` (DailyExecution) | 2 | Generador de ejecutores (`deploy/build/build_executor.js`) | 4 agregaciones `MongoDB_01` a `MongoDB_04` en lugar de los `NoOp` del generador |
-| — (sin archivo propio) | `03_gestion` (CollectionManagement) | 3 | `workflows/core/dataFAST_collection_management.json` | **Ninguna.** Cada instancia tiene un único workflow de gestión de colecciones (rutas estándar `datafast-collection-management`) que comparten todos los procesos de gestión; según el proceso que lo llama trabaja con unas colecciones u otras. Lo de marketing está en los datos: blueprint `03_gestion` y retención de cada colección (`Message` 90 d, `Webhook` 15 d, `Webhookmessage` 15 d) |
+| — (sin archivo propio) | `03_gestion` (CollectionManagement) | 3 | `workflows/core/dataFAST_collection_management.json` | **Ninguna.** Cada base operativa tiene su workflow de gestión de colecciones (`dataFAST_collection_management_<base>`, rutas `datafast-collection-management-<base>`), que comparten todos los procesos de gestión de esa base; según el proceso que lo llama trabaja con unas colecciones u otras. Lo de marketing está en los datos: blueprint `03_gestion` y retención de cada colección (`Message` 90 d, `Webhook` 15 d, `Webhookmessage` 15 d) |
 
 `marketing.spec.json` declara, por proceso, qué es propio de marketing. Todo lo demás viene del padre.
 
@@ -28,8 +28,9 @@ node deploy/build/build_marketing_templates.js update --check  # solo comprueba 
 ## Usar en un proyecto
 
 1. Copia el JSON de la plantilla a `<proyecto>/dataFAST/workflows/` (los workflows del proyecto entero).
-2. Despliega con `deploy/deploy.py` (ver [`deploy/README.md`](../../../deploy/README.md)): sustituye en la copia los marcadores `CONFIGURAR_*` por la credencial MongoDB del ambiente (`N8N_MONGO_CRED_NAME`), el `errorWorkflow` por el ID real del `dataFAST_ErrorHandler` y la URL interna de ejemplo por `N8N_BASE_URL`. Las variables están en [`docs/guides/environment-configuration.md`](../../../docs/guides/environment-configuration.md).
-3. El `webhookUrl` de cada blueprint en `Datafastprocess` es `<N8N_BASE_URL>/webhook/<ruta>` (tabla siguiente).
+2. Declara su base operativa en `<proyecto>/dataFAST/workflows.yaml`, una línea `<archivo sin .json>: <base>` (por ejemplo `MKT_01_processwebhook: marketing`): tiene nodos de colecciones que no son de control, y sin esa línea el despliegue se detiene (plan `N8N-MULTIPROYECTO`).
+3. Despliega con el despliegue general, `deploy/deploy.py --general` (ver [`deploy/README.md`](../../../deploy/README.md)): sustituye en la copia los marcadores `CONFIGURAR_*` por la credencial MongoDB de cada nodo (la de control en los de `Datafast*`, la de su base en los demás), el `errorWorkflow` por el ID real del `dataFAST_ErrorHandler` y la URL interna de ejemplo por `N8N_BASE_URL`. Las variables están en [`docs/guides/environment-configuration.md`](../../../docs/guides/environment-configuration.md).
+4. El `webhookUrl` de cada blueprint en `Datafastprocess` es `<N8N_BASE_URL>/webhook/<ruta>` (tabla siguiente).
 
 Ya no se usan `credentials.json` ni `settings.json` (2026-11-26): toda la configuración del ambiente sale de las variables normalizadas.
 
@@ -41,7 +42,7 @@ Mismo patrón que el generador de ejecutores (`<moduleName>_<processName>`). Las
 | :--- | :--- | :--- |
 | `MKT_01_processwebhook` | controlador `MKT_01_processwebhook`, worker `MKT_01_processwebhook-worker` | `<base>/webhook/MKT_01_processwebhook` |
 | `MKT_02_updateEmailResult` | `02_updateEmailResult` (lo llama el splitter) | `<base>/webhook/datafast-entry` |
-| (workflow compartido de gestión de colecciones) | `datafast-collection-management`, `datafast-collection-management-worker` | `<base>/webhook/datafast-collection-management` |
+| (gestión de colecciones de la base `<db>`) | `datafast-collection-management-<db>`, `datafast-collection-management-<db>-worker` | `<base>/webhook/datafast-collection-management-<db>` |
 
 Un proyecto que ya tenga instaladas las versiones anteriores (`MKT_01_processwebhook_Batch`, `MKT_operations_02_updateEmailResult_v1`) debe actualizar el `webhookUrl` del blueprint `01_processwebhook` al importar estas.
 

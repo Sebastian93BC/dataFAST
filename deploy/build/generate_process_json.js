@@ -22,10 +22,16 @@
  *   node deploy/build/generate_process_json.js --input ruta/a/planilla.csv
  *     [--process NOMBRE] [--set NOMBRE.campo=valor] [--no-executors]
  *     [--out ruta.json] [--workflows-dir carpeta] [--base-url URL]
+ *     [--project-code CÓDIGO] [--database BASE]
  *     (por defecto, las salidas van a la carpeta de la planilla)
  *
  * webhookUrl: si la planilla no la trae, se calcula como <base>/webhook/<ruta del processType> con --base-url
  * o, si no, la variable N8N_BASE_URL (docs/guides/environment-configuration.md). Sin ninguna, queda vacía y se avisa.
+ *
+ * projectCode (obligatorio, N8N-MULTIPROYECTO): el código del proyecto dueño de la base de control. Sale de la
+ * columna projectCode, de --project-code o de la variable PROJECT_CODE. database (la base operativa del proceso, la
+ * de su module.yaml) sale de la columna database o de --database; sin ella el despliegue no sabe qué credencial
+ * llevan los nodos de las operaciones, y se avisa.
  *
  * --input, --out y --workflows-dir permiten leer y escribir fuera de este repo (I5 de INTEGRACION-DFA).
  * Para los proyectos de template-data-flow-automation, con un blueprint por proceso, se usa
@@ -56,12 +62,15 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  const opts = { input: null, out: null, workflowsDir: null, baseUrl: process.env.N8N_BASE_URL || null, process: null, sets: [], executors: true };
+  const opts = { input: null, out: null, workflowsDir: null, baseUrl: process.env.N8N_BASE_URL || null, process: null, sets: [], executors: true,
+    projectCode: process.env.PROJECT_CODE || null, database: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--no-executors") opts.executors = false;
     else if (arg === "--out") opts.out = path.resolve(argv[++i] || fail("--out requiere una ruta."));
     else if (arg === "--base-url") opts.baseUrl = argv[++i] || fail("--base-url requiere una URL.");
+    else if (arg === "--project-code") opts.projectCode = argv[++i] || fail("--project-code requiere un código.");
+    else if (arg === "--database") opts.database = argv[++i] || fail("--database requiere el nombre de la base.");
     else if (arg === "--input") opts.input = path.resolve(argv[++i] || fail("--input requiere una ruta."));
     else if (arg === "--workflows-dir") opts.workflowsDir = path.resolve(argv[++i] || fail("--workflows-dir requiere una carpeta."));
     else if (arg === "--process") opts.process = argv[++i] || fail("--process requiere un nombre.");
@@ -466,6 +475,8 @@ function main() {
       if (first.batchSize === undefined && parseInt(data.batchSize, 10)) first.batchSize = parseInt(data.batchSize, 10);
       if (!first.processDescription && str(data.processDescription)) first.processDescription = str(data.processDescription);
       if (!first.webhookUrl && str(data.webhookUrl)) first.webhookUrl = str(data.webhookUrl);
+      if (!first.projectCode && str(data.projectCode)) first.projectCode = str(data.projectCode);
+      if (!first.database && str(data.database)) first.database = str(data.database);
       if (str(data.processType) && str(data.processType) !== first.processType) {
         warnings.push(`${pName}: fila ${rowNumber} tiene processType distinto de la primera fila; se usa "${first.processType}".`);
       }
@@ -517,9 +528,15 @@ function main() {
   }
 
   for (const entry of selected) {
+    if (!entry.doc.projectCode && opts.projectCode) entry.doc.projectCode = opts.projectCode;
+    if (!entry.doc.database && opts.database) entry.doc.database = opts.database;
+    if (!entry.doc.projectCode) errors.push(`${entry.doc.processName}: falta projectCode (columna projectCode, --project-code o PROJECT_CODE).`);
+    if (!entry.doc.database) warnings.push(`${entry.doc.processName}: sin database (columna database o --database): el despliegue la exige para elegir la credencial de sus operaciones.`);
     if (!entry.doc.webhookUrl) {
       if (opts.baseUrl) {
-        const route = LAUNCHER_PATHS[entry.doc.processType] || LAUNCHER_PATHS.DailyExecution;
+        let route = LAUNCHER_PATHS[entry.doc.processType] || LAUNCHER_PATHS.DailyExecution;
+        // collection_management: una copia por base operativa (N8N-MULTIPROYECTO), con su ruta
+        if (entry.doc.processType === "CollectionManagement" && entry.doc.database) route += `-${entry.doc.database}`;
         entry.doc.webhookUrl = `${String(opts.baseUrl).replace(/\/+$/, "")}/webhook/${route}`;
       } else {
         warnings.push(`${entry.doc.processName}: sin webhookUrl (pasa --base-url o define N8N_BASE_URL); el orquestador de módulos la exige.`);

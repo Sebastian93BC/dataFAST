@@ -10,6 +10,7 @@
       "operations",
       "processName",
       "processType",
+      "projectCode",
       "updateAt",
       "updateBy",
       "version"
@@ -93,6 +94,14 @@
       },
       "processName": {
         "bsonType": "string"
+      },
+      "projectCode": {
+        "bsonType": "string",
+        "pattern": "^[A-Z][A-Z0-9]{1,9}$"
+      },
+      "database": {
+        "bsonType": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$"
       },
       "processType": {
         "bsonType": "string"

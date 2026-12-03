@@ -3,6 +3,8 @@
     "$oid": "6a39b8ce10169590885ddcb5"
   },
   "processName": "Demo_Ingesta_Ventas_Diarias",
+  "projectCode": "DEMO",
+  "database": "demo",
   "processType": "DailyExecution",
   "moduleName": "ModuloETL",
   "moduleStage": 1,
@@ -67,6 +69,8 @@
     "$oid": "6a3d9837215d4a9c2966647b"
   },
   "processName": "Demo_ETL_DWH_Global",
+  "projectCode": "DEMO",
+  "database": "demo",
   "createAt": {
     "$date": "2026-06-25T00:00:00.000Z"
   },
@@ -175,6 +179,8 @@
     "$oid": "6a4e1029883b1a20994f71a0"
   },
   "processName": "SampleBatchProcess",
+  "projectCode": "DEMO",
+  "database": "demo",
   "processType": "BatchExecution",
   "collectionName": "RawDataCollection",
   "batchSize": {
@@ -209,6 +215,8 @@
     "$oid": "6a5f2140994c2b31aa5082b1"
   },
   "processName": "SampleLittleProcess",
+  "projectCode": "DEMO",
+  "database": "demo",
   "processType": "Little",
   "moduleName": "ModuloLittleDemo",
   "moduleStage": 1,

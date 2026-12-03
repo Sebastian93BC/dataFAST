@@ -12,8 +12,8 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        2160,
-        660
+        0,
+        0
       ],
       "webhookId": "26f2ab40-805d-464c-8be9-58e8b77e2207"
     },
@@ -31,22 +31,25 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        2380,
-        660
+        600,
+        0
       ]
     },
     {
       "parameters": {
         "content": "# dataFAST little (F4-EXT-LITTLE)\n\n**Patrón de ejecución ligero:** una sola operación en `Datafastprocess.operations[]` (`processType: \"Little\"`), con trazabilidad completa en `Datafastoperationlogs` y `Datafastprocessmetrics` mediante snippets embebidos de Start/End/Error.\n\n**Uso:**\n1. Reemplazar `Code_BusinessLogicPlaceholder` por los nodos operativos del workflow real.\n2. En n8n → *Workflow Settings* → *Error Workflow*, seleccionar **este mismo workflow** para que `Trigger_ErrorCatch` reciba los fallos ocurridos en la rama de negocio.\n3. Para probarlo a mano, un POST al webhook `/webhook/datafast-little` con el payload del contrato (el trigger manual de pruebas se quitó en G3). Añadir otros disparadores (schedule, etc.) apuntando a `Code_PrepareLittleStartContext`.",
-        "height": 360,
-        "width": 2100,
+        "height": 252,
+        "width": 1100,
         "color": 6
       },
       "id": "df050022-86a6-4690-a057-629fcdaccf65",
       "name": "Note_LittlePatternInfo",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [2340, 60]
+      "position": [
+        0,
+        -420
+      ]
     },
     {
       "parameters": {
@@ -56,8 +59,46 @@
       "name": "Code_PrepareLittleStartContext",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2600, 460],
+      "position": [
+        300,
+        0
+      ],
       "notes": "Snippet START LOG (1/3). Genera processCustomId (UUID v4) y todos los campos obligatorios de Datafastoperationlogs."
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "Datafastprocess",
+        "query": "={{ JSON.stringify([\n  // N8N-MULTIPROYECTO: la base de control es de un solo proyecto; vale el projectCode de cualquier blueprint,\n  // el de este proceso si lo tiene\n  { $match: { projectCode: { $exists: true, $ne: null } } },\n  { $addFields: { _same: { $eq: [ '$processName', $('Code_PrepareLittleStartContext').first().json.processName ] } } },\n  { $sort: { _same: -1 } },\n  { $limit: 1 },\n  { $project: { _id: 0, projectCode: 1 } }\n]) }}"
+      },
+      "id": "628f7619-531c-516b-87e3-35796aa92663",
+      "name": "MongoDB_ReadProjectCode",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        0
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// N8N-MULTIPROYECTO: el log de arranque lleva el proyecto dueño de la base de control\nreturn [{ json: { ...$('Code_PrepareLittleStartContext').first().json, projectCode: $('MongoDB_ReadProjectCode').first().json.projectCode || null } }];"
+      },
+      "id": "c10e0e02-2b42-5b64-8592-888865c31482",
+      "name": "Code_AddProjectCode",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
     },
     {
       "parameters": {
@@ -72,7 +113,10 @@
       "name": "MongoDB_InsertOperationLogRunning",
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
-      "position": [2820, 460],
+      "position": [
+        1500,
+        0
+      ],
       "credentials": {
         "mongoDb": {
           "id": "1",
@@ -91,7 +135,10 @@
       "name": "MongoDB_FetchProcessMetricsStart",
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
-      "position": [3040, 460],
+      "position": [
+        1800,
+        0
+      ],
       "alwaysOutputData": true,
       "credentials": {
         "mongoDb": {
@@ -102,13 +149,16 @@
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Code_PrepareLittleStartContext').first().json;\nconst existing = $input.first()?.json || {};\nconst now = new Date().toISOString();\n\nreturn [{\n  json: {\n    processName: ctx.processName,\n    moduleName: ctx.moduleName || existing.moduleName || \"STANDALONE\",\n    moduleStage: ctx.moduleStage || existing.moduleStage || 1,\n    ...(ctx.moduleExecutionId ? { moduleExecutionId: ctx.moduleExecutionId } : {}),\n    n8nModuleExecutionId: ctx.n8nModuleExecutionId || null,\n    totalExecutionsCount: (existing.totalExecutionsCount || 0) + 1,\n    totalSuccessCount: existing.totalSuccessCount || 0,\n    totalFailedCount: existing.totalFailedCount || 0,\n    totalDurationSecondsSum: existing.totalDurationSecondsSum || 0,\n    lastExecutionDurationSeconds: existing.lastExecutionDurationSeconds ?? null,\n    averageDurationSeconds: existing.averageDurationSeconds ?? null,\n    errorsHistory: existing.errorsHistory || [],\n    endTimestamp: existing.endTimestamp || now,\n    currentStatus: \"RUNNING\",\n    currentProcessCustomId: ctx.processCustomId,\n    currentStartTimestamp: ctx.startTimestamp,\n    createdAt: existing.createdAt || now,\n    createdAtDate: existing.createdAtDate || now,\n    updatedAt: now,\n    updatedAtDate: now,\n    updatedBy: ctx.processName\n  }\n}];"
+        "jsCode": "const ctx = $('Code_PrepareLittleStartContext').first().json;\nconst existing = $input.first()?.json || {};\nconst now = new Date().toISOString();\n\nreturn [{\n  json: {\n    processName: ctx.processName,\n    projectCode: $('MongoDB_ReadProjectCode').first().json.projectCode || existing.projectCode || null,\n    moduleName: ctx.moduleName || existing.moduleName || \"STANDALONE\",\n    moduleStage: ctx.moduleStage || existing.moduleStage || 1,\n    ...(ctx.moduleExecutionId ? { moduleExecutionId: ctx.moduleExecutionId } : {}),\n    n8nModuleExecutionId: ctx.n8nModuleExecutionId || null,\n    totalExecutionsCount: (existing.totalExecutionsCount || 0) + 1,\n    totalSuccessCount: existing.totalSuccessCount || 0,\n    totalFailedCount: existing.totalFailedCount || 0,\n    totalDurationSecondsSum: existing.totalDurationSecondsSum || 0,\n    lastExecutionDurationSeconds: existing.lastExecutionDurationSeconds ?? null,\n    averageDurationSeconds: existing.averageDurationSeconds ?? null,\n    errorsHistory: existing.errorsHistory || [],\n    endTimestamp: existing.endTimestamp || now,\n    currentStatus: \"RUNNING\",\n    currentProcessCustomId: ctx.processCustomId,\n    currentStartTimestamp: ctx.startTimestamp,\n    createdAt: existing.createdAt || now,\n    createdAtDate: existing.createdAtDate || now,\n    updatedAt: now,\n    updatedAtDate: now,\n    updatedBy: ctx.processName\n  }\n}];"
       },
       "id": "b228694c-b6c6-4b6e-a0ef-2b66e647ca46",
       "name": "Code_PrepareProcessMetricsRunning",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [3260, 460],
+      "position": [
+        2100,
+        0
+      ],
       "notes": "Bootstrapea/incrementa Datafastprocessmetrics. $ifNull manual vía JS para cumplir todos los campos obligatorios desde el primer registro."
     },
     {
@@ -127,7 +177,10 @@
       "name": "MongoDB_UpsertProcessMetricsRunning",
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
-      "position": [3480, 460],
+      "position": [
+        2400,
+        0
+      ],
       "credentials": {
         "mongoDb": {
           "id": "1",
@@ -142,13 +195,16 @@
       "name": "Code_BusinessLogicPlaceholder",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
-      "position": [3700, 460],
+      "position": [
+        2700,
+        0
+      ],
       "notes": "PUNTO DE EXTENSIÓN: reemplazar por los nodos operativos reales del workflow (ej. 01_autogestion, 02_baremo_AddMetrics). El último nodo de negocio debe conectar a Code_PrepareEndLogSuccess. Cualquier nodo de esta rama que falle es capturado por Trigger_ErrorCatch (requiere configurar este workflow como su propio Error Workflow)."
     },
     {
       "parameters": {
         "content": "## 📌 PUNTO DE EXTENSIÓN — Lógica de Negocio\n\nReemplazar `Code_BusinessLogicPlaceholder` por los nodos reales del proceso (agregaciones, transformaciones, llamadas externas).\n\n**Input disponible:** `$('Code_PrepareLittleStartContext').item.json`\n→ `processCustomId`, `processName`, `operationName`, `startTimestamp`\n\n**Al finalizar** conectar la salida a `Code_PrepareEndLogSuccess`.\n\nSi cualquier nodo de esta rama falla, `Trigger_ErrorCatch` (Sección Error) sella la operación como `FAILED` — no es necesario cablear una rama de error manual por nodo.",
-        "height": 380,
+        "height": 340,
         "width": 440,
         "color": 3
       },
@@ -156,7 +212,10 @@
       "name": "Note_BusinessLogicExtensionPoint",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [3660, 620]
+      "position": [
+        2280,
+        -420
+      ]
     },
     {
       "parameters": {
@@ -166,7 +225,10 @@
       "name": "Code_PrepareEndLogSuccess",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [3920, 460],
+      "position": [
+        3000,
+        0
+      ],
       "notes": "Snippet END LOG (1/3). Calcula durationSeconds = (now - startTimestamp) / 1000."
     },
     {
@@ -179,7 +241,10 @@
       "name": "MongoDB_UpdateOperationLogSuccess",
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
-      "position": [4140, 460],
+      "position": [
+        3300,
+        0
+      ],
       "alwaysOutputData": true,
       "credentials": {
         "mongoDb": {
@@ -199,7 +264,10 @@
       "name": "MongoDB_FetchProcessMetricsEnd",
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
-      "position": [4360, 460],
+      "position": [
+        3600,
+        0
+      ],
       "alwaysOutputData": true,
       "credentials": {
         "mongoDb": {
@@ -210,13 +278,16 @@
     },
     {
       "parameters": {
-        "jsCode": "const endCtx = $('Code_PrepareEndLogSuccess').first().json;\nconst existing = $input.first()?.json || {};\nconst now = new Date().toISOString();\n\n// Duracion: totalDurationSecondsSum solo acumula corridas exitosas;\n// averageDurationSeconds = totalDurationSecondsSum / totalSuccessCount.\nconst duration = Number((endCtx.durationSeconds || 0).toFixed(2));\nconst newSum = (existing.totalDurationSecondsSum || 0) + duration;\nconst newSuccessCount = (existing.totalSuccessCount || 0) + 1;\n\nreturn [{\n  json: {\n    processName: endCtx.processName,\n    totalExecutionsCount: existing.totalExecutionsCount || 0,\n    totalSuccessCount: newSuccessCount,\n    totalFailedCount: existing.totalFailedCount || 0,\n    totalDurationSecondsSum: newSum,\n    lastExecutionDurationSeconds: duration,\n    averageDurationSeconds: Number((newSum / newSuccessCount).toFixed(2)),\n    errorsHistory: existing.errorsHistory || [],\n    // Fechas anidadas como claves con punto: el nodo Mongo (useDotNotation + dateFields) las guarda como Date.\n    \"lastSuccessfulExecution.endTimestamp\": endCtx.endTimestamp,\n    \"lastSuccessfulExecution.operationDate\": endCtx.endTimestamp,\n    endTimestamp: endCtx.endTimestamp,\n    currentStatus: \"SUCCESS\",\n    currentProcessCustomId: existing.currentProcessCustomId || endCtx.processCustomId,\n    currentStartTimestamp: existing.currentStartTimestamp || now,\n    createdAt: existing.createdAt || now,\n    createdAtDate: existing.createdAtDate || now,\n    updatedAt: now,\n    updatedAtDate: now,\n    updatedBy: endCtx.processName\n  }\n}];"
+        "jsCode": "const endCtx = $('Code_PrepareEndLogSuccess').first().json;\nconst existing = $input.first()?.json || {};\nconst now = new Date().toISOString();\n\n// Duracion: totalDurationSecondsSum solo acumula corridas exitosas;\n// averageDurationSeconds = totalDurationSecondsSum / totalSuccessCount.\nconst duration = Number((endCtx.durationSeconds || 0).toFixed(2));\nconst newSum = (existing.totalDurationSecondsSum || 0) + duration;\nconst newSuccessCount = (existing.totalSuccessCount || 0) + 1;\n\nreturn [{\n  json: {\n    processName: endCtx.processName,\n    projectCode: existing.projectCode || $('MongoDB_ReadProjectCode').first().json.projectCode || null,\n    totalExecutionsCount: existing.totalExecutionsCount || 0,\n    totalSuccessCount: newSuccessCount,\n    totalFailedCount: existing.totalFailedCount || 0,\n    totalDurationSecondsSum: newSum,\n    lastExecutionDurationSeconds: duration,\n    averageDurationSeconds: Number((newSum / newSuccessCount).toFixed(2)),\n    errorsHistory: existing.errorsHistory || [],\n    // Fechas anidadas como claves con punto: el nodo Mongo (useDotNotation + dateFields) las guarda como Date.\n    \"lastSuccessfulExecution.endTimestamp\": endCtx.endTimestamp,\n    \"lastSuccessfulExecution.operationDate\": endCtx.endTimestamp,\n    endTimestamp: endCtx.endTimestamp,\n    currentStatus: \"SUCCESS\",\n    currentProcessCustomId: existing.currentProcessCustomId || endCtx.processCustomId,\n    currentStartTimestamp: existing.currentStartTimestamp || now,\n    createdAt: existing.createdAt || now,\n    createdAtDate: existing.createdAtDate || now,\n    updatedAt: now,\n    updatedAtDate: now,\n    updatedBy: endCtx.processName\n  }\n}];"
       },
       "id": "9fecfa09-0295-4574-aba6-0ba7a5d7df3d",
       "name": "Code_PrepareProcessMetricsSuccess",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [4580, 460],
+      "position": [
+        3900,
+        0
+      ],
       "notes": "Incrementa totalSuccessCount, acumula totalDurationSecondsSum, actualiza lastSuccessfulExecution y resetea currentStatus a IDLE."
     },
     {
@@ -235,7 +306,10 @@
       "name": "MongoDB_UpdateProcessMetricsSuccess",
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
-      "position": [4800, 460],
+      "position": [
+        4200,
+        0
+      ],
       "credentials": {
         "mongoDb": {
           "id": "1",
@@ -247,15 +321,18 @@
     {
       "parameters": {
         "content": "# SECCIÓN ERROR CATCH — Snippet embebido\n\nCaptura fallos de **cualquier nodo** de este mismo workflow (incluida la rama de negocio).\n\n⚠️ Requiere: n8n → *Workflow Settings* → *Error Workflow* = este mismo workflow, para que `Trigger_ErrorCatch` se dispare ante un fallo propio.\n\nBusca la operación afectada en `Datafastoperationlogs` por `n8nProcessExecutionId` (= `$execution.id` de la ejecución fallida). Si no la encuentra (fallo prematuro de infraestructura), no escribe nada — ese caso extremo lo cubre el `dataFAST_ErrorHandler` global, fuera del alcance de este patrón ligero.",
-        "height": 300,
-        "width": 2100,
+        "height": 205,
+        "width": 1100,
         "color": 5
       },
       "id": "5cb48371-83a9-46b4-9904-15738d8f2967",
       "name": "Note_ErrorCatchInfo",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [2340, 900]
+      "position": [
+        1140,
+        -420
+      ]
     },
     {
       "parameters": {},
@@ -263,7 +340,10 @@
       "name": "Trigger_ErrorCatch",
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
-      "position": [2380, 1240]
+      "position": [
+        0,
+        360
+      ]
     },
     {
       "parameters": {
@@ -273,7 +353,10 @@
       "name": "Code_ExtractErrorContext",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2600, 1240],
+      "position": [
+        300,
+        360
+      ],
       "notes": "Snippet ERROR CATCH (1/3). Extrae el payload estándar del Error Trigger de n8n (execution.error, execution.lastNodeExecuted)."
     },
     {
@@ -286,7 +369,10 @@
       "name": "MongoDB_FindOperationLogByExecutionId",
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
-      "position": [2820, 1240],
+      "position": [
+        600,
+        360
+      ],
       "alwaysOutputData": true,
       "credentials": {
         "mongoDb": {
@@ -298,13 +384,16 @@
     },
     {
       "parameters": {
-        "jsCode": "const errCtx = $('Code_ExtractErrorContext').first().json;\nconst found = $input.first()?.json || {};\nconst now = new Date().toISOString();\n\nreturn [{\n  json: {\n    _id: found._id || null,\n    processCustomId: found.processCustomId || null,\n    processName: found.processName || errCtx.workflowName,\n    operationName: found.operationName || errCtx.workflowName,\n    errorMessage: errCtx.errorMessage,\n    errorStacktrace: errCtx.errorStacktrace,\n    n8nNodeNameOnError: errCtx.n8nNodeNameOnError,\n    status: \"FAILED\",\n    updatedAt: now,\n    updatedAtDate: now.split(\"T\")[0],\n    updatedBy: $workflow.name,\n    timestamp: now\n  }\n}];"
+        "jsCode": "const errCtx = $('Code_ExtractErrorContext').first().json;\nconst found = $input.first()?.json || {};\nconst now = new Date().toISOString();\n\nreturn [{\n  json: {\n    _id: found._id || null,\n    processCustomId: found.processCustomId || null,\n    processName: found.processName || errCtx.workflowName,\n    projectCode: found.projectCode || null,\n    operationName: found.operationName || errCtx.workflowName,\n    errorMessage: errCtx.errorMessage,\n    errorStacktrace: errCtx.errorStacktrace,\n    n8nNodeNameOnError: errCtx.n8nNodeNameOnError,\n    status: \"FAILED\",\n    updatedAt: now,\n    updatedAtDate: now.split(\"T\")[0],\n    updatedBy: $workflow.name,\n    timestamp: now\n  }\n}];"
       },
       "id": "4bfeb8ff-d59e-47c8-8c4d-e5d8a3c00cfb",
       "name": "Code_PrepareErrorLog",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [3040, 1240],
+      "position": [
+        900,
+        360
+      ],
       "notes": "Propaga el _id real del documento encontrado por MongoDB_FindOperationLogByExecutionId para poder sellarlo con el nodo update (que requiere el _id, no una clave de negocio)."
     },
     {
@@ -321,7 +410,10 @@
       "name": "MongoDB_UpdateOperationLogFailed",
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
-      "position": [3260, 1240],
+      "position": [
+        1200,
+        360
+      ],
       "credentials": {
         "mongoDb": {
           "id": "1",
@@ -340,7 +432,10 @@
       "name": "MongoDB_FetchProcessMetricsError",
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
-      "position": [3480, 1240],
+      "position": [
+        1500,
+        360
+      ],
       "alwaysOutputData": true,
       "credentials": {
         "mongoDb": {
@@ -351,13 +446,16 @@
     },
     {
       "parameters": {
-        "jsCode": "const errLog = $('Code_PrepareErrorLog').first().json;\nconst existing = $input.first()?.json || {};\nconst now = new Date().toISOString();\n\n// En fallo no se suma a totalDurationSecondsSum ni cambia el promedio;\n// solo se registra cuanto duro la corrida antes de fallar.\nconst startMs = existing.currentStartTimestamp ? new Date(existing.currentStartTimestamp).getTime() : NaN;\nconst lastDuration = Number.isFinite(startMs)\n  ? Number(((new Date(errLog.timestamp || now).getTime() - startMs) / 1000).toFixed(2))\n  : null;\n\nreturn [{\n  json: {\n    processName: errLog.processName,\n    totalExecutionsCount: existing.totalExecutionsCount || 0,\n    totalSuccessCount: existing.totalSuccessCount || 0,\n    totalFailedCount: (existing.totalFailedCount || 0) + 1,\n    totalDurationSecondsSum: existing.totalDurationSecondsSum || 0,\n    lastExecutionDurationSeconds: lastDuration,\n    averageDurationSeconds: existing.averageDurationSeconds ?? null,\n    errorsHistory: [\n      ...(existing.errorsHistory || []),\n      {\n        message: errLog.errorMessage,\n        nodeName: errLog.n8nNodeNameOnError,\n        operationName: errLog.operationName,\n        processCustomId: errLog.processCustomId,\n        timestamp: errLog.timestamp\n      }\n    ],\n    endTimestamp: existing.endTimestamp || now,\n    currentStatus: \"FAILED\",\n    currentProcessCustomId: existing.currentProcessCustomId || errLog.processCustomId,\n    currentStartTimestamp: existing.currentStartTimestamp || now,\n    createdAt: existing.createdAt || now,\n    createdAtDate: existing.createdAtDate || now,\n    updatedAt: now,\n    updatedAtDate: now,\n    updatedBy: errLog.processName\n  }\n}];"
+        "jsCode": "const errLog = $('Code_PrepareErrorLog').first().json;\nconst existing = $input.first()?.json || {};\nconst now = new Date().toISOString();\n\n// En fallo no se suma a totalDurationSecondsSum ni cambia el promedio;\n// solo se registra cuanto duro la corrida antes de fallar.\nconst startMs = existing.currentStartTimestamp ? new Date(existing.currentStartTimestamp).getTime() : NaN;\nconst lastDuration = Number.isFinite(startMs)\n  ? Number(((new Date(errLog.timestamp || now).getTime() - startMs) / 1000).toFixed(2))\n  : null;\n\nreturn [{\n  json: {\n    processName: errLog.processName,\n    projectCode: existing.projectCode || errLog.projectCode || null,\n    totalExecutionsCount: existing.totalExecutionsCount || 0,\n    totalSuccessCount: existing.totalSuccessCount || 0,\n    totalFailedCount: (existing.totalFailedCount || 0) + 1,\n    totalDurationSecondsSum: existing.totalDurationSecondsSum || 0,\n    lastExecutionDurationSeconds: lastDuration,\n    averageDurationSeconds: existing.averageDurationSeconds ?? null,\n    errorsHistory: [\n      ...(existing.errorsHistory || []),\n      {\n        message: errLog.errorMessage,\n        nodeName: errLog.n8nNodeNameOnError,\n        operationName: errLog.operationName,\n        processCustomId: errLog.processCustomId,\n        timestamp: errLog.timestamp\n      }\n    ],\n    endTimestamp: existing.endTimestamp || now,\n    currentStatus: \"FAILED\",\n    currentProcessCustomId: existing.currentProcessCustomId || errLog.processCustomId,\n    currentStartTimestamp: existing.currentStartTimestamp || now,\n    createdAt: existing.createdAt || now,\n    createdAtDate: existing.createdAtDate || now,\n    updatedAt: now,\n    updatedAtDate: now,\n    updatedBy: errLog.processName\n  }\n}];"
       },
       "id": "bf57ed94-ea9f-4181-b030-cc52b45026ec",
       "name": "Code_PrepareProcessMetricsFailed",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [3700, 1240],
+      "position": [
+        1800,
+        360
+      ],
       "notes": "Incrementa totalFailedCount y añade la entrada a errorsHistory con los nombres de campo propios de ese sub-schema (message, nodeName, operationName, processCustomId, timestamp)."
     },
     {
@@ -376,7 +474,10 @@
       "name": "MongoDB_UpdateProcessMetricsFailed",
       "type": "n8n-nodes-base.mongoDb",
       "typeVersion": 1.1,
-      "position": [3920, 1240],
+      "position": [
+        2100,
+        360
+      ],
       "credentials": {
         "mongoDb": {
           "id": "1",
@@ -388,62 +489,235 @@
   ],
   "connections": {
     "Webhook_LittleTrigger": {
-      "main": [[{ "node": "Code_PrepareLittleStartContext", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Code_PrepareLittleStartContext",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Respond_LittleAck": {
-      "main": [[{ "node": "MongoDB_InsertOperationLogRunning", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "MongoDB_ReadProjectCode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
-
     "Code_PrepareLittleStartContext": {
-      "main": [[{ "node": "Respond_LittleAck", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond_LittleAck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "MongoDB_InsertOperationLogRunning": {
-      "main": [[{ "node": "MongoDB_FetchProcessMetricsStart", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchProcessMetricsStart",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "MongoDB_FetchProcessMetricsStart": {
-      "main": [[{ "node": "Code_PrepareProcessMetricsRunning", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Code_PrepareProcessMetricsRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Code_PrepareProcessMetricsRunning": {
-      "main": [[{ "node": "MongoDB_UpsertProcessMetricsRunning", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpsertProcessMetricsRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "MongoDB_UpsertProcessMetricsRunning": {
-      "main": [[{ "node": "Code_BusinessLogicPlaceholder", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Code_BusinessLogicPlaceholder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Code_BusinessLogicPlaceholder": {
-      "main": [[{ "node": "Code_PrepareEndLogSuccess", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Code_PrepareEndLogSuccess",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Code_PrepareEndLogSuccess": {
-      "main": [[{ "node": "MongoDB_UpdateOperationLogSuccess", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateOperationLogSuccess",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "MongoDB_UpdateOperationLogSuccess": {
-      "main": [[{ "node": "MongoDB_FetchProcessMetricsEnd", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchProcessMetricsEnd",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "MongoDB_FetchProcessMetricsEnd": {
-      "main": [[{ "node": "Code_PrepareProcessMetricsSuccess", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Code_PrepareProcessMetricsSuccess",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Code_PrepareProcessMetricsSuccess": {
-      "main": [[{ "node": "MongoDB_UpdateProcessMetricsSuccess", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateProcessMetricsSuccess",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Trigger_ErrorCatch": {
-      "main": [[{ "node": "Code_ExtractErrorContext", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Code_ExtractErrorContext",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Code_ExtractErrorContext": {
-      "main": [[{ "node": "MongoDB_FindOperationLogByExecutionId", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "MongoDB_FindOperationLogByExecutionId",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "MongoDB_FindOperationLogByExecutionId": {
-      "main": [[{ "node": "Code_PrepareErrorLog", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Code_PrepareErrorLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Code_PrepareErrorLog": {
-      "main": [[{ "node": "MongoDB_UpdateOperationLogFailed", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateOperationLogFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "MongoDB_UpdateOperationLogFailed": {
-      "main": [[{ "node": "MongoDB_FetchProcessMetricsError", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "MongoDB_FetchProcessMetricsError",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "MongoDB_FetchProcessMetricsError": {
-      "main": [[{ "node": "Code_PrepareProcessMetricsFailed", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Code_PrepareProcessMetricsFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Code_PrepareProcessMetricsFailed": {
-      "main": [[{ "node": "MongoDB_UpdateProcessMetricsFailed", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateProcessMetricsFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_ReadProjectCode": {
+      "main": [
+        [
+          {
+            "node": "Code_AddProjectCode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_AddProjectCode": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_InsertOperationLogRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "pinData": {},

@@ -1,6 +1,6 @@
 # [dataFAST_collection_management] Gestión de Colecciones Paralelizable
 
-`Version 2.1.7` | `Development` | `MongoDB` | `n8n`
+`Version 2.2.0` | `Development` | `MongoDB` | `n8n`
 
 ---
 
@@ -8,6 +8,7 @@
 
 | Versión | Fecha | Autor | Descripción | Tasks |
 | :--- | :--- | :--- | :--- | :--- |
+| `2.2.0` | 2026-12-02 | Claude Code | **Una copia por base operativa** (plan `N8N-MULTIPROYECTO`). El despliegue general la instancia por cada `database` de los módulos: `dataFAST_collection_management_<base>`, rutas `datafast-collection-management-<base>` y `…-<base>-worker` (el controller llama a su worker por esa ruta). `MongoDB_FetchDatabasecollection`, `MongoDB_ExecutePhysicalDelete` y `MongoDB_AppendDeletionHistory` van con la credencial de esa base; los de `Datafast*`, con la de control. El JSON versionado no cambia de nombre ni de rutas. Nuevo `MongoDB_ReadProjectCode` (de `Datafastprocess`, el de este proceso si lo tiene; `alwaysOutputData`) antes del log del controller: `Code_PrepareControllerLog`, `Code_BuildOperations` (logs `delete_*`) y `MongoDB_InitMetrics` escriben `projectCode`. Verificado en un n8n 1.89.0 desechable con dos bases. | `N8N-MULTIPROYECTO` |
 | `2.1.12` | 2026-12-02 | Claude Code | Nodos `Respond_*` en `respondToWebhook` **1.1** (antes 1.2): n8n 1.89.0 no trae la 1.2 y su editor los pintaba con "?" e "Install this node to use it", aunque en ejecución respondían. Mismo comportamiento (D25 en `docs/knowledge/design-decisions.md`). | `RESPOND-1.1` |
 | `2.1.11` | 2026-11-26 | Claude Code | Lienzo reordenado con `deploy/build/layout_workflows.js` (columnas por distancia al disparador, ramas debajo, sin solapes; solo cambian posiciones). Se separan `MongoDB_InitMetrics`, `MongoDB_FetchDatafastprocess` y `MongoDB_FetchDatabasecollection`, que estaban montados. | `ENTORNOS-PRUEBAS` |
 | `2.1.10` | 2026-11-26 | Claude Code | Pasa de `workflows/templates/template_datafast_collection_management.json` a **`workflows/core/dataFAST_collection_management.json`**: se despliega tal cual, una vez por instancia (lo configura `Databasecollection`), no se adapta por proceso. El JSON lleva ya su nombre de n8n. | `INTEGRACION-DFA` |
@@ -28,7 +29,7 @@
 
 ## 2. DESCRIPCIÓN FUNCIONAL
 
-Controlador propio (no pasa por `dataFAST`/splitter: no hay dependencias entre operaciones). Dos webhooks en el mismo workflow:
+Controlador propio (no pasa por `dataFAST`/splitter: no hay dependencias entre operaciones). Dos webhooks en el mismo workflow. Las rutas de abajo son las del JSON versionado; el despliegue general instancia **una copia por base operativa** (`N8N-MULTIPROYECTO`): `dataFAST_collection_management_<base>`, con `datafast-collection-management-<base>` y `datafast-collection-management-<base>-worker`. Cada copia purga solo las colecciones del `Databasecollection` de su base.
 
 * **Controller** `POST /datafast-collection-management`: valida, responde ACK inmediato (`processCustomId`, `n8nExecutionId`), inicializa `Datafastprocessmetrics`, consulta el blueprint en `Datafastprocess` (`processName`) para paralelización (`parallelBatchCount`), consulta las colecciones activas en `Databasecollection` (`retentionManagement.days`, `retentionManagement.field`), resuelve las operaciones, inserta un log `PENDING` por operación/sub-operación y lanza los workers **escalonados** con un bucle (`Code_PrepareLaunch` → `Loop_LaunchOperations` → `HTTP_DispatchWorkerAsync` → `Wait_LaunchDelay`): `launchBatchSize` operaciones por ciclo (default 1, máx. 50) y `launchDelaySeconds` segundos de espera entre ciclos (default 2, máx. 60). Ambos son opcionales en el payload. Los workers ya lanzados siguen corriendo en paralelo; solo el *arranque* se espacia. **Después sigue la corrida** (patrón de `dataFAST`): sondea cada 15 s los logs `delete_*` (`Wait_PollingDelay` → `MongoDB_FetchOpLogs` → `Code_EvaluateRun`). Mientras haya operaciones `PENDING`/`QUEUED`/`RUNNING` espera; sin operaciones activas cierra `COMPLETED` si todas terminaron bien o `FAILED` si alguna falló (un fallo no detiene a las demás). Un despacho HTTP fallido (error de red o código 4xx/5xx) sella esa operación `FAILED`; un **timeout** del ACK no cuenta como fallo (el worker pudo arrancar) y su estado lo decide el seguimiento de logs. Sin timeout, igual que `dataFAST`.
 * **Worker** `POST /datafast-collection-management-worker`: ACK con `$execution.id`, marca `RUNNING`, valida barrera de seguridad (aborta si falta validación `{$exists: true}` en el campo de corte), ejecuta **un único nodo MongoDB con operación `Delete` (`operation: "delete"`, equivale a `deleteMany`)** con colección y filtro dinámicos, marca `COMPLETED` (`deletedCount`) y agrega una entrada a `deletionHistory` en `Databasecollection`.

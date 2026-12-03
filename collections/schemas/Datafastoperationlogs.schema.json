@@ -12,6 +12,7 @@
       "parallelizationValue",
       "processCustomId",
       "processName",
+      "projectCode",
       "status",
       "triggeredBy",
       "updatedAt"
@@ -197,6 +198,10 @@
       },
       "processName": {
         "bsonType": "string"
+      },
+      "projectCode": {
+        "bsonType": "string",
+        "pattern": "^[A-Z][A-Z0-9]{1,9}$"
       },
       "startTimestamp": {
         "bsonType": [

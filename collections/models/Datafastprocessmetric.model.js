@@ -228,6 +228,17 @@ db.getCollection("Model").updateOne(
         }
       },
       {
+        "title": "datafastprocessmetrics.form.projectCode",
+        "name": "projectCode",
+        "type": "text",
+        "validator": [
+          "required"
+        ],
+        "visible": true,
+        "disabled": false,
+        "colspan": 6
+      },
+      {
         "title": "datafastprocessmetrics.form.totalDurationSecondsSum",
         "name": "totalDurationSecondsSum",
         "type": "number",
@@ -482,6 +493,12 @@ db.getCollection("Model").updateOne(
     "timeline": true
   },
   {
+    "label": "datafastprocessmetrics.form.projectCode",
+    "name": "projectCode",
+    "type": "text",
+    "width": "160"
+  },
+  {
     "label": "datafastprocessmetrics.form.totalDurationSecondsSum",
     "name": "totalDurationSecondsSum",
     "type": "number",
@@ -644,6 +661,10 @@ db.getCollection("Model").updateOne(
     }
   },
   "processName": {
+    "type": "String",
+    "required": true
+  },
+  "projectCode": {
     "type": "String",
     "required": true
   },

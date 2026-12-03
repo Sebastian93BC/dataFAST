@@ -71,8 +71,9 @@ La carpeta está organizada bajo la siguiente estructura:
 
 La conexión se lee del `.env` de la raíz del repo. `.env` está en `.gitignore` y no se versiona.
 
-- **URI:** `DATAFAST_MONGO_URI`; si no existe, `MONGODB_URI`.
-- **Base:** `DATAFAST_MONGO_DB`; si no existe, `MONGODB_DATABASE`; si tampoco, la base del final de la URI. La base configurada tiene prioridad sobre la de la URI, y `db.sh` avisa si no coinciden.
+- **Rama:** `DFA_BRANCH`, o `local` si no está. Cada variable se busca como variable de entorno, después `<RAMA>__VAR` y después `VAR`, la misma precedencia que el despliegue.
+- **URI:** `MONGODB_URI` (`DATAFAST_MONGO_URI` se acepta con un aviso si falta).
+- **Base:** siempre la de control (plan `N8N-MULTIPROYECTO`): `dataFAST`, y en `local` `<LOCAL__DATABASE_PREFIX>dataFAST`. Sin `LOCAL__DATABASE_PREFIX`, en `local` no conecta. `MONGODB_DATABASE` y `DATAFAST_MONGO_DB` ya no se usan: avisa si los encuentra.
 - **Antes de conectar,** `db.sh` imprime el host y la base, nunca las credenciales.
 
 Para crear el `.env`:

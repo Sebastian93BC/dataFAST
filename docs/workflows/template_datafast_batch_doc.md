@@ -1,6 +1,6 @@
 # [template_datafast_batch] Procesamiento por lotes (controlador + workers)
 
-`Version 1.1.0` | `Development` | `MongoDB` | `n8n`
+`Version 1.2.0` | `Development` | `MongoDB` | `n8n`
 
 ---
 
@@ -8,6 +8,7 @@
 
 | Versión | Fecha | Autor | Descripción | Tasks |
 | :--- | :--- | :--- | :--- | :--- |
+| `1.2.0` | 2026-12-02 | Claude Code | **`projectCode`** (plan `N8N-MULTIPROYECTO`): `Code_ValidateProcessBlueprint` lo toma del blueprint, `HTTP_DispatchBatchWorkerAsync` lo pasa al worker, y el log del controller, los logs de los workers y la métrica (`Code_PrepareControllerLog`, `Code_PrepareWorkerRunningLog`, `Code_PrepareProcessMetricsRunning`) lo escriben. Sus copias de marketing (`MKT_01_processwebhook`) se regeneraron. | `N8N-MULTIPROYECTO` |
 | `1.1.2` | 2026-12-02 | Claude Code | Nodos `Respond_*` en `respondToWebhook` **1.1** (antes 1.2): n8n 1.89.0 no trae la 1.2 y su editor los pintaba con "?" e "Install this node to use it", aunque en ejecución respondían. Mismo comportamiento (D25 en `docs/knowledge/design-decisions.md`). | `RESPOND-1.1` |
 | `1.1.1 (D22)` | 2026-11-26 | Claude Code | Renombrado `sidis` → `dataFAST` (D22 en `docs/knowledge/design-decisions.md`): nombres de workflows, colecciones `Datafast*` y rutas `datafast-*`. Sin cambios de lógica. | `INTEGRACION-DFA` |
 | `1.1.1` | 2026-11-25 | Claude Code | R-URL1 (plan `INTEGRACION-DFA`, D0): `HTTP_DispatchBatchWorkerAsync` lleva la URL **interna** de ejemplo escrita literal (`http://localhost:5678`) en lugar de derivarla de `$execution.resumeUrl`, que da la URL pública y no siempre es alcanzable desde el propio n8n (caso SUICHE7B, k8s). El despliegue (`deploy/deploy.py`) la reemplaza en la copia con el `N8N_BASE_URL` del ambiente; el JSON versionado no cambia por ambiente. `MKT_01_processwebhook` se rehízo desde esta plantilla con `build_marketing_templates.js update`. Mismo arreglo que la copia de SUICHE7B, que queda reconciliada. No cambia el número de nodos. Pendiente de subir a n8n. | `INTEGRACION-DFA` |

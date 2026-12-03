@@ -189,5 +189,44 @@ console.log("G. El código del proyecto (PROJECT_CODE, T51)");
   check("prueba con ese código", test.name === "SB7_DMS_02_resumen_demo_test_01_resume", test.name);
 }
 
+console.log("F. La base operativa: database de module.yaml o process.yaml (N8N-MULTIPROYECTO)");
+{
+  let p = copyFixture();
+  const dpFile = proc(p, "01_base_demo", "dataFAST", "Datafastprocess.json");
+  const doc = JSON.parse(fs.readFileSync(dpFile, "utf8"))[0];
+  check("Datafastprocess.json lleva projectCode y la database del module.yaml", doc.projectCode === "DEMO" && doc.database === "demo", JSON.stringify([doc.projectCode, doc.database]));
+  const before = fs.readFileSync(dpFile, "utf8");
+  const modYaml = proc(p, "module.yaml");
+  const original = fs.readFileSync(modYaml, "utf8");
+  fs.rmSync(modYaml);
+  let r = run(p);
+  check("sin module.yaml: error que dice qué falta, y no escribe", r.code === 1 && /falta src\/DMS\/module\.yaml/.test(r.out) && fs.readFileSync(dpFile, "utf8") === before, r.out);
+  fs.writeFileSync(modYaml, original.replace(/^database:.*\n/m, ""));
+  r = run(p);
+  check("sin database: error", r.code === 1 && /src\/DMS\/module\.yaml: falta database/.test(r.out), r.out);
+  fs.writeFileSync(modYaml, original.replace(/^database:.*$/m, "database: dataFAST"));
+  r = run(p);
+  check("database: dataFAST (la de control): error", r.code === 1 && /es el nombre de la base de control/.test(r.out), r.out);
+  fs.writeFileSync(modYaml, original.replace(/^database:.*$/m, "database: bad.name"));
+  r = run(p);
+  check("database con un punto: error", r.code === 1 && /database "bad\.name" no vale/.test(r.out), r.out);
+  fs.writeFileSync(modYaml, original.replace(/^tool:.*$/m, "tool: dagster"));
+  r = run(p);
+  check("tool de otra herramienta con dataFAST/blueprint.csv: error", r.code === 1 && /declara tool: dagster/.test(r.out), r.out);
+  fs.writeFileSync(modYaml, original.replace(/^database:.*$/m, 'database: "pagos"   # con comillas y comentario'));
+  r = run(p);
+  const quoted = JSON.parse(fs.readFileSync(dpFile, "utf8"))[0].database;
+  check("comillas y comentario: la base sin ellos", r.code === 0 && quoted === "pagos", quoted + r.out);
+  fs.writeFileSync(modYaml, original);
+  fs.writeFileSync(proc(p, "02_resumen_demo", "process.yaml"), "tool: dataFAST\nengines: [mongo]\ndatabase: resumen\n");
+  r = run(p);
+  const d1 = JSON.parse(fs.readFileSync(dpFile, "utf8"))[0].database;
+  const d2 = JSON.parse(fs.readFileSync(proc(p, "02_resumen_demo", "dataFAST", "Datafastprocess.json"), "utf8"))[0].database;
+  check("un process.yaml manda en su proceso; los demás, el module.yaml", r.code === 0 && d1 === "demo" && d2 === "resumen", `${d1} ${d2} ${r.out}`);
+  fs.writeFileSync(proc(p, "02_resumen_demo", "process.yaml"), "tool: dataFAST\nengines: [mongo]\n");
+  r = run(p);
+  check("un process.yaml sustituye entero al module.yaml: sin database, error", r.code === 1 && /02_resumen_demo\/process\.yaml: falta database/.test(r.out), r.out);
+}
+
 console.log(`\n${total - fails}/${total} comprobaciones correctas`);
 process.exit(fails ? 1 : 0);

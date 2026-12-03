@@ -376,6 +376,17 @@ db.getCollection("Model").updateOne(
         "colspan": 6
       },
       {
+        "title": "datafastoperationlogs.form.projectCode",
+        "name": "projectCode",
+        "type": "text",
+        "validator": [
+          "required"
+        ],
+        "visible": true,
+        "disabled": false,
+        "colspan": 6
+      },
+      {
         "title": "datafastoperationlogs.form.startTimestamp",
         "name": "startTimestamp",
         "type": "date",
@@ -655,6 +666,12 @@ db.getCollection("Model").updateOne(
     "timeline": true
   },
   {
+    "label": "datafastoperationlogs.form.projectCode",
+    "name": "projectCode",
+    "type": "text",
+    "width": "160"
+  },
+  {
     "label": "datafastoperationlogs.form.startTimestamp",
     "name": "startTimestamp",
     "type": "date",
@@ -879,6 +896,10 @@ db.getCollection("Model").updateOne(
     "required": true
   },
   "processName": {
+    "type": "String",
+    "required": true
+  },
+  "projectCode": {
     "type": "String",
     "required": true
   },

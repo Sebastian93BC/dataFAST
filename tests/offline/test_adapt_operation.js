@@ -108,6 +108,7 @@ const proj = path.join(tmp, "proyecto");
 const pdir = path.join(proj, "src", "DMS", "01_demo");
 fs.mkdirSync(path.join(pdir, "operations", "mongo"), { recursive: true });
 fs.mkdirSync(path.join(pdir, "dataFAST"), { recursive: true });
+fs.writeFileSync(path.join(proj, "src", "DMS", "module.yaml"), "tool: dataFAST\nengines: [mongo]\ndatabase: demo\n"); // N8N-MULTIPROYECTO
 fs.copyFileSync(FIXTURE, path.join(pdir, "operations", "mongo", "00_tasas_demo.mongodb"));
 fs.writeFileSync(path.join(pdir, "operations", "mongo", "01_borra.mongodb"), cases[2][2].replace(/00_tasas_demo/g, "01_borra"));
 fs.writeFileSync(path.join(pdir, "dataFAST", "blueprint.csv"), "operationName,processStage,dependencies,retryAttempts\n00_tasas_demo,1,,3\n01_borra,2,00_tasas_demo,3\n");

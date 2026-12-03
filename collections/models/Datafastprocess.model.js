@@ -202,6 +202,25 @@ db.getCollection("Model").updateOne(
         "colspan": 12
       },
       {
+        "title": "datafastprocesses.form.projectCode",
+        "name": "projectCode",
+        "type": "text",
+        "validator": [
+          "required"
+        ],
+        "visible": true,
+        "disabled": false,
+        "colspan": 6
+      },
+      {
+        "title": "datafastprocesses.form.database",
+        "name": "database",
+        "type": "text",
+        "visible": true,
+        "disabled": false,
+        "colspan": 6
+      },
+      {
         "title": "datafastprocesses.form.webhookUrl",
         "name": "webhookUrl",
         "type": "text",
@@ -327,6 +346,18 @@ db.getCollection("Model").updateOne(
     "timeline": true
   },
   {
+    "label": "datafastprocesses.form.projectCode",
+    "name": "projectCode",
+    "type": "text",
+    "width": "160"
+  },
+  {
+    "label": "datafastprocesses.form.database",
+    "name": "database",
+    "type": "text",
+    "width": "160"
+  },
+  {
     "label": "datafastprocesses.form.processType",
     "name": "processType",
     "type": "text",
@@ -445,6 +476,13 @@ db.getCollection("Model").updateOne(
   "processName": {
     "type": "String",
     "required": true
+  },
+  "projectCode": {
+    "type": "String",
+    "required": true
+  },
+  "database": {
+    "type": "String"
   },
   "processType": {
     "type": "String",

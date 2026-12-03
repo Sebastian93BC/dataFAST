@@ -16,6 +16,7 @@
     "sequenceExecutionId": "UUID v4 que agrupa TODAS las fechas de una corrida del controller secuencial. null si la ejecucion no vino de el. Permite recuperar un rango completo con una sola query.",
     "n8nSequenceExecutionId": "Id de ejecucion de n8n del controller secuencial de fechas.",
     "processName": "Nombre del proceso. Clave funcional: unica en Datafastprocess y en Datafastprocessmetrics.",
+    "projectCode": "Codigo del proyecto dueño del documento (PROJECT_CODE: SB7). La base de control es de un solo proyecto: el despliegue se detiene si encuentra documentos de otro o sin este campo (N8N-MULTIPROYECTO). Lo pone build_project.js en Datafastprocess y lo copian de ahi los workflows que crean logs y metricas.",
     "createdAt": "Fecha de creacion del documento.",
     "updatedAt": "Fecha de la ultima modificacion.",
     "triggeredBy": "Quien disparo la ejecucion: usuario, 'manual_datafast', 'manual_test' o un identificador de cron."
@@ -27,6 +28,7 @@
     "updateAt": "Fecha de la ultima modificacion del blueprint.",
     "updateBy": "Usuario que modifico el blueprint por ultima vez.",
     "processDescription": "Descripcion funcional del proceso.",
+    "database": "Base operativa del proceso: la de la linea database de su module.yaml (o process.yaml), con el nombre logico, igual en todas las ramas (en local el despliegue le pone delante el prefijo del proyecto). Decide la credencial de los nodos de sus operaciones y, en CollectionManagement, a que copia de dataFAST_collection_management llama.",
     "collectionName": "Coleccion origen (RawData) sobre la que opera el proceso. Obligatoria cuando processType es batch.",
     "batchSize": "Maximo de documentos por lote. Obligatorio cuando processType es batch.",
     "processType": "Clasificacion del proceso: Batch, Analytics, etc.",

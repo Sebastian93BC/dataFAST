@@ -22,9 +22,14 @@ docker compose --env-file .env -f .modules/dataFAST/deploy/local/docker-compose.
 
 1. Abrir `http://localhost:<puerto>` y crear el usuario.
 2. Crear una API key (Settings → n8n API) y ponerla en `N8N_API_KEY` (en el `.env`, ignorado por git, o como variable de entorno).
-3. Crear la credencial MongoDB hacia la base de pruebas y poner su **nombre** en `N8N_MONGO_CRED_NAME` y su **ID** en `N8N_MONGO_CRED_ID`: la API de n8n 1.89 no lista credenciales, así que el despliegue no puede buscar el ID por nombre. El ID sale en la URL al abrir la credencial (`/home/credentials/<ID>`).
+3. Crear **una credencial MongoDB por base** (plan `N8N-MULTIPROYECTO`), con el nombre `<PROJECT_CODE> · MongoDB · <base real>`:
+   - la de control, `<LOCAL__DATABASE_PREFIX>dataFAST` (en el piloto, `SB7 · MongoDB · piloto_suiche7b_dataFAST`);
+   - una por cada `database` que declaren los módulos, con el mismo prefijo (`SB7 · MongoDB · piloto_suiche7b_suiche7b`).
+
+   Cada una apunta a su base del clúster dummy. Su **ID** va en `LOCAL__N8N_MONGO_CRED_ID_<BASE>` (`…_DATAFAST`, `…_SUICHE7B`): la API de n8n 1.89 no lista credenciales, así que el despliegue no puede buscar el ID por nombre. El ID sale en la URL al abrir la credencial (`/home/credentials/<ID>`). Si falta alguna, el despliegue lo dice con el nombre exacto y la variable.
 4. Crear la credencial «n8n API» con esa API key y la Base URL **`http://localhost:5678`, sin `/api/v1`** (n8n la añade; comprobado en la instancia dummy de un proyecto el 2026-11-25), y poner su nombre en `N8N_API_CRED_NAME` y su ID en `N8N_API_CRED_ID`.
-5. La credencial MongoDB apunta al clúster dummy de pruebas (con usuario y contraseña): su URI es un secreto, también en local.
+5. Las credenciales MongoDB apuntan al clúster dummy de pruebas (con usuario y contraseña): su URI es un secreto, también en local.
+6. Desplegar primero lo general (`deploy.py --general`) y después los procesos ([`deploy/README.md`](../README.md)).
 
 ## Valores del `.env` para el n8n local
 
@@ -32,8 +37,9 @@ docker compose --env-file .env -f .modules/dataFAST/deploy/local/docker-compose.
 N8N_API_URL=http://localhost:<puerto>      # la API vista desde esta máquina
 N8N_BASE_URL=http://localhost:5678         # la URL interna: n8n llamándose a sí mismo dentro del contenedor
 N8N_WEBHOOK_URL=http://localhost:<puerto>/webhook/
-N8N_MONGO_CRED_NAME=...
-N8N_MONGO_CRED_ID=...                     # n8n 1.89 no lista credenciales: hace falta el ID
+LOCAL__DATABASE_PREFIX=...                # prefijo de las bases en local (lo pone la plantilla)
+N8N_MONGO_CRED_ID_DATAFAST=...            # n8n 1.89 no lista credenciales: el ID de cada base
+N8N_MONGO_CRED_ID_<BASE>=...              # una línea por cada database de los módulos
 N8N_API_CRED_NAME=...
 N8N_API_CRED_ID=...
 N8N_VERSION=1.89.0                        # el despliegue adapta los nodos a esta versión, en cualquier rama
