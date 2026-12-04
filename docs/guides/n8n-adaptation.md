@@ -131,7 +131,7 @@ const D = new Date("2026-11-01T00:00:00Z");
 - `const D` sin esa línea;
 - la fecha de la corrida con otro nombre que no sea `D`.
 
-**Cabeceras viejas.** Hay operaciones escritas antes del estándar 650c871, como `00_bcv_rates` del piloto, sin las líneas nuevas o con `Parámetros` sin `<-`. Dan un aviso y toman `Cadencia: diaria` y `Borrado previo: ninguno` mientras los proyectos se ponen al día (decisión del usuario, 2026-12-02). Su `const D`, si la tienen, también se sustituye.
+**Cabeceras viejas.** Una cabecera vieja es la de una operación escrita antes del estándar 650c871: le faltan las líneas `Cadencia` y `Borrado previo`, o su línea `Parámetros` no tiene la forma `<nombre> <- <origen>`. Dan un aviso y toman `Cadencia: diaria` y `Borrado previo: ninguno` mientras los proyectos se ponen al día (decisión del usuario, 2026-12-02). Su `const D`, si la tienen, también se sustituye.
 
 ## 2. En n8n, lo que el generador no hace
 
@@ -187,7 +187,7 @@ Dos orígenes de parámetro de la línea `Parámetros` siguen fuera del generado
 
 El generador los reconoce y avisa.
 
-Las operaciones escritas antes del 650c871 no traen las líneas `Cadencia` y `Borrado previo`, y su línea `Parámetros` no tiene la forma `<-`. Por ejemplo, `00_bcv_rates` del piloto. Dan un aviso y toman `diaria` y `ninguno` (§1.5).
+Las operaciones escritas antes del 650c871 no traen las líneas `Cadencia` y `Borrado previo`, y su línea `Parámetros` no tiene la forma `<-`. Dan un aviso y toman `diaria` y `ninguno` (§1.5).
 
 ## 4. Base de la evaluación
 
