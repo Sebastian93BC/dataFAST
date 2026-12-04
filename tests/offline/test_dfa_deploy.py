@@ -690,6 +690,24 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(proj, "--branch", "local", "--migrate-control", "--from", "mal.nombre", "--dry-run", api_key="", skip_mongo=False)
     check("--from con un nombre de base no válido: aborta", code == 1 and "no es un nombre de base válido" in out, out[-300:])
 
+print("U. Un proyecto sin procesos (AJUSTES-PILOTO, P1)")
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url))
+    shutil.rmtree(proj / "src" / "DMS")
+    code, out = run(proj, "--branch", "development", "--general", "--dry-run", api_key="")
+    check("--general --dry-run sin procesos: no comprueba generados y sigue", code == 0
+          and "sin procesos de dataFAST: no hay generados que comprobar" in out and "No hay procesos" not in out
+          and "lo generado no está al día" not in out, out[-600:])
+    code, out = run(proj, "--branch", "development", "--general")
+    check("--general sin procesos despliega los generales, sin collection_management", code == 0
+          and fake.names() == sorted(GENERALS[:-1]) and "no se despliega ningún collection_management" in out, fake.names())
+    n = len(fake.workflows)
+    code, out = run(proj, "--branch", "development")
+    check("el despliegue de procesos sin procesos se detiene con un mensaje claro", code == 1
+          and "no tiene procesos de dataFAST" in out and "--general" in out and len(fake.workflows) == n, out[-400:])
+    fake.stop()
+
 check("los JSON versionados no cambian (repo y proyecto de prueba)", repo_hashes() == before)
 
 print(f"\n{total - fails}/{total} comprobaciones correctas")

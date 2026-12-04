@@ -47,6 +47,8 @@ Un n8n por proyecto y ambiente. El despliegue está partido en dos, porque lo ge
 
 `--general` no se combina con `--module`, `--process` ni `--only process|test`. Si un módulo trae una base nueva, su despliegue avisa de que su `collection_management` sale en el próximo general.
 
+El general no depende de los procesos: en un proyecto recién generado, sin ninguno, no ejecuta `build_project.js --check` (lo dice) y despliega los generales, el panel y las colecciones de control, sin `collection_management` (ningún módulo declara base todavía). El despliegue de procesos, sin procesos, se detiene: no hay nada que desplegar.
+
 ### Las bases y sus credenciales
 
 - **Base de control** `dataFAST` (en `local`, `<LOCAL__DATABASE_PREFIX>dataFAST`): `Datafastprocess`, `Datafastoperationlogs` y `Datafastprocessmetrics` del proyecto, cada documento con su `projectCode`.
@@ -108,7 +110,7 @@ Si ese n8n todavía tiene workflows `Sidis_*` o `template_sidis_*`, el despliegu
 
 ## Orden
 
-0. `build_project.js --check`: si un generado está editado a mano o un blueprint cambió sin regenerar, no se despliega nada.
+0. `build_project.js --check`: si un generado está editado a mano o un blueprint cambió sin regenerar, no se despliega nada. Sin procesos no hay nada que comprobar y se salta.
 1. Comprobaciones, antes de escribir nada: la base operativa de cada workflow y la clase de cada nodo MongoDB; en ese n8n, los nombres anteriores, los generales (en el de procesos) y las credenciales de cada base; en MongoDB, la base de control (`check_control_base.js`).
 2. MongoDB, en la base de control. General: `collections/scripts/apply_validators.js`, que crea las colecciones que faltan con su validador e índices y en las existentes hace `collMod` e índices. **Nunca `drop()`** (el `setup_collections.js` greenfield queda fuera del despliegue). De procesos: upsert por `processName` de cada `src/<módulo>/<proceso>/dataFAST/Datafastprocess.json` de lo pedido, con `webhookUrl = N8N_BASE_URL + /webhook/<lanzador del processType>` (para `CollectionManagement`, `datafast-collection-management-<base>`); `createAt` y `createBy` solo al insertar. Se detiene si un blueprint tiene otro `projectCode`. Nunca borra documentos.
 3. Workflows. General: los de `workflows/core/` desde este repo (el submódulo), el `ErrorHandler` primero, tal cual y solo parcheados; una copia de `collection_management` por base operativa; el panel y los workflows del proyecto entero. De procesos: los ejecutores generados. Las plantillas de `workflows/templates/` no se despliegan solas: se instancian por proceso o se copian al proyecto.

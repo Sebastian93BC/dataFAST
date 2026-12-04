@@ -383,7 +383,12 @@ function build(opts) {
   const projectCode = readProjectCode(opts.project);
   const schema = JSON.parse(fs.readFileSync(schemaPath, "utf8")).$jsonSchema;
   let procs = findProcesses(opts.project);
-  if (procs.length === 0) throw new Error(`No hay procesos de dataFAST en ${opts.project}/src (ninguna carpeta <módulo>/<proceso>/dataFAST/blueprint.csv).`);
+  // Un proyecto recién generado no tiene procesos todavía (AJUSTES-PILOTO, P1): no hay nada que generar ni que
+  // comprobar, y eso no es un error (el despliegue general no depende de los procesos)
+  if (procs.length === 0 && !opts.process) {
+    return { files: {}, built: [], errors: [], projectCode, leftovers: [],
+      warnings: [`ningún proceso de dataFAST en src/ (ninguna carpeta <módulo>/<proceso>/dataFAST/blueprint.csv): nada que generar.`] };
+  }
 
   const errors = [];
   const warnings = [];
@@ -477,7 +482,7 @@ function main() {
     fs.unlinkSync(full);
     console.log(`✖ ${rel(full)} (borrado: ya no lo genera ningún blueprint)`);
   }
-  console.log(`✅ ${built.length} proceso(s) con PROJECT_CODE ${projectCode}: ${built.map((r) => r.label).join(", ")}`);
+  console.log(`✅ ${built.length} proceso(s) con PROJECT_CODE ${projectCode}${built.length ? ": " + built.map((r) => r.label).join(", ") : ""}`);
 }
 
 if (require.main === module) main();

@@ -469,6 +469,12 @@ def process_dirs(cfg):
     return sorted(d.parent for d in (cfg.project / "src").glob("*/*/dataFAST") if d.is_dir())
 
 
+def has_processes(cfg):
+    """True si el proyecto tiene algún proceso de dataFAST (src/<módulo>/<proceso>/dataFAST/blueprint.csv). Un proyecto
+    recién generado no tiene ninguno, y su despliegue general no depende de ellos (AJUSTES-PILOTO, P1)."""
+    return any((d / "dataFAST" / "blueprint.csv").exists() for d in process_dirs(cfg))
+
+
 def select_processes(cfg, processes, modules):
     """Procesos pedidos con --process (nombre, <módulo>/<proceso> o src/<módulo>/<proceso>) y --module.
     None si no se pidió ninguno (se despliega todo)."""
@@ -1012,6 +1018,11 @@ def main(argv=None):
         if general and only in ("process", "test"):
             raise DeployError(f"--general no se combina con --only {only}: los procesos van en un despliegue sin --general.")
         mode = "general" if general else "process"
+        processes = has_processes(cfg)
+        if mode == "process" and not processes:
+            raise DeployError("el proyecto no tiene procesos de dataFAST (ninguna carpeta src/<módulo>/<proceso>/dataFAST/"
+                              "blueprint.csv): no hay ejecutores ni blueprints que desplegar. Lo general (workflows "
+                              "generales, panel y colecciones de control) va con --general.")
         ensure_deploy_dir(cfg)
         ensure_ignored(cfg)
         commit = git(REPO, "rev-parse", "HEAD")
@@ -1028,7 +1039,9 @@ def main(argv=None):
             print("  SOLO: " + ", ".join(f"{d.parent.name}/{d.name}" for d in cfg.selection))
         print("==================================================")
 
-        if not args.skip_check:
+        if not args.skip_check and not processes:
+            print("  sin procesos de dataFAST: no hay generados que comprobar (build_project.js --check)")
+        elif not args.skip_check:
             # Con una selección se comprueban solo esos procesos: otro a medio editar no la bloquea
             targets = [None] if cfg.selection is None else [str(d.relative_to(cfg.project)) for d in cfg.selection]
             # El código del proyecto que resuelve el despliegue (también con --env-file): build_project.js lo exige

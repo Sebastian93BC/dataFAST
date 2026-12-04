@@ -228,5 +228,17 @@ console.log("F. La base operativa: database de module.yaml o process.yaml (N8N-M
   check("un process.yaml sustituye entero al module.yaml: sin database, error", r.code === 1 && /02_resumen_demo\/process\.yaml: falta database/.test(r.out), r.out);
 }
 
+console.log("H. Un proyecto sin procesos (AJUSTES-PILOTO, P1)");
+{
+  const p = copyFixture();
+  fs.rmSync(path.join(p, "src", "DMS"), { recursive: true });
+  let r = run(p);
+  check("sin procesos: aviso y sale con 0", r.code === 0 && /ningún proceso de dataFAST en src\//.test(r.out) && /0 proceso\(s\)/.test(r.out), r.out);
+  r = run(p, "--check");
+  check("--check sin procesos: aviso y sale con 0", r.code === 0 && /ningún proceso de dataFAST/.test(r.out) && /0 proceso\(s\) al día/.test(r.out), r.out);
+  r = run(p, "--process", "src/DMS/01_base_demo");
+  check("un --process que no existe sigue siendo error", r.code === 1 && /no es un proceso de dataFAST/.test(r.out), r.out);
+}
+
 console.log(`\n${total - fails}/${total} comprobaciones correctas`);
 process.exit(fails ? 1 : 0);
