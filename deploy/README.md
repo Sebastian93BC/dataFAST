@@ -59,7 +59,7 @@ El general no depende de los procesos: en un proyecto recién generado, sin ning
 
 ### Datos de control de antes del modelo
 
-Si la base de control tiene documentos sin `projectCode`, el despliegue se detiene y pide migrar. La migración copia los `Datafast*` de la base vieja del proyecto a la de control, con su `projectCode`, y marca los que ya estaban sin él. Por defecto solo cuenta; nunca borra:
+Si la base de control tiene documentos sin `projectCode`, el despliegue se detiene y pide migrar. La migración copia los `Datafast*` de la base vieja del proyecto a la de control, con su `projectCode`, y marca los que ya estaban sin él. Por defecto solo cuenta; nunca borra. Con `--yes` crea antes las colecciones de control que falten (`apply_validators.js`, como el general), así que no depende del general. El orden habitual: regenerar, general, migración, procesos:
 
 ```bash
 python3 .modules/dataFAST/deploy/deploy.py --project . --general                                  # crea las colecciones de control

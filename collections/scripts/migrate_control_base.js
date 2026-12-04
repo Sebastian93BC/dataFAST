@@ -19,8 +19,10 @@
  *      nombre de la de control) solo se marca.
  *   3. Databasecollection, si está en la vieja: a cada base operativa que no lo tiene, las entradas de las colecciones
  *      que existen en esa base. Las demás se cuentan como no copiadas.
- *   Nunca borra nada, ni en la base vieja ni en las nuevas. Las colecciones de control tienen que existir en la de
- *   control (el despliegue general las crea con sus índices).
+ *   Nunca borra nada, ni en la base vieja ni en las nuevas. Con APPLY las colecciones de control tienen que existir
+ *   en la de control: deploy.py crea antes las que falten con apply_validators.js (validador e índices, nunca drop()),
+ *   como el despliegue general (AJUSTES-PILOTO, P2: el orden entre el general y la migración deja de importar). Sin
+ *   APPLY se cuenta como si las que faltan estuvieran vacías, y se dice cuáles se crearán.
  *
  * Salida: lo que hizo, en texto, y una línea "MIGRATION_REPORT {json}".
  */
@@ -80,9 +82,12 @@ function copyMissing(source, target, filter, transform) {
 // 1. Un solo proyecto en cada base
 const dstNames = dst.getCollectionNames();
 const missingColls = CONTROL.filter((c) => dstNames.indexOf(c) === -1);
-if (missingColls.length) {
-  throw new Error(`la base de control ${TO_DB} no tiene ${missingColls.join(", ")}: haz antes el despliegue general (--general), que las crea con sus índices.`);
+report.missingCollections = missingColls;
+if (missingColls.length && APPLY) {
+  // deploy.py las crea antes con apply_validators.js; si siguen faltando, insertMany las crearía sin validador ni índices
+  throw new Error(`la base de control ${TO_DB} no tiene ${missingColls.join(", ")}: créalas antes con apply_validators.js (deploy.py --migrate-control --yes lo hace solo, y también el despliegue general).`);
 }
+if (missingColls.length) print(`  ${TO_DB} todavía no tiene ${missingColls.join(", ")}: con --yes se crean antes, con su validador e índices (apply_validators.js); se cuenta como si estuvieran vacías`);
 for (const coll of CONTROL) {
   const inDst = foreignCodes(dst, coll);
   if (inDst.length) throw new Error(`la base de control ${TO_DB} tiene documentos de otro proyecto en ${coll} (${inDst.join(", ")}): no se migra.`);

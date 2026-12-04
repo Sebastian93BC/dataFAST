@@ -156,8 +156,9 @@ def clean_env():
     return {k: v for k, v in os.environ.items() if not k.startswith(("N8N_", "DATAFAST_", "MONGODB_", "PROJECT_CODE", "DATABASE_PREFIX"))}
 
 
-def run(proj, *args, api_key=API_KEY, skip_mongo=True):
+def run(proj, *args, api_key=API_KEY, skip_mongo=True, extra_env=None):
     env = clean_env()
+    env.update(extra_env or {})
     if api_key:
         env["N8N_API_KEY"] = api_key
     r = subprocess.run([sys.executable, "-I", str(DEPLOY), "--project", str(proj)] + (["--skip-mongo"] if skip_mongo else []) + list(args),
@@ -689,6 +690,40 @@ with tempfile.TemporaryDirectory() as tmp:
           and "es la propia base de control: solo marca con DEMO" in out, out[-300:])
     code, out = run(proj, "--branch", "local", "--migrate-control", "--from", "mal.nombre", "--dry-run", api_key="", skip_mongo=False)
     check("--from con un nombre de base no válido: aborta", code == 1 and "no es un nombre de base válido" in out, out[-300:])
+
+    # mongosh falso (AJUSTES-PILOTO, P2): apunta qué script ejecuta y en qué orden; FAKE_MISSING = colecciones que faltan
+    bindir = Path(tmp) / "bin"
+    bindir.mkdir()
+    calls = Path(tmp) / "mongosh-calls.txt"
+    (bindir / "mongosh").write_text(
+        "#!/usr/bin/env python3\nimport json, os, sys\n"
+        "f = sys.argv[sys.argv.index('--file') + 1]\nname = os.path.basename(f)\n"
+        f"open({str(calls)!r}, 'a').write(name + '\\n')\n"
+        "miss = [c for c in os.environ.get('FAKE_MISSING', '').split(',') if c]\n"
+        "if name == 'check_control_base.js':\n"
+        "    print('CONTROL_BASE ' + json.dumps({c: {'exists': c not in miss, 'others': []} for c in "
+        "['Datafastprocess', 'Datafastoperationlogs', 'Datafastprocessmetrics']}))\n"
+        "elif name == 'migrate_control_base.js':\n"
+        "    print('  Migración hecha. Nada se borró.')\n    print('MIGRATION_REPORT ' + json.dumps({'collections': {}}))\n"
+        "else:\n    print('Aplicando validadores')\n")
+    (bindir / "mongosh").chmod(0o755)
+    fake_env = {"PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "MONGODB_URI": "mongodb://127.0.0.1:9"}
+    code, out = run(proj, "--branch", "local", "--migrate-control", "--from", "demo_dummy", "--yes", api_key="", skip_mongo=False,
+                    extra_env={**fake_env, "FAKE_MISSING": "Datafastoperationlogs,Datafastprocessmetrics"})
+    order = calls.read_text().split()
+    check("--yes con colecciones de control que faltan: las crea con apply_validators.js antes de migrar", code == 0
+          and order == ["check_control_base.js", "apply_validators.js", "migrate_control_base.js"]
+          and "no tiene Datafastoperationlogs, Datafastprocessmetrics: se crean con apply_validators.js" in out, f"{order} {out[-500:]}")
+    calls.write_text("")
+    code, out = run(proj, "--branch", "local", "--migrate-control", "--from", "demo_dummy", "--yes", api_key="", skip_mongo=False,
+                    extra_env=fake_env)
+    check("--yes con las tres ya creadas: no toca los validadores", code == 0
+          and calls.read_text().split() == ["check_control_base.js", "migrate_control_base.js"], calls.read_text())
+    calls.write_text("")
+    code, out = run(proj, "--branch", "local", "--migrate-control", "--from", "demo_dummy", api_key="", skip_mongo=False,
+                    extra_env={**fake_env, "FAKE_MISSING": "Datafastprocess"})
+    check("sin --yes solo cuenta: ni comprueba ni crea nada", code == 0
+          and calls.read_text().split() == ["migrate_control_base.js"], calls.read_text())
 
 print("U. Un proyecto sin procesos (AJUSTES-PILOTO, P1)")
 with tempfile.TemporaryDirectory() as tmp:

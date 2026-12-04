@@ -152,6 +152,8 @@ Un despliegue sin opciones deja de desplegar los generales: es el cambio que pid
   - la migración con `--dry-run` y después `--yes`;
   - el despliegue general.
 
+  *Corrección del 2026-12-04 (`AJUSTES-PILOTO`, P2): este orden, migración antes del general, chocaba con la implementación: la migración exigía las colecciones de control, que crea el general. El orden es regenerar, general, migración, procesos. Desde `AJUSTES-PILOTO`, la migración con `--yes` crea las colecciones que falten (con `apply_validators.js`, nunca `drop()`), así que también funciona en el orden de aquí arriba.*
+
 ## 6. Lo que decide el usuario
 
 **Decidido el 2026-12-02: las seis, con la recomendación.** 1) IDs por variable `N8N_MONGO_CRED_ID_<BASE>` con la comprobación cruzada; el despliegue no crea credenciales, las crea una persona en cada n8n. 2) En `local`, el nombre lleva la base real con el prefijo. 3) El `collection_management` de una base nueva sale en el general; el del módulo solo avisa. 4) `control.json` va en el general; los workflows de `dataFAST/workflows/` con nodos operativos declaran su base y el despliegue se detiene mientras no lo hagan. 5) Documentos sin `projectCode` en la base de control: el despliegue se detiene y pide migrar. 6) `deploy.py --general`.

@@ -35,7 +35,8 @@ workflows de prueba de las operaciones (dataFAST/test/<operación>.json), sin ac
 
 Antes de escribir nada, el despliegue comprueba la base de control: si tiene documentos de otro proyecto, o sin
 projectCode (datos anteriores sin migrar), se detiene. --migrate-control --from <base> copia a la base de control los
-Datafast* de la base vieja del proyecto (por defecto solo cuenta; escribe con --yes; nunca borra).
+Datafast* de la base vieja del proyecto (por defecto solo cuenta; escribe con --yes; nunca borra). Con --yes crea antes
+las colecciones de control que falten, como el general: no importa cuál de los dos vaya primero.
 
 Los workflows de un proceso se llaman <PROJECT_CODE>_<módulo>_<proceso> (y ..._test_<operación> los de prueba,
 decisión T51 de la plantilla). Si ese n8n tiene todavía el ejecutor con el nombre anterior, el despliegue aborta.
@@ -785,11 +786,23 @@ def migrate_control(cfg, from_db, apply):
         print(f"  de {from_db} a {cfg.control_db} (y marca con {cfg.project_code} los que allí ya no tengan projectCode)")
     print(f"  Databasecollection a: {', '.join(operational) or '(ningún módulo declara base)'}")
     print(f"  {'ESCRIBE (--yes)' if apply else 'SOLO CUENTA: repite con --yes para copiar'}; nunca borra nada")
+    if apply:
+        print(f"  antes, las colecciones de control que falten en {cfg.control_db}: apply_validators.js (nunca drop())")
     print("==================================================")
     if cfg.dry_run:
         print("  dry-run: no se conecta a MongoDB")
         return {"dryRun": True}
     cfg.require("mongo_uri")
+    if apply:
+        # La migración no depende del general (AJUSTES-PILOTO, P2): crea antes las colecciones de control que falten,
+        # con su validador e índices, como el general. Así no queda sin salida una base de control con documentos sin
+        # projectCode (el general se detiene) y sin alguna colección (la migración se detendría)
+        check = Path(__file__).with_name("check_control_base.js")
+        info = tagged_json(mongosh(cfg, check, f"const PROJECT_CODE = {json.dumps(cfg.project_code)}; "), "CONTROL_BASE", check.name)
+        missing = [c for c, v in info.items() if not v.get("exists")]
+        if missing:
+            print(f"  {cfg.control_db} no tiene {', '.join(missing)}: se crean con apply_validators.js (nunca drop())")
+            print(mongosh(cfg, REPO / "collections" / "scripts" / "apply_validators.js").strip("\n"))
     script = REPO / "collections" / "scripts" / "migrate_control_base.js"
     consts = (f"const FROM_DB = {json.dumps(from_db)}; const TO_DB = {json.dumps(cfg.control_db)}; "
               f"const PROJECT_CODE = {json.dumps(cfg.project_code)}; const OPERATIONAL_DBS = {json.dumps(operational)}; "

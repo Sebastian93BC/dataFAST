@@ -56,7 +56,9 @@ Plan: [2026-12-02-n8n-varios-proyectos_plan.md](../historyPlans/2026-12-02-n8n-v
   - `database: suiche7b` en `src/DMS/module.yaml`;
   - `LOCAL__DATABASE_PREFIX=piloto_suiche7b_`;
   - dos credenciales en su n8n con sus IDs;
-  - el despliegue general, la migración y la regeneración con `build_project.js`.
+  - la regeneración con `build_project.js`, el despliegue general y la migración.
+
+  *Corregido el 2026-12-04 (`AJUSTES-PILOTO`, P2): decía «el despliegue general, la migración y la regeneración», con la regeneración al final. El orden es regenerar, general, migración, procesos; y desde `AJUSTES-PILOTO` la migración con `--yes` crea las colecciones de control que falten, así que el general puede ir antes o después.*
 - **La plantilla** tiene que hacer que `dfa deploy` distinga el general del de módulo y añadir las `N8N_MONGO_CRED_ID_<BASE>` a su `.env.example` (§5 del plan).
 - **El archivo de variables de este repo necesita `LOCAL__DATABASE_PREFIX`** (por ejemplo `datafast_`) y los IDs `LOCAL__N8N_MONGO_CRED_ID_DATAFAST` y `LOCAL__N8N_MONGO_CRED_ID_DEMO` para `tests/deploy_local.py` y `db.sh`. Lo cambia el usuario.
 - **`tests/simulation`** sigue con una base y una credencial: queda en el backlog.

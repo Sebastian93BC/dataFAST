@@ -21,6 +21,8 @@ Desde `N8N-MULTIPROYECTO`, `Datafastprocess`, `Datafastoperationlogs` y `Datafas
 4. **`Databasecollection`**, si está en la base vieja: a cada base operativa que todavía no lo tiene, las entradas de las colecciones que existen en esa base. Las demás se cuentan y se nombran, sin copiarlas. Si una base operativa ya tiene `Databasecollection`, no se toca.
 5. **Nunca borra nada**, ni en la base vieja ni en las nuevas. La base vieja queda como estaba y se puede retirar más tarde, a mano.
 
+Con `--yes`, antes de copiar, **crea las colecciones de control que falten** en la base de control con su validador e índices (`apply_validators.js`, nunca `drop()`), igual que el despliegue general. Sin `--yes` cuenta como si las que faltan estuvieran vacías y dice cuáles creará. Así la migración no depende del general y el orden entre los dos no importa (`AJUSTES-PILOTO`, P2).
+
 Por defecto **solo cuenta**. Escribe con `--yes`. El resultado queda en `dataFAST/.deploy/<rama>/migrate-control.json`.
 
 Si la base vieja tiene justo el nombre de la de control (`--from` igual a la base de control), no hay nada que copiar: solo marca los documentos sin `projectCode`.
@@ -29,15 +31,17 @@ Si la base vieja tiene justo el nombre de la de control (`--from` igual a la bas
 
 Desde la raíz del proyecto, en la rama del ambiente y con las variables de siempre (`MONGODB_URI` como variable de entorno; en `local`, `LOCAL__DATABASE_PREFIX`):
 
-1. **Declarar las bases.** La `database` de cada módulo en su `module.yaml`. Regenerar con `build_project.js` y hacer commit.
+El orden es: regenerar, general, migración, procesos. El otro orden también funciona: la migración crea las colecciones de control que falten.
+
+1. **Declarar las bases y regenerar.** La `database` de cada módulo en su `module.yaml`. Regenerar con `build_project.js` y hacer commit.
 2. **Crear las credenciales en n8n,** una por base (`<PROJECT_CODE> · MongoDB · <base real>`), con sus IDs en el `.env` si ese n8n no lista credenciales ([`environment-configuration.md`](environment-configuration.md)).
-3. **Despliegue general:** crea las colecciones de control con su validador e índices. La migración las necesita.
+3. **Despliegue general:** crea las colecciones de control con su validador e índices.
 
    ```bash
    python3 .modules/dataFAST/deploy/deploy.py --project . --general
    ```
 
-   Si la base de control ya tenía documentos sin `projectCode`, este paso se detiene. Entonces haz primero los pasos 4 y 5 y repite este. Si la base de control todavía no existía, la migración se detiene y pide el general.
+   Si la base de control ya tenía documentos sin `projectCode`, este paso se detiene y pide migrar: haz los pasos 4 y 5 y repite este. La migración no necesita el general: crea ella las colecciones que falten.
 4. **Contar:**
 
    ```bash
