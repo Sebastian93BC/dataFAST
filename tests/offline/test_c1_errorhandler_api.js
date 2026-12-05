@@ -118,5 +118,40 @@ console.log("D. Sellado, metricas y aviso");
   check("fail-fast del controlador de fechas: rol y contexto para el aviso", nf.role === "DATES_CONTROLLER" && nf.moduleName === "M" && nf.moduleExecutionId === "mod-1" && nf.operationDate === "2026-11-13", JSON.stringify(nf));
 }
 
+console.log("F. El detalle de MongoDB (errInfo) en el log (AJUSTES-PILOTO, P11)");
+{
+  // Lo que guardó n8n 1.89.0 en resultData.error con un $merge que viola un validador (corrida desechable, 2026-12-04)
+  const errInfo = { failingDocumentId: "m1", details: { operatorName: "$jsonSchema", schemaRulesNotSatisfied: [
+    { operatorName: "required", specifiedAs: { required: ["zz_obligatorio"] }, missingProperties: ["zz_obligatorio"] }] } };
+  const mongoErr = { errorResponse: { ok: 0, errmsg: "PlanExecutor error during aggregation :: caused by :: Document failed validation", code: 121, codeName: "DocumentValidationFailure", errInfo },
+    ok: 0, code: 121, codeName: "DocumentValidationFailure", errInfo, message: "PlanExecutor error during aggregation :: caused by :: Document failed validation", stack: "MongoServerError: ..." };
+  const ctx = { Webhook_ReceiveSingleOp: { body: { processCustomId: "pc-1", operationName: "op", parallelizationValue: null } } };
+  const resp = api(ctx, "MongoDB_op");
+  resp.data.resultData.error = mongoErr;
+  const trig = trigger({ execution: { id: "60667", error: { message: mongoErr.message, stack: "s" }, lastNodeExecuted: "MongoDB_op" } });
+  const a = analyze(resp, trig);
+  check("errorMessage: el de MongoDB, el _id del documento y la regla, en una línea", a.errorMessage === 'PlanExecutor error during aggregation :: caused by :: Document failed validation · documento _id "m1": faltan zz_obligatorio', a.errorMessage);
+  const det = JSON.parse(a.errorDetails);
+  check("errorDetails: code, codeName y errInfo enteros, como texto JSON", det.code === 121 && det.codeName === "DocumentValidationFailure" && JSON.stringify(det.errInfo) === JSON.stringify(errInfo), a.errorDetails);
+  check("y sigue sellando por la clave de la operación", a.sealMode === "OPERATION_KEY" && a.sealQuery.processCustomId === "pc-1");
+  // Una regla de tipo dentro de propiedades (forma de MongoDB 7 para bsonType)
+  const typed = { failingDocumentId: { $oid: "65a" }, details: { operatorName: "$jsonSchema", schemaRulesNotSatisfied: [{ operatorName: "properties", propertiesNotSatisfied: [
+    { propertyName: "amount", details: [{ operatorName: "bsonType", specifiedAs: { bsonType: "double" }, reason: "type did not match", consideredValue: "12", consideredType: "string" }] }] }] } };
+  const r2 = api(ctx, "MongoDB_op"); r2.data.resultData.error = { message: "Document failed validation", code: 121, errInfo: typed };
+  const b = analyze(r2, trig);
+  check("regla de tipo: campo, regla, motivo y valor", b.errorMessage.endsWith(' · documento _id {"$oid":"65a"}: amount: bsonType {"bsonType":"double"} (type did not match, valor "12", tipo string)'), b.errorMessage);
+  const plain = analyze(api(ctx, "X"));
+  check("un error sin errInfo: errorMessage igual y errorDetails null", plain.errorMessage === "boom" && plain.errorDetails === null);
+  const deg = analyze({ error: { message: "refused" } }, trigger({ execution: { id: "60667", error: { message: "Document failed validation", errInfo } } }));
+  check("API caída: lo toma del Error Trigger si lo trae", /documento _id "m1": faltan zz_obligatorio/.test(deg.errorMessage) && deg.sealMode === "DEGRADED_BY_EXECUTION_ID", deg.errorMessage);
+  const seal = new Function("$input", "$", "$workflow", node("Code_BuildSeal").parameters.jsCode)({ all: () => [{ json: { _id: "a1", processCustomId: "pc-1" } }] }, () => ({ first: () => ({ json: { ...a, timestamp: "2026-12-04T00:00:00.000Z" } }) }), { name: "dataFAST_ErrorHandler" });
+  check("BuildSeal lleva errorDetails y el resumen en errorMessage", seal[0].json.errorDetails === a.errorDetails && /Operacion caida en su ejecutor: .*documento _id "m1"/.test(seal[0].json.errorMessage), JSON.stringify(seal[0].json));
+  check("MongoDB_Unified_Update escribe errorDetails", node("MongoDB_Unified_Update").parameters.fields.split(",").includes("errorDetails"));
+  const df = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "workflows", "core", "dataFAST.json"), "utf8"));
+  const reset = df.nodes.find((n) => n.name === "Code_ValidateAndPrepareReset").parameters.jsCode;
+  check("un reintento lo limpia y lo guarda en errorHistory (dataFAST)", /errorDetails: null,/.test(reset) && /errorDetails: l\.errorDetails \|\| null,\n      n8nNodeNameOnError/.test(reset)
+    && df.nodes.find((n) => n.name === "MongoDB_ApplyReset").parameters.fields.split(",").includes("errorDetails"));
+}
+
 console.log(`\n${total - fails}/${total} comprobaciones correctas`);
 process.exit(fails ? 1 : 0);

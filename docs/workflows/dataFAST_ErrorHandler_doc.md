@@ -1,8 +1,8 @@
 # [dataFAST_ErrorHandler] Gestor de Errores Global
 
-`Version beta 0.2.4` | `Development` | `MongoDB` | `n8n`
+`Version beta 0.2.5` | `Development` | `MongoDB` | `n8n`
 
-`lastUpdated: 2026-11-26`
+`lastUpdated: 2026-12-04`
 
 ---
 
@@ -17,6 +17,7 @@
 
 | Versión | Fecha | Autor | Descripción | Tasks |
 | :--- | :--- | :--- | :--- | :--- |
+| `beta 0.2.5` | 2026-12-04 | Claude Code | **El detalle de MongoDB en el log** (plan `AJUSTES-PILOTO`, P11). n8n 1.89.0 guarda el `errInfo` de un `MongoServerError` en `resultData.error`, el error que da la API: `failingDocumentId` y `details` con la regla del validador. `Code_AnalyzeExecution` lo toma de ahí y, si la API no respondió, del Error Trigger. Con él:<br>• **`errorMessage`** añade, en la misma línea, el `_id` del documento y las reglas que no se cumplieron, hasta cinco: «… Document failed validation · documento _id "m1": faltan zz_obligatorio».<br>• **`errorDetails`**, campo nuevo, guarda `code`, `codeName` y `errInfo` enteros, como texto JSON. Es texto porque una regla puede llevar claves con `$` (`$expr`).<br>`Code_BuildSeal` y `MongoDB_Unified_Update` lo escriben en el log. Un error sin `errInfo` no cambia. Verificado en un n8n 1.89.0 desechable con un `$merge` que viola un validador `required`. | `AJUSTES-PILOTO` |
 | `beta 0.2.4` | 2026-11-26 | Claude Code | **Sin nodo de correo (decisión del usuario):** `Gmail` se sustituye por `NoOp_Notify`, en el mismo punto y con las mismas tres entradas (`Code_AnalyzeExecution`, `Code_NormalizeExternalFailFast`, `Code_BuildReconcile`). El aviso queda preparado para otro canal de mensajería; su formato está en la sección 4. Fuera `DATAFAST_ALERT_EMAIL` y la credencial Gmail. Después, `NoOp_Notify` se divide en un punto por flujo (`NoOp_Notify_AnalyzeExecution`, `_NormalizeExternalFailFast`, `_BuildReconcile`) y el lienzo se reordena: cada flujo en su franja, sin conexiones sobre nodos. | `ENTORNOS-PRUEBAS` |
 | `beta 0.2.3` | 2026-11-26 | Claude Code | Sin datos personales en el repo: el nodo `Gmail` envía a `alertas@example.com` (el despliegue lo cambia por `DATAFAST_ALERT_EMAIL`) y su credencial es la de ejemplo `Gmail_example` (el despliegue la resuelve por `N8N_GMAIL_CRED_NAME`). Variables: `docs/guides/environment-configuration.md`. | `INTEGRACION-DFA` |
 | `beta 0.2.2` | 2026-11-25 | Claude Code | R-URL1 (plan `INTEGRACION-DFA`, D0): `HTTP_GetFailedExecution` y `HTTP_GetCandidate` llevan la URL **interna** de ejemplo escrita literal (`http://localhost:5678`) en lugar de derivarla de `$execution.resumeUrl`, que da la URL pública y no siempre es alcanzable desde el propio n8n (caso SUICHE7B, k8s). El despliegue (`deploy/deploy.py`) la reemplaza en la copia con el `N8N_BASE_URL` del ambiente; el JSON versionado no cambia por ambiente. Los enlaces de las alertas (`n8nDomain` de `Code_AnalyzeExecution` y `Code_NormalizeExternalFailFast`) siguen con `resumeUrl`, porque los abren personas desde fuera. Mismo arreglo que la copia de SUICHE7B, que queda reconciliada. No cambia el número de nodos. Pendiente de subir a n8n. | `INTEGRACION-DFA` |

@@ -1,8 +1,8 @@
 # [dataFAST] Orquestador Principal
 
-`Version beta 0.0.16` | `Development` | `MongoDB` | `n8n`
+`Version beta 0.0.20` | `Development` | `MongoDB` | `n8n`
 
-`lastUpdated: 2026-11-26`
+`lastUpdated: 2026-12-04`
 
 ---
 
@@ -17,6 +17,7 @@
 
 | Versión | Fecha | Autor | Descripción | Tasks |
 | :--- | :--- | :--- | :--- | :--- |
+| `beta 0.0.20` | 2026-12-04 | Claude Code | **El reintento también limpia `errorDetails`** (plan `AJUSTES-PILOTO`, P11): `Code_ValidateAndPrepareReset` lo guarda en la entrada de `errorHistory`, lo pone en `null` en los logs que se reinician, lo conserva en los demás y `MongoDB_ApplyReset` lo escribe. `errorDetails` es el detalle de MongoDB que deja el ErrorHandler. Verificado en un n8n 1.89.0 desechable: tras el reintento, el log `COMPLETED` queda con `errorDetails: null` y el detalle en `errorHistory`. | `AJUSTES-PILOTO` |
 | `beta 0.0.19` | 2026-12-02 | Claude Code | **`projectCode` en lo que crea** (plan `N8N-MULTIPROYECTO`, la base de control es de un solo proyecto): `Code_PreExpandLogs` copia a cada log el `projectCode` del blueprint de `Datafastprocess`, y los `$merge` a `Datafastprocessmetrics` que pueden insertar (`MongoDB_InitMetrics`, `MongoDB_UpdateMetricsSuccess`, `MongoDB_UpdateMetricsFailed_Logical`, `MongoDB_RetryMetrics`) lo llevan desde el log. No va fijo en el JSON: el mismo workflow sirve a cualquier proyecto. Sus nodos MongoDB son todos de control: el despliegue les pone la credencial de la base de control. | `N8N-MULTIPROYECTO` |
 | `beta 0.0.18` | 2026-12-02 | Claude Code | **Cadencia de la operación** (decisión 4 del usuario): `Code_PreExpandLogs` lee `cadence` de cada operación de `Datafastprocess` (la pone `build_project.js` desde la línea `Cadencia` de la cabecera) y la evalúa contra la fecha de la corrida en UTC: `diaria` (o sin el campo) corre siempre, `semanal (<día>)` solo ese día y `fin de mes` solo el último día del mes. La que no toca nace `SKIPPED`, como las de `isActive: false`, y el log lleva `skipReason` (`"isActive: false"`, `"cadencia semanal (lunes): 2026-12-01 es martes"`; `null` en las demás). Una cadencia desconocida, o una fecha que no lo es con una cadencia que no es diaria, se rechaza por `Respond_Rejected_PreExpandLogs`. Verificado en un n8n 1.89.0 desechable. | `CABECERA-GENERADOR` |
 | `beta 0.0.17` | 2026-12-02 | Claude Code | Nodos `Respond_*` en `respondToWebhook` **1.1** (antes 1.2): n8n 1.89.0 no trae la 1.2 y su editor los pintaba con "?" e "Install this node to use it", aunque en ejecución respondían. Mismo comportamiento (D25 en `docs/knowledge/design-decisions.md`). | `RESPOND-1.1` |

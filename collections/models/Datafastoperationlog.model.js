@@ -191,6 +191,14 @@ db.getCollection("Model").updateOne(
         "colspan": 12
       },
       {
+        "title": "datafastoperationlogs.form.errorDetails",
+        "name": "errorDetails",
+        "type": "text",
+        "visible": true,
+        "disabled": false,
+        "colspan": 6
+      },
+      {
         "title": "datafastoperationlogs.form.isSubOperation",
         "name": "isSubOperation",
         "type": "boolean",
@@ -475,6 +483,10 @@ db.getCollection("Model").updateOne(
             "title": "datafastoperationlogs.form.errorHistory.errorStacktrace",
             "type": "textarea"
           },
+          "errorDetails": {
+            "title": "datafastoperationlogs.form.errorHistory.errorDetails",
+            "type": "text"
+          },
           "n8nNodeNameOnError": {
             "title": "datafastoperationlogs.form.errorHistory.n8nNodeNameOnError",
             "type": "text"
@@ -607,6 +619,12 @@ db.getCollection("Model").updateOne(
   {
     "label": "datafastoperationlogs.form.errorStacktrace",
     "name": "errorStacktrace",
+    "type": "text",
+    "width": "160"
+  },
+  {
+    "label": "datafastoperationlogs.form.errorDetails",
+    "name": "errorDetails",
     "type": "text",
     "width": "160"
   },
@@ -805,6 +823,9 @@ db.getCollection("Model").updateOne(
   "errorStacktrace": {
     "type": "String"
   },
+  "errorDetails": {
+    "type": "String"
+  },
   "isSubOperation": {
     "type": "Boolean",
     "required": true
@@ -962,6 +983,9 @@ db.getCollection("Model").updateOne(
         "type": "String"
       },
       "errorStacktrace": {
+        "type": "String"
+      },
+      "errorDetails": {
         "type": "String"
       },
       "n8nNodeNameOnError": {

@@ -81,6 +81,9 @@
           "null"
         ]
       },
+      "errorDetails": {
+        "bsonType": ["string", "null"]
+      },
       "isSubOperation": {
         "bsonType": "bool"
       },
@@ -256,6 +259,9 @@
                 "string",
                 "null"
               ]
+            },
+            "errorDetails": {
+              "bsonType": ["string", "null"]
             },
             "n8nNodeNameOnError": {
               "bsonType": [
