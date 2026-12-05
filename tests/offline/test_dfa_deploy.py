@@ -640,6 +640,16 @@ with tempfile.TemporaryDirectory() as tmp:
     other.write_text(ENV.format(url=fake.url))
     code, out = run(proj, "--branch", "development", "--dry-run", "--env-file", str(other), api_key="")
     check("con --env-file el código sale de ese archivo", code == 0 and "[dry-run] DEMO_DMS_01_base_demo " in out, out[-400:])
+    # AJUSTES-PILOTO, P6: sin PROJECT_CODE en el archivo de variables, el de .copier-answers.yml
+    (proj / ".copier-answers.yml").write_text("_commit: abc1234\nproject_code: DEMO\n")
+    code, out = run(proj, "--branch", "development", "--dry-run", api_key="")
+    check("sin PROJECT_CODE en el archivo: lo toma de .copier-answers.yml", code == 0 and "proyecto DEMO" in out
+          and "[dry-run] DEMO_DMS_01_base_demo " in out, out[-500:])
+    (proj / ENV_NAME).write_text(ENV.format(url=fake.url).replace("PROJECT_CODE=DEMO", "PROJECT_CODE=SB7"))
+    code, out = run(proj, "--branch", "development", "--dry-run", api_key="")
+    check("el archivo y .copier-answers.yml distintos: aborta y nombra los dos", code == 1
+          and "PROJECT_CODE=SB7 y .copier-answers.yml dice project_code: DEMO" in out, out[-400:])
+    (proj / ".copier-answers.yml").unlink()
     (proj / ENV_NAME).write_text(ENV.format(url=fake.url))
     run(proj, "--branch", "development", "--general")
 

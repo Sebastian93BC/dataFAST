@@ -155,6 +155,7 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 
 ### Changed
 
+- **`PROJECT_CODE` desde `.copier-answers.yml` cuando falta** (`AJUSTES-PILOTO`, P6). En un clon recién hecho, sin `.env`, `build_project.js --check` pedía `PROJECT_CODE`. Ahora el orden es: variable de entorno, línea sin prefijo del `.env` y `project_code` de `.copier-answers.yml` (versionado, igual en todos los clones; no `.env.example`, que es un ejemplo). Si el `.env` y `.copier-answers.yml` no coinciden, es un error. La misma regla en `deploy.py`.
 - **Un n8n por proyecto, con base de control propia (`N8N-MULTIPROYECTO`, D27).** Cambio incompatible para los proyectos que ya despliegan: ver «Qué tiene que hacer un proyecto».
   - **Bases:** las colecciones de control van en la base `dataFAST`, y en `local` en `<LOCAL__DATABASE_PREFIX>dataFAST`. Las operaciones van en la `database` del `module.yaml` de su módulo, o del `process.yaml` del proceso, que sustituye entero al `module.yaml`. `build_project.js` exige `database` cuando el módulo es `tool: dataFAST` y la escribe, junto con `projectCode`, en `Datafastprocess.json`.
   - **Credenciales:** una MongoDB por base, `<PROJECT_CODE> · MongoDB · <base real>`, creada a mano en cada n8n. Su ID va en `N8N_MONGO_CRED_ID_<BASE>` si ese n8n no lista credenciales.

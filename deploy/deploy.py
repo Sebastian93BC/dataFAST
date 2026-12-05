@@ -195,6 +195,12 @@ def load_env(path, branch):
     return env
 
 
+def read_copier_project_code(project):
+    """project_code de .copier-answers.yml (la respuesta de la plantilla al generar el proyecto), o "" si no hay."""
+    f = project / TEMPLATE_MARKER
+    return read_flat_yaml(f).get("project_code", "").strip() if f.exists() else ""
+
+
 def version_at_most(text, limit):
     """True si la versión declarada (p. ej. 1.89.0) es <= limit (major, minor). Vacía o ilegible: False."""
     m = re.match(r"^\s*(\d+)\.(\d+)", text or "")
@@ -250,6 +256,16 @@ class Config:
                 self.alias_warnings.append(f"{old} ya no se usa y se ignora: {why} (N8N-MULTIPROYECTO)")
         # Código del proyecto y bases (N8N-MULTIPROYECTO). El prefijo es solo de local: el clúster dummy es compartido
         self.project_code = self.get("PROJECT_CODE")
+        # Sin PROJECT_CODE en el entorno ni en el archivo de variables (un clon recién hecho), el de .copier-answers.yml;
+        # si el archivo y .copier-answers.yml no coinciden, error (AJUSTES-PILOTO, P6: la regla de build_project.js)
+        copier = read_copier_project_code(project)
+        in_file = file_env.get("PROJECT_CODE")
+        if copier and in_file and not os.environ.get("PROJECT_CODE") and in_file != copier:
+            raise DeployError(f"{self.env_file.name} dice PROJECT_CODE={in_file} y {TEMPLATE_MARKER} dice project_code: "
+                              f"{copier}: uno de los dos está mal. Es el código con el que la plantilla generó el proyecto; "
+                              f"corrige {self.env_file.name}.")
+        if not self.project_code and copier:
+            self.project_code = copier
         prefix = self.get("DATABASE_PREFIX")
         self.db_prefix = prefix if self.branch == "local" else ""
         if prefix and self.branch != "local":
@@ -280,7 +296,8 @@ class Config:
         """PROJECT_CODE y, en local, el prefijo de las bases (N8N-MULTIPROYECTO)."""
         if not self.project_code:
             raise DeployError("falta PROJECT_CODE, el código del proyecto: va en el nombre de sus workflows y en cada documento "
-                              "de la base de control. La plantilla lo pone en el .env sin prefijo de rama (PROJECT_CODE=SB7).")
+                              "de la base de control. La plantilla lo pone en el .env sin prefijo de rama (PROJECT_CODE=SB7) y "
+                              "en .copier-answers.yml (project_code).")
         if not PROJECT_CODE_RULE.match(self.project_code):
             raise DeployError(f"PROJECT_CODE \"{self.project_code}\" no vale: mayúsculas y números, de 2 a 10, empezando por letra.")
         if self.branch == "local":

@@ -13,8 +13,10 @@
  *                                          mismo nodo), <CÓDIGO>_<módulo>_<proceso>_test_<operación>; lo despliega
  *                                          deploy.py --only test
  *
- * <CÓDIGO> es PROJECT_CODE (decisión T51 de la plantilla): la variable de entorno o, si no está, la línea sin
- * prefijo de rama del .env del proyecto, donde la pone la plantilla (no es secreto, T39). Si falta, no se genera
+ * <CÓDIGO> es PROJECT_CODE (decisión T51 de la plantilla): la variable de entorno; si no está, la línea sin prefijo
+ * de rama del .env del proyecto, donde la pone la plantilla (no es secreto, T39); y si no hay .env (un clon recién
+ * hecho), project_code de .copier-answers.yml, la respuesta que dio la plantilla al generar el proyecto
+ * (AJUSTES-PILOTO, P6). Si el .env y .copier-answers.yml dicen códigos distintos, es un error. Si falta, no se genera
  * nada. Al escribir se borran de dataFAST/workflows/ y dataFAST/test/ los .json que ya no genera ningún blueprint
  * (p. ej. los de nombre anterior a T51), y se dice cuáles.
  *
@@ -102,13 +104,24 @@ function parseArgs(argv) {
 }
 
 /**
- * Código del proyecto (T51): PROJECT_CODE de la variable de entorno o, si no está, la línea sin prefijo del .env
- * del proyecto. Lanza un error si falta o no cumple la regla de la plantilla. Del .env solo se lee esa línea.
+ * project_code de .copier-answers.yml (la respuesta que dio la plantilla al generar el proyecto), o "" si no hay.
+ */
+function readCopierProjectCode(projectRoot) {
+  const file = path.join(projectRoot, ".copier-answers.yml");
+  if (!fs.existsSync(file)) return "";
+  return String(readToolYaml(file).project_code || "").trim();
+}
+
+/**
+ * Código del proyecto (T51): PROJECT_CODE de la variable de entorno; si no está, la línea sin prefijo del .env del
+ * proyecto; si tampoco, project_code de .copier-answers.yml (AJUSTES-PILOTO, P6). Lanza un error si falta, si el .env
+ * y .copier-answers.yml no coinciden o si no cumple la regla de la plantilla. Del .env solo se lee esa línea.
  */
 function readProjectCode(projectRoot, env = process.env) {
   let value = (env.PROJECT_CODE || "").trim();
   let where = "la variable de entorno PROJECT_CODE";
   const envFile = path.join(projectRoot, ".env");
+  const copier = readCopierProjectCode(projectRoot);
   const prefixed = [];
   if (!value && fs.existsSync(envFile)) {
     where = "el .env del proyecto";
@@ -124,9 +137,16 @@ function readProjectCode(projectRoot, env = process.env) {
   if (!value && prefixed.length) {
     throw new Error(`PROJECT_CODE solo está con prefijo de rama en el .env (${prefixed.join(", ")}): es el mismo en todas las ramas y va sin prefijo, PROJECT_CODE=<código>. No se genera nada.`);
   }
+  if (value && where === "el .env del proyecto" && copier && copier !== value) {
+    throw new Error(`el .env del proyecto dice PROJECT_CODE=${value} y .copier-answers.yml dice project_code: ${copier}: uno de los dos está mal. Es el código con el que la plantilla generó el proyecto; corrige el .env. No se genera nada.`);
+  }
+  if (!value && copier) {
+    value = copier;
+    where = ".copier-answers.yml (project_code)";
+  }
   if (!value) {
     throw new Error("falta PROJECT_CODE, el código del proyecto que va delante del nombre de sus workflows (T51). " +
-      "La plantilla lo pone en el .env del proyecto, sin prefijo de rama (PROJECT_CODE=SB7); también vale como variable de entorno. No se genera nada.");
+      "La plantilla lo pone en el .env del proyecto, sin prefijo de rama (PROJECT_CODE=SB7), y en .copier-answers.yml (project_code); también vale como variable de entorno. No se genera nada.");
   }
   if (!PROJECT_CODE_RULE.test(value)) {
     throw new Error(`PROJECT_CODE "${value}" (de ${where}) no vale: solo mayúsculas y números, de 2 a 10 caracteres, empezando por letra (la regla de la plantilla). No se genera nada.`);
@@ -487,5 +507,5 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { build, readProjectCode, readToolYaml, readProcessConfig, findProcesses, listOperations, buildProcessDoc, adaptOperations,
+module.exports = { build, readProjectCode, readCopierProjectCode, readToolYaml, readProcessConfig, findProcesses, listOperations, buildProcessDoc, adaptOperations,
   PLACEHOLDER_CREDENTIALS, FORBIDDEN_COLUMNS, DATABASE_RULE, CONTROL_DATABASE };

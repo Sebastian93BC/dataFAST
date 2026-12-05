@@ -180,6 +180,29 @@ console.log("G. El código del proyecto (PROJECT_CODE, T51)");
   r = runWith("DEMO", p, "--check");
   check("la variable de entorno gana al archivo", r.code === 0, r.out);
 
+  // AJUSTES-PILOTO, P6: sin archivo de variables (un clon recién hecho), project_code de .copier-answers.yml
+  p = copyFixture();
+  const COPIER = path.join(p, ".copier-answers.yml");
+  fs.writeFileSync(COPIER, "# Changes here will be overwritten by Copier\n_commit: abc1234\nproject_code: DEMO\nproject_name: demo\n");
+  r = runWith(null, p, "--check");
+  check("sin archivo de variables: el código sale de .copier-answers.yml", r.code === 0 && /PROJECT_CODE DEMO/.test(r.out), r.out);
+  fs.writeFileSync(path.join(p, ENVF), "PROJECT_CODE=DEMO\n");
+  r = runWith(null, p, "--check");
+  check("archivo de variables y .copier-answers.yml iguales: vale", r.code === 0, r.out);
+  fs.writeFileSync(path.join(p, ENVF), "PROJECT_CODE=SB7\n");
+  r = runWith(null, p, "--check");
+  check("archivo de variables y .copier-answers.yml distintos: error que nombra los dos", r.code === 1
+    && /PROJECT_CODE=SB7 y \.copier-answers\.yml dice project_code: DEMO/.test(r.out), r.out);
+  r = runWith("DEMO", p, "--check");
+  check("la variable de entorno manda sobre los dos", r.code === 0, r.out);
+  fs.rmSync(path.join(p, ENVF));
+  fs.writeFileSync(COPIER, "project_code: 'demo'\n");
+  r = runWith(null, p, "--check");
+  check("un project_code que no cumple la regla: error que dice de dónde sale", r.code === 1 && /PROJECT_CODE "demo" \(de \.copier-answers\.yml/.test(r.out), r.out);
+  fs.rmSync(COPIER);
+  r = runWith(null, p, "--check");
+  check("sin ninguno de los tres: el error nombra también .copier-answers.yml", r.code === 1 && /falta PROJECT_CODE/.test(r.out) && /\.copier-answers\.yml/.test(r.out), r.out);
+
   p = copyFixture();
   r = runWith("SB7", p);
   const names = fs.readdirSync(proc(p, "01_base_demo", "dataFAST", "workflows"));
