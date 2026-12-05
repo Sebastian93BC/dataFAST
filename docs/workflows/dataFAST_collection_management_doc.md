@@ -1,6 +1,6 @@
 # [dataFAST_collection_management] Gestión de Colecciones Paralelizable
 
-`Version 2.2.0` | `Development` | `MongoDB` | `n8n`
+`Version 2.2.1` | `Development` | `MongoDB` | `n8n`
 
 ---
 
@@ -8,6 +8,7 @@
 
 | Versión | Fecha | Autor | Descripción | Tasks |
 | :--- | :--- | :--- | :--- | :--- |
+| `2.2.1` | 2026-12-04 | Claude Code | Solo documentación: **contrato de `Databasecollection`** (§2, plan `AJUSTES-PILOTO`, P9): qué documentos y campos lee, cuáles exige, sus valores por defecto y su riesgo (sin `days`, 731 días; sin `field`, `file_date`; `retentionPolicy.unit` se ignora), qué escribe (`retentionManagement.lastRunAt`, `deletionHistory`) y un ejemplo mínimo. El JSON no cambia. | `AJUSTES-PILOTO` |
 | `2.2.0` | 2026-12-02 | Claude Code | **Una copia por base operativa** (plan `N8N-MULTIPROYECTO`). El despliegue general la instancia por cada `database` de los módulos: `dataFAST_collection_management_<base>`, rutas `datafast-collection-management-<base>` y `…-<base>-worker` (el controller llama a su worker por esa ruta). `MongoDB_FetchDatabasecollection`, `MongoDB_ExecutePhysicalDelete` y `MongoDB_AppendDeletionHistory` van con la credencial de esa base; los de `Datafast*`, con la de control. El JSON versionado no cambia de nombre ni de rutas. Nuevo `MongoDB_ReadProjectCode` (de `Datafastprocess`, el de este proceso si lo tiene; `alwaysOutputData`) antes del log del controller: `Code_PrepareControllerLog`, `Code_BuildOperations` (logs `delete_*`) y `MongoDB_InitMetrics` escriben `projectCode`. Verificado en un n8n 1.89.0 desechable con dos bases. | `N8N-MULTIPROYECTO` |
 | `2.1.12` | 2026-12-02 | Claude Code | Nodos `Respond_*` en `respondToWebhook` **1.1** (antes 1.2): n8n 1.89.0 no trae la 1.2 y su editor los pintaba con "?" e "Install this node to use it", aunque en ejecución respondían. Mismo comportamiento (D25 en `docs/knowledge/design-decisions.md`). | `RESPOND-1.1` |
 | `2.1.11` | 2026-11-26 | Claude Code | Lienzo reordenado con `deploy/build/layout_workflows.js` (columnas por distancia al disparador, ramas debajo, sin solapes; solo cambian posiciones). Se separan `MongoDB_InitMetrics`, `MongoDB_FetchDatafastprocess` y `MongoDB_FetchDatabasecollection`, que estaban montados. | `ENTORNOS-PRUEBAS` |
@@ -59,20 +60,47 @@ Los tests se lanzan con un POST al webhook del controlador (ver §2.1 «Cómo pr
 * Si una colección aparece en ambos, el filtro manual tiene precedencia.
 * Un `queryFilter` vacío se rechaza (400 en el controller; el worker aborta) para evitar borrar toda la colección.
 
-### Documento en `Databasecollection`
+### Contrato de `Databasecollection`
 
-Campos base (metadatos de la colección, escritos por otro proceso): `name`, `active`, `count`, `numberOfIndexes`, `totalSize`, `avgObjSize`, `storageSize`, `totalIndexSize`, `createdAt`, `createdAtDate`, `createdBy`, `updatedAt`, `updatedAtDate`, `updatedBy`, `history[]`.
+`Databasecollection` es de la plantilla: es su catálogo por base, y la plantilla decide quién lo puebla. dataFAST no tiene su esquema (`collections/schemas/` no lo trae) y solo usa lo de esta sección (plan `AJUSTES-PILOTO`, P9). Todo está verificado en el código de `Code_ValidateAndInit`, `Code_BuildOperations` y `MongoDB_AppendDeletionHistory`.
 
-Configuración de gestión de retención en `retentionManagement`:
+**Dónde.** Cada copia (`dataFAST_collection_management_<base>`) lee y escribe el `Databasecollection` **de su base operativa**, con la credencial de esa base. No usa el de la base de control.
 
-| Campo | Descripción | Default |
-| :--- | :--- | :--- |
-| `name` | Colección objetivo | — |
-| `retentionManagement.managementStatus` | Si la purga está activa para la colección | `false` |
-| `retentionManagement.days` | Días de retención | `731` (2 años) si no se define o es `<= 0` |
-| `retentionManagement.field` | Campo de fecha a filtrar (BSON `date`) | `file_date` |
-| `retentionManagement.lastRunAt` | Fecha y hora de la última ejecución | — |
-| `retentionPolicy` | Objeto legado `{ unit, value }` (opcional, fallback) | `retentionManagement.days` |
+**Qué documentos lee** (`MongoDB_FetchDatabasecollection`):
+- **Sin `collectionNames` en el payload** (la corrida programada): solo los que tienen `retentionManagement.managementStatus: true`. Tiene que ser el booleano `true`; el texto `"true"` no vale.
+- **Con `collectionNames`**: los de esos `name`, con cualquier `managementStatus`. Se salta uno solo si tiene `managementStatus: false` y además no tiene `retentionPolicy`.
+- **Siempre se descartan:** un documento sin `name`, y uno cuya operación en `Datafastprocess` tiene `isActive: false`. La operación se busca por el `processName` del payload, y la coincidencia es por `collectionName`, por el sufijo `_<name>` o por inclusión.
+
+**Campos que lee:**
+
+| Campo | Obligatorio | Si falta | Riesgo |
+| :--- | :--- | :--- | :--- |
+| `name` | **sí** | el documento se ignora | Es el nombre exacto de la colección en esa base: de ella se borra |
+| `retentionManagement.managementStatus` | **sí** para la corrida programada | el documento no entra | — |
+| `retentionManagement.days` | **en la práctica sí** | `retentionPolicy.value` y, si tampoco está, **731 días** (también si vale `<= 0` o no es un número) | Sin `days`, la colección conserva solo dos años: se borra todo lo anterior |
+| `retentionManagement.field` | **en la práctica sí** | `dateField` en la raíz y, si tampoco está, **`file_date`** | Si la colección no tiene ese campo no se borra nada, porque el filtro exige `{ $exists: true, $ne: null }` y la purga falla en silencio. El campo tiene que ser BSON `date` |
+| `retentionPolicy.value` | no | — | Respaldo antiguo de `days`. Su `unit` **se ignora**: el valor se toma siempre como días |
+| `retentionManagement.parallelCount` o `.parallelBatchCount` (o `parallelCount` en la raíz) | no | 1, una sola operación | Manda el `parallelBatchCount` de la operación en `Datafastprocess`, si lo hay |
+| `retentionManagement.parallelizationField` (o `parallelizationField` en la raíz) | no | `parallelizationValue` | Con `parallelCount > 1`, cada parte borra solo los documentos con ese campo igual a `0..N-1`; los que no lo tienen no se borran |
+
+**El corte.** Hoy menos `days`, en UTC y truncado al día. Se borran los documentos con `<field> <=` ese día a las 00:00 UTC.
+
+**Campos que escribe**, solo en el documento con ese `name`, cuando un worker termina bien:
+- `retentionManagement.lastRunAt`: `$$NOW`, BSON `date`.
+- `deletionHistory`: añade una entrada y guarda las últimas 100. Cada entrada lleva `processCustomId`, `operationName`, `parallelizationValue`, `deletedCount`, `cutoffDate`, `queryFilterJson`, `workflowName`, `executionId`, `durationSeconds` y `timestamp`.
+
+Usa `$merge` por `_id` con `whenNotMatched: discard`: un filtro manual sobre una colección sin documento en `Databasecollection` borra y no deja historial.
+
+**Campos que no lee:** los metadatos que pone quien puebla el catálogo (`active`, `count`, `numberOfIndexes`, `totalSize`, `avgObjSize`, `storageSize`, `totalIndexSize`, `history[]`, `createdAt`…). En particular, **`active` no decide nada**: decide `managementStatus`.
+
+**Ejemplo mínimo** (el del piloto, 2026-12-03: diez años sobre `file_date`):
+
+```json
+{
+  "name": "transactions",
+  "retentionManagement": { "managementStatus": true, "days": 3650, "field": "file_date" }
+}
+```
 
 ### Paralelización (`Datafastprocess`)
 
@@ -112,4 +140,4 @@ T03 usa `manualOperations` con un `queryFilter` por fecha (corte hace 20 días);
 ## 3. PENDIENTES DE VERIFICACIÓN EN n8n REAL
 * Que `$expr` + `$dateFromString` funcione en la operación `Delete` del nodo MongoDB (el nodo hace `JSON.parse` del filtro: no se usa `{"$date": ...}`). Las fechas del filtro de retención se resuelven en el servidor.
 * Que la operación `Delete` y los `aggregate` con `$merge` se comporten como en `template_datafast_batch` (`alwaysOutputData`).
-* Sin schema/validador de `Databasecollection` en `collections/schemas/` (colección preexistente con forma propia); los campos nuevos se documentan aquí.
+* Sin schema/validador de `Databasecollection` en `collections/schemas/`: es de la plantilla. Lo que usa este workflow está en «Contrato de `Databasecollection`» (§2).
