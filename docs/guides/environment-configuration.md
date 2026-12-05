@@ -27,7 +27,9 @@ En los dos casos: las credenciales de n8n se crean primero en n8n, a mano. Una �
 
 ### Bloque para un proyecto con un n8n por ambiente
 
-Cópialo tal cual al final del `.env` del proyecto. Cada rama necesita las mismas variables (menos los secretos, que pueden llegar como variables de entorno). Las ramas que todavía no tengan n8n se rellenan cuando lo tengan: hasta entonces, desplegar en esa rama se niega.
+**Con las bases de tu proyecto, sin valores** (`AJUSTES-PILOTO`, P8): `python3 .modules/dataFAST/deploy/deploy.py --project . --env-template [--branch local]` imprime este bloque con una `N8N_MONGO_CRED_ID_<BASE>` por cada base que declaran los `module.yaml`/`process.yaml` de los procesos de dataFAST y `dataFAST/workflows.yaml`. No hace falta haber generado. Sin `--branch` imprime las cuatro ramas. No lee el `.env` ni ningún secreto: los secretos salen solo como comentario. Con `.copier-answers.yml` no pide `PROJECT_CODE`. La plantilla puede llamarlo al generar su `.env.example`.
+
+El bloque general, para copiar a mano: cópialo tal cual al final del `.env` del proyecto. Cada rama necesita las mismas variables (menos los secretos, que pueden llegar como variables de entorno). Las ramas que todavía no tengan n8n se rellenan cuando lo tengan: hasta entonces, desplegar en esa rama se niega.
 
 ```dotenv
 # ---------------------------------------------------------------- dataFAST

@@ -775,6 +775,48 @@ with tempfile.TemporaryDirectory() as tmp:
           and "no tiene procesos de dataFAST" in out and "--general" in out and len(fake.workflows) == n, out[-400:])
     fake.stop()
 
+print("V. --env-template: el bloque de variables sin valores (AJUSTES-PILOTO, P8)")
+with tempfile.TemporaryDirectory() as tmp:
+    # Un archivo de variables que el despliegue rechazaría (secreto sin ignorar) y con valores centinela: no se lee
+    proj = make_project(tmp, "MONGODB_URI=mongodb://centinela-zz\nDEVELOPMENT__N8N_API_URL=http://centinela-zz\n")
+    code, out = run(proj, "--env-template", "--branch", "local", api_key="")
+    keys = [l for l in out.splitlines() if l and not l.startswith("#")]
+    check("--branch local: las variables de local con la base de control y la del módulo, sin valores", code == 0
+          and keys == ["PROJECT_CODE=", "LOCAL__N8N_API_URL=", "LOCAL__N8N_BASE_URL=", "LOCAL__N8N_VERSION=", "LOCAL__N8N_API_CRED_NAME=",
+                       "LOCAL__N8N_API_CRED_ID=", "LOCAL__N8N_MONGO_CRED_ID_DATAFAST=", "LOCAL__N8N_MONGO_CRED_ID_DEMO=",
+                       "LOCAL__DATABASE_PREFIX="], (code, keys, out[-300:]))
+    check("no lee el archivo de variables (ni sus centinelas ni su secreto sin ignorar)", "centinela" not in out and "ERROR" not in out, out[-300:])
+    check("los secretos solo como comentario", "#   N8N_API_KEY" in out and "#   MONGODB_URI" in out
+          and not any(k.split("=")[0].endswith(("N8N_API_KEY", "MONGODB_URI")) for k in keys))
+    check("dice de dónde sale cada base", "demo (src/DMS/module.yaml)" in out, out[:900])
+    code, out = run(proj, "--env-template", api_key="")
+    keys = [l.split("=")[0] for l in out.splitlines() if l and not l.startswith("#")]
+    per = {}
+    for k in keys:
+        if "__" in k:
+            b, v = k.split("__", 1)
+            per.setdefault(b, set()).add(v)
+    check("sin --branch: las cuatro ramas", sorted(per) == ["DEVELOPMENT", "LOCAL", "PRODUCTION", "QUALITY"], sorted(per))
+    check("las mismas claves en cada rama, salvo DATABASE_PREFIX (solo local)", "DATABASE_PREFIX" in per["LOCAL"]
+          and all(per[b] == per["LOCAL"] - {"DATABASE_PREFIX"} for b in ("DEVELOPMENT", "QUALITY", "PRODUCTION")), per)
+    # Rellenado, el despliegue lo acepta (dry-run de development)
+    fill = {"N8N_API_URL": "http://127.0.0.1:9", "N8N_BASE_URL": "http://localhost:5678", "N8N_VERSION": "1.120.0",
+            "N8N_API_CRED_NAME": "n8n API", "DATABASE_PREFIX": "zz_", "PROJECT_CODE": "DEMO"}
+    filled = "\n".join(l if l.startswith("#") or not l else l + fill.get(l.split("=")[0].split("__")[-1], "id-" + l.split("=")[0]) for l in out.splitlines())
+    (proj / ENV_NAME).write_text(filled + "\n")
+    code, out2 = run(proj, "--branch", "development", "--dry-run", api_key="")
+    check("rellenado, el despliegue lo acepta (dry-run)", code == 0, out2[-500:])
+    # Las bases de dataFAST/workflows.yaml también; con .copier-answers.yml no pide PROJECT_CODE
+    (proj / "dataFAST").mkdir(exist_ok=True)
+    (proj / "dataFAST" / "workflows.yaml").write_text("control: tablero\n")
+    (proj / ".copier-answers.yml").write_text("project_code: DEMO\n")
+    code, out = run(proj, "--env-template", "--branch", "development", api_key="")
+    check("bases de dataFAST/workflows.yaml incluidas; con .copier-answers.yml, sin PROJECT_CODE=", code == 0
+          and "DEVELOPMENT__N8N_MONGO_CRED_ID_TABLERO=" in out and "\nPROJECT_CODE=" not in out
+          and "DATABASE_PREFIX" not in out.split("# development")[-1], out[-500:])
+    code, out = run(Path(tmp), "--env-template", api_key="")
+    check("fuera de la raíz del proyecto: error claro", code == 1 and "no tiene src/" in out, out[-200:])
+
 check("los JSON versionados no cambian (repo y proyecto de prueba)", repo_hashes() == before)
 
 print(f"\n{total - fails}/{total} comprobaciones correctas")

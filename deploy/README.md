@@ -32,7 +32,7 @@ python3 .modules/dataFAST/deploy/deploy.py --project . --module <módulo>       
 python3 .modules/dataFAST/deploy/deploy.py --project .                            # todos los procesos
 ```
 
-Opciones: `--general`, `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only process|mongo|test`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`, y para la migración `--migrate-control --from BASE [--yes]`. `--only general` es el nombre anterior de `--general` (avisa).
+Opciones: `--general`, `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only process|mongo|test`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`, y para la migración `--migrate-control --from BASE [--yes]`. `--env-template [--branch RAMA]` imprime el bloque de variables de dataFAST sin valores, con una `N8N_MONGO_CRED_ID_<BASE>` por base de los módulos; no lee el archivo de variables ([guía de configuración](../docs/guides/environment-configuration.md)). `--only general` es el nombre anterior de `--general` (avisa).
 
 ### Los dos despliegues (plan `N8N-MULTIPROYECTO`)
 

@@ -1049,6 +1049,78 @@ def update_workflow_index(cfg, result):
 
 # ---------------------------------------------------------------- principal
 
+ENV_BRANCHES = ("local", "development", "quality", "production")
+
+
+def declared_databases(project):
+    """Bases operativas que declara el proyecto, sin generar nada: la database de cada src/<módulo>/module.yaml con
+    tool: dataFAST, la del process.yaml (o, si no tiene, la del module.yaml) de cada proceso con dataFAST/blueprint.csv y
+    las de dataFAST/workflows.yaml. Devuelve ({base: [de dónde sale]}, avisos)."""
+    found, warnings = {}, []
+
+    def add(base, where):
+        if not base:
+            return
+        if not DATABASE_RULE.match(base) or base.lower() == CONTROL_DATABASE.lower():
+            warnings.append(f"{where}: database \"{base}\" no vale (letras, números, _ y -; no puede ser {CONTROL_DATABASE}); se omite")
+            return
+        found.setdefault(base, []).append(where)
+
+    src = project / "src"
+    for module_yaml in sorted(src.glob("*/module.yaml")):
+        cfg = read_flat_yaml(module_yaml)
+        if cfg.get("tool") == "dataFAST":
+            add(cfg.get("database", ""), str(module_yaml.relative_to(project)))
+    for blueprint in sorted(src.glob("*/*/dataFAST/blueprint.csv")):
+        proc = blueprint.parent.parent
+        for y in (proc / "process.yaml", proc.parent / "module.yaml"):
+            if y.exists():
+                base = read_flat_yaml(y).get("database", "")
+                if not base:
+                    warnings.append(f"{y.relative_to(project)} no declara database (el proceso {proc.parent.name}/{proc.name} la necesita)")
+                elif str(y.relative_to(project)) not in found.get(base, []):
+                    add(base, str(y.relative_to(project)))
+                break
+        else:
+            warnings.append(f"{proc.relative_to(project)}: sin module.yaml ni process.yaml con database")
+    wf_yaml = project / WORKFLOWS_YAML
+    if wf_yaml.exists():
+        for key, base in read_flat_yaml(wf_yaml).items():
+            add(base, f"{WORKFLOWS_YAML} ({key})")
+    return found, warnings
+
+
+def env_template(project, branch=None):
+    """El bloque de variables de dataFAST para el archivo de variables del proyecto, sin valores (AJUSTES-PILOTO, P8).
+    Nunca lee el archivo de variables ni un secreto: solo los module.yaml/process.yaml y dataFAST/workflows.yaml."""
+    bases, warnings = declared_databases(project)
+    branches = [branch] if branch else list(ENV_BRANCHES)
+    lines = [
+        "# --- dataFAST: variables del despliegue (deploy.py --env-template). Referencia:",
+        "#     .modules/dataFAST/docs/guides/environment-configuration.md",
+        "# Precedencia: variable de entorno > <RAMA>__VAR > VAR. Cada rama define las mismas claves.",
+        "# Secretos: nunca aquí; llegan como variables de entorno (dfa los toma del llavero):",
+        "#   N8N_API_KEY   la API key del n8n de la rama",
+        "#   MONGODB_URI   la cadena de conexión del clúster de la rama",
+        "# PROJECT_CODE sale de .copier-answers.yml (project_code); si el proyecto no lo tiene, ponlo aquí sin prefijo.",
+    ]
+    if not (project / TEMPLATE_MARKER).exists():
+        lines.append("PROJECT_CODE=")
+    names = ", ".join(f"{b} ({', '.join(w)})" for b, w in sorted(bases.items())) or "ninguna todavía"
+    lines.append(f"# Bases operativas que declaran los módulos: {names}.")
+    lines.append(f"# Una credencial MongoDB por base en cada n8n, llamada «<PROJECT_CODE> · MongoDB · <base real>»; su ID solo "
+                 f"hace falta si ese n8n no lista credenciales.")
+    for b in branches:
+        pre = branch_prefix(b)
+        lines += ["", f"# {b}"]
+        lines += [f"{pre}N8N_API_URL=", f"{pre}N8N_BASE_URL=", f"{pre}N8N_VERSION=", f"{pre}N8N_API_CRED_NAME=",
+                  f"{pre}N8N_API_CRED_ID=", f"{pre}{mongo_cred_var(CONTROL_DATABASE)}="]
+        lines += [f"{pre}{mongo_cred_var(base)}=" for base in sorted(bases)]
+        if b == "local":
+            lines.append(f"{pre}DATABASE_PREFIX=")
+    return "\n".join(lines) + "\n", warnings
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Despliega dataFAST en el ambiente de la rama del proyecto.")
     ap.add_argument("--project", default=".", help="raíz del proyecto (por defecto, la carpeta actual)")
@@ -1074,7 +1146,21 @@ def main(argv=None):
                     help="copia a la base de control los Datafast* de la base vieja (--from); solo cuenta sin --yes; nunca borra")
     ap.add_argument("--from", dest="from_db", metavar="BASE", help="--migrate-control: la base vieja, con su nombre real")
     ap.add_argument("--yes", action="store_true", help="--migrate-control: copia de verdad")
+    ap.add_argument("--env-template", action="store_true",
+                    help="imprime el bloque de variables de dataFAST sin valores, con las bases que declaran los módulos "
+                         "(sin --branch, las cuatro ramas); no lee el archivo de variables ni secretos")
     args = ap.parse_args(argv)
+
+    if args.env_template:
+        project = Path(args.project).resolve()
+        if not (project / "src").is_dir():
+            print(f"ERROR: {project} no tiene src/: --project es la raíz del proyecto.", file=sys.stderr)
+            return 1
+        block, warnings = env_template(project, args.branch)
+        sys.stdout.write(block)
+        for w in warnings:
+            print(f"AVISO: {w}", file=sys.stderr)
+        return 0
 
     started = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     try:
