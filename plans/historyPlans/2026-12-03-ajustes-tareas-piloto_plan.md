@@ -1,6 +1,6 @@
 # Plan: lo que salió de las cinco tareas del piloto (`AJUSTES-PILOTO`)
 
-`ID: AJUSTES-PILOTO` | `Estado: En Progreso (aprobado el 2026-12-04 con las tres recomendaciones y seis puntos más, P7–P12)` | `Creado: 2026-12-03`
+`ID: AJUSTES-PILOTO` | `Estado: Completado (2026-12-04; aprobado el mismo día con las tres recomendaciones y seis puntos más, P7–P12)` | `Creado: 2026-12-03`
 
 ## 1. Contexto
 
@@ -209,3 +209,11 @@ Y seis puntos más (P7–P12). Para P8 el usuario preguntó cómo se daría el b
 
 - **El script `compose_00_switch_reconciliation.js` del piloto:** borrarlo y quitar `--skip-check` le toca al piloto, cuando A3 esté en una versión de dataFAST.
 - **`operación <NN>_<nombre>`** (el valor sale de lo que escribió otra operación) sigue fuera del generador, con su aviso.
+
+## 6. Resultado (2026-12-04)
+
+Hechos los doce pasos, un commit cada uno en `main`. La lista de commits, las desviaciones y la verificación están en el [walkthrough](../walkthroughs/2026-12-04-ajustes-piloto_walkthrough.md). Lo principal:
+- **P3:** la pieza vacía se comprueba con un nodo Code detrás de la pieza leída, no dentro de la expresión. n8n 1.89 se traga el error de una expresión y parte el de un nodo Code en su primer `: ` (D28).
+- **P11:** n8n 1.89 sí conserva el `errInfo`. Va resumido en `errorMessage` y entero en `errorDetails`, como texto JSON (D29).
+- **P12:** queda dentro de A3: los nodos vacíos de una compuesta dicen cómo se compone, y `--check` da el `--process` de cada proceso.
+- **Verificado en un n8n 1.89.0 y un MongoDB 7 desechables:** A2, A3 (con y sin tasas), A10 y A11 (fallo y reintento). Nunca en la base de un proyecto; al piloto solo se le leyó.
