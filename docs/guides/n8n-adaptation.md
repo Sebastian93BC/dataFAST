@@ -97,6 +97,8 @@ En estos casos, el ejecutor lleva el nodo vacío de antes (`NoOp_<operación>_<t
 
 Además avisa, sin dejar el nodo vacío, si el pipeline no termina en `$merge` o `$out`, porque entonces el nodo no escribe nada.
 
+**Una etapa que nombra una base es un error, no un nodo vacío** (`AJUSTES-PILOTO`, P7): `$merge: { into: { db, coll } }`, `$out: { db, coll }`, `$lookup` o `$graphLookup` con `from: { db, coll }` y `$unionWith: { db, coll }`, también dentro de un sub-pipeline. Un módulo trabaja con una sola base, la `database` de su `module.yaml` (regla de la plantilla, `naming-and-structure.md`), y en n8n el nodo trabaja en la base de su credencial; un `db` fijo, además, se saltaría el prefijo de `local`. `build_project.js` (también con `--check`) no genera nada y dice la etapa: la colección va en la base del módulo, sin `db`, o la operación va en un módulo cuya base sea esa.
+
 ### 1.5 La cabecera: la fecha de la corrida, el borrado previo y la cadencia
 
 Desde el plan `CABECERA-GENERADOR` (2026-12-02), el generador lee la cabecera con la forma fija del estándar de la plantilla (§3):

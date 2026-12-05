@@ -8,6 +8,7 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 
 ### Added
 
+- **El generador se detiene si una operación nombra otra base** (`AJUSTES-PILOTO`, P7). `$merge` u `$out` con `db`, y `$lookup`, `$graphLookup` o `$unionWith` a `{ db, coll }`, también en sub-pipelines, son un error del contrato: `build_project.js` (y `--check`) no genera nada y cita la regla de la plantilla de que un módulo trabaja con una sola base. Así la regla no depende de que el agente la recuerde.
 - **Migración a la base de control:** `deploy.py --migrate-control --from <base vieja> [--yes]` (`collections/scripts/migrate_control_base.js`). Guía: `docs/guides/migracion-base-de-control.md`.
   - Copia los `Datafast*` de la base vieja con `projectCode` y marca los que la de control ya tenía sin él.
   - Reparte `Databasecollection` entre las bases operativas que no lo tienen.

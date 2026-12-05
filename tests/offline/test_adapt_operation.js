@@ -103,6 +103,21 @@ check(".js: sin nodo", adaptOperation(op("03_x.js", "1"), { operationName: "x", 
 const noTool = adaptOperation(op("04_t.mongodb", base.replace('const TOOL = "manual";', "").replace(/TOOL/g, '"manual"')), { operationName: "t", credentials: CREDS });
 check("blame sin la constante TOOL: se adapta, con aviso", !!noTool.node && noTool.warnings.some((w) => /constante TOOL/.test(w)), JSON.stringify(noTool.warnings));
 
+console.log("B2. Una operación que nombra otra base: error del contrato (AJUSTES-PILOTO, P7)");
+const dbCases = [
+  ["$merge a { db, coll }", base.replace("into: TARGET,", 'into: { db: "reportes", coll: TARGET },'), /\$merge: nombra la base "reportes" \(into: \{ db, coll \}\)/],
+  ["$lookup desde { db, coll }", base.replace("from: TARGET, localField", 'from: { db: "otra", coll: TARGET }, localField'), /\$lookup: nombra la base "otra" \(from/],
+  ["$out a { db, coll }", base.replace("target.getCollection(SOURCE).aggregate([...PIPELINE, MERGE])", 'target.getCollection(SOURCE).aggregate([...PIPELINE, { $out: { db: "copia", coll: "x" } }])'), /\$out: nombra la base "copia"/],
+  ["$unionWith de { db, coll }", base.replace("target.getCollection(SOURCE).aggregate([...PIPELINE, MERGE])", 'target.getCollection(SOURCE).aggregate([{ $unionWith: { db: "vieja", coll: "y" } }, ...PIPELINE, MERGE])'), /\$unionWith: nombra la base "vieja"/],
+  ["$unionWith anidado en un $facet", base.replace("target.getCollection(SOURCE).aggregate([...PIPELINE, MERGE])", 'target.getCollection(SOURCE).aggregate([{ $facet: { a: [{ $unionWith: { db: "vieja", coll: "y" } }] } }, ...PIPELINE, MERGE])'), /\$facet\.a\[0\]\.\$unionWith: nombra la base "vieja"/],
+];
+for (const [label, text, re] of dbCases) {
+  const x = adaptOperation(op(`05_${label.replace(/\W+/g, "_")}.mongodb`, text), { operationName: "db", credentials: CREDS });
+  check(`${label}: error del contrato, que cita la regla de una sola base`, x.node === null && x.errors.length === 1
+    && re.test(x.errors[0]) && /una sola base, la database de su module\.yaml/.test(x.errors[0]), JSON.stringify(x.errors) + x.reason);
+}
+check("sin db (la colección en la base del módulo): se adapta igual", !!adaptOperation(op("05_sin_db.mongodb", base.replace("into: TARGET,", "into: { coll: TARGET },")), { operationName: "x", credentials: CREDS }).node);
+
 console.log("C. build_project.js: ejecutor y workflow de prueba con el mismo nodo");
 const proj = path.join(tmp, "proyecto");
 const pdir = path.join(proj, "src", "DMS", "01_demo");
@@ -135,6 +150,10 @@ if (testWf) {
   check("el nodo de la prueba es idéntico al del ejecutor (salvo id y posición)", !!a && !!b && strip(a) === strip(b));
 }
 const again = build({ project: proj, process: null, check: false });
+fs.writeFileSync(path.join(pdir, "operations", "mongo", "02_otra_base.mongodb"), dbCases[0][1].replace(/00_tasas_demo/g, "02_otra_base"));
+fs.writeFileSync(path.join(pdir, "dataFAST", "blueprint.csv"), "operationName,processStage,dependencies,retryAttempts\n00_tasas_demo,1,,3\n01_borra,2,00_tasas_demo,3\n02_otra_base,3,,3\n");
+const withDb = build({ project: proj, process: null, check: false });
+check("build_project.js con una operación que nombra otra base: error, no genera", withDb.errors.some((e) => /02_otra_base\.mongodb: pipeline\[\d+\]\.\$merge: nombra la base "reportes"/.test(e)), withDb.errors.join("; "));
 check("determinista: dos generaciones dan los mismos archivos", JSON.stringify(again.files) === JSON.stringify(res.files));
 fs.rmSync(tmp, { recursive: true, force: true });
 

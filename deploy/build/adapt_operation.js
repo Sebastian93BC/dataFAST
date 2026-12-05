@@ -44,6 +44,22 @@ const CONTRACT = {
 const BLAME_N8N = { workflow: expr("$workflow.id"), workflowName: expr("$workflow.name"), executionId: expr("$execution.id") };
 
 class AdaptError extends Error {}
+/** Fallo del contrato de la operación: build_project.js no genera nada (no es un nodo vacío con aviso). */
+class ContractError extends AdaptError {}
+
+// Un módulo trabaja con una sola base, la database de su module.yaml (regla de la plantilla, naming-and-structure.md).
+// Una etapa que nombra una base (db) se la saltaría; en n8n además fijaría el nombre, sin el prefijo de local
+// (AJUSTES-PILOTO, P7)
+function otherDatabase(op, v, at) {
+  const named = (x) => x && typeof x === "object" && !Array.isArray(x) && "db" in x;
+  const where = op === "$merge" ? (named(v && v.into) && v.into)
+    : op === "$out" ? (named(v) && v)
+    : op === "$lookup" || op === "$graphLookup" ? (named(v && v.from) && v.from)
+    : op === "$unionWith" ? (named(v) && v) : null;
+  if (!where) return;
+  const what = op === "$merge" ? "into" : op === "$lookup" || op === "$graphLookup" ? "from" : op;
+  throw new ContractError(`${at}: nombra la base ${JSON.stringify(where.db)} (${what}: { db, coll }). Un módulo trabaja con una sola base, la database de su module.yaml (regla de la plantilla, naming-and-structure.md): la colección va en la base del módulo, sin db, o la operación va en un módulo cuya base sea esa. En n8n el nodo trabaja en la base de su credencial, y un db fijo se saltaría además el prefijo de local`);
+}
 
 // ── La cabecera (docs/standards/operation-development.md de la plantilla, commit 650c871) ───────────────────────
 // Parámetros: D <- fecha de la corrida · rates <- pieza a_exchange_rates
@@ -352,6 +368,7 @@ function walkStages(stages, at, cx) {
     const [op] = keys;
     const v = stage[op];
     const s = `${here}.${op}`;
+    otherDatabase(op, v, s);
     switch (op) {
       case "$match": return { $match: walkQuery(v, s, cx) };
       case "$lookup": {
@@ -480,9 +497,10 @@ function adaptOperation(file, opts) {
     }
     return { node, prior, runDate: D ? D.toISOString() : null, usesRunDate: cx.usedD, header, warnings, conversions: cx.conv, errors };
   } catch (e) {
+    if (e instanceof ContractError) return { node: null, reason: e.message, warnings, errors: [...errors, `${label}: ${e.message}.`] };
     if (e instanceof AdaptError) return { node: null, reason: e.message, warnings, errors };
     throw e;
   }
 }
 
-module.exports = { adaptOperation, applyContract, readHeader, CONTRACT, CADENCE_PATTERN, DEFAULT_CADENCE, RUN_DATE_NODE, AdaptError };
+module.exports = { adaptOperation, applyContract, readHeader, CONTRACT, CADENCE_PATTERN, DEFAULT_CADENCE, RUN_DATE_NODE, AdaptError, ContractError };
