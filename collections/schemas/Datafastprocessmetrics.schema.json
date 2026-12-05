@@ -116,6 +116,10 @@
         "bsonType": "string",
         "pattern": "^[A-Z][A-Z0-9]{1,9}$"
       },
+      "database": {
+        "bsonType": ["string", "null"],
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$"
+      },
       "totalDurationSecondsSum": {
         "bsonType": "number"
       },

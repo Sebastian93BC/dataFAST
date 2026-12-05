@@ -14,6 +14,7 @@ por base operativa, con su nombre y sus rutas.
 """
 
 import copy
+import json
 import re
 import uuid
 
@@ -107,10 +108,14 @@ def mongo_classes(wf):
     return out
 
 
+CM_INIT_NODE = "Code_ValidateAndInit"
+CM_DATABASE_LINE = "const DATABASE = null;"
+
+
 def collection_management_for(wf, base):
     """Copia de collection_management para la base operativa `base`: nombre dataFAST_collection_management_<base>,
     rutas datafast-collection-management-<base> y ...-<base>-worker (webhookId incluido) y la llamada del controlador
-    a su worker. El JSON versionado no cambia."""
+    a su worker, y la base en `const DATABASE` de Code_ValidateAndInit. El JSON versionado no cambia."""
     out = copy.deepcopy(wf)
     out["name"] = f"{COLLECTION_MANAGEMENT_NAME}_{base}"
     routes = {CM_ROUTE: f"{CM_ROUTE}-{base}", CM_WORKER_ROUTE: f"{CM_ROUTE}-{base}-worker"}
@@ -125,6 +130,13 @@ def collection_management_for(wf, base):
         for key in ("url", "jsCode"):
             if isinstance(params.get(key), str):
                 params[key] = url_re.sub(lambda m: "/webhook/" + routes[m.group(1)], params[key])
+    # La base de la copia (AJUSTES-PILOTO P10): va en sus logs y métricas, y da su processName por defecto
+    init = next((n for n in out.get("nodes", []) if n.get("name") == CM_INIT_NODE), None)
+    code = (init or {}).get("parameters", {}).get("jsCode", "")
+    if code.count(CM_DATABASE_LINE) != 1:
+        raise PatchError(f"{COLLECTION_MANAGEMENT_NAME}: {CM_INIT_NODE} no lleva una vez «{CM_DATABASE_LINE}»; "
+                         f"sin ella la copia de {base} no sabría su base")
+    init["parameters"]["jsCode"] = code.replace(CM_DATABASE_LINE, f"const DATABASE = {json.dumps(base)};")
     return out
 
 

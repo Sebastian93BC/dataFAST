@@ -60,7 +60,8 @@
     "n8nExecutionId": "Id de ejecucion de n8n de la operacion.",
     "n8nParentExecutionId": "Id de ejecucion de n8n del padre que la invoco.",
     "n8nProcessExecutionId": "Id de ejecucion de n8n del proceso (dataFAST) que la expandio.",
-    "n8nNodeNameOnError": "Nodo de n8n donde se produjo el fallo."
+    "n8nNodeNameOnError": "Nodo de n8n donde se produjo el fallo.",
+    "database": "Base operativa (nombre logico, sin el prefijo de local) en la que trabaja la operacion. Hoy solo la escribe dataFAST_collection_management_<base>, en el log del controller y en los delete_*: distingue las copias de cada base (AJUSTES-PILOTO, P10). null en el JSON versionado sin desplegar; ausente en los logs de dataFAST, batch y little."
   },
 
   "Datafastprocessmetrics": {
@@ -80,6 +81,7 @@
     "averageDurationSeconds": "Duracion media historica en segundos de las corridas exitosas (totalDurationSecondsSum / totalSuccessCount). null si aun no hay exitos. Es la que usa el watchdog de sequential_dates_controller para calibrar su presupuesto de espera.",
     "lastSuccessfulExecution": "Fin y fecha de negocio de la ultima ejecucion exitosa. null si el proceso aun no tiene ninguna corrida exitosa.",
     "errorsHistory": "Historico de fallos del proceso con operacion, nodo, mensaje y momento.",
-    "retryHistory": "Historico de reintentos con su modo y las operaciones seleccionadas."
+    "retryHistory": "Historico de reintentos con su modo y las operaciones seleccionadas.",
+    "database": "Base operativa (nombre logico) del proceso. Hoy solo la escribe dataFAST_collection_management_<base>, cuyo processName por defecto es collection_management_<base>: un documento de metricas por base (AJUSTES-PILOTO, P10)."
   }
 }

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * test_n8n_multiproyecto.js — prueba local de N8N-MULTIPROYECTO, paso M3: los workflows que crean logs y métricas en la
- * base de control les ponen projectCode, el proyecto dueño de esa base.
+ * base de control les ponen projectCode, el proyecto dueño de esa base. §C2 (AJUSTES-PILOTO, P10): cada copia de
+ * collection_management lleva su base en sus logs y métricas, y su processName por defecto.
  *
  * Ejecuta el código real de los nodos Code (como test_cabecera_generador.js §E) y revisa el texto de los pipelines que
  * reescriben las métricas enteras ($merge con whenMatched "replace" o $replaceWith): sin projectCode, la reescritura lo
@@ -80,6 +81,37 @@ console.log("C. collection_management: el projectCode de la base de control ante
   check("base de control sin blueprints: null, no falla", "projectCode" in none[0].json && none[0].json.projectCode === null);
   check("los logs PENDING de cada borrado también (Code_BuildOperations)", /projectCode: \$\('MongoDB_ReadProjectCode'\)\.first\(\)\.json\.projectCode \|\| null/.test(code(wf, "Code_BuildOperations")));
   check("la métrica nace del log del controlador con su projectCode (MongoDB_InitMetrics)", /projectCode: '\$projectCode'/.test(wf.nodes.find((n) => n.name === "MongoDB_InitMetrics").parameters.query));
+}
+
+console.log("C2. collection_management: la base de cada copia en sus logs y métricas (AJUSTES-PILOTO, P10)");
+{
+  const { execFileSync } = require("child_process");
+  const wf = load("core/dataFAST_collection_management.json");
+  const init = (w, body) => runCode(code(w, "Code_ValidateAndInit"), { input: { body } })[0].json;
+  let v = init(wf, {});
+  check("JSON versionado: database null y processName collection_management", v.database === null && v.processName === "collection_management", v);
+  const py = (base, src) => JSON.parse(execFileSync("python3", ["-I", "-c",
+    "import sys, json; sys.path.insert(0, sys.argv[1]); import patch\n"
+    + "try:\n  print(json.dumps(patch.collection_management_for(json.loads(sys.stdin.read()), sys.argv[2])))\n"
+    + "except patch.PatchError as e:\n  print(json.dumps({'error': str(e)}))", path.join(root, "deploy"), base],
+    { input: JSON.stringify(src), encoding: "utf8" }));
+  const copy = py("comercios", wf);
+  v = init(copy, {});
+  check("la copia de comercios: database comercios y processName collection_management_comercios (su documento de métricas)",
+    v.database === "comercios" && v.processName === "collection_management_comercios", v);
+  check("un processName del payload (un blueprint CollectionManagement) sigue mandando", init(copy, { processName: "MER_limpieza" }).processName === "MER_limpieza");
+  const ctx = { processCustomId: "u", processName: v.processName, database: v.database, startTimestamp: "2026-12-02T10:00:00.000Z", controllerExecutionId: "7" };
+  const log = runCode(code(copy, "Code_PrepareControllerLog"), { nodes: { Code_ValidateAndInit: ctx, MongoDB_ReadProjectCode: { projectCode: "SB7" } } });
+  check("el log del controlador lleva database", log[0].json.database === "comercios");
+  const ops = runCode(code(copy, "Code_BuildOperations"), { input: { name: "transactions", retentionManagement: { managementStatus: true, days: 3650, field: "file_date" } },
+    nodes: { Code_ValidateAndInit: { ...ctx, manualOperations: [] }, MongoDB_ReadProjectCode: { projectCode: "SB7" }, MongoDB_FetchDatafastprocess: {} } });
+  check("los logs delete_* llevan database", ops.length === 1 && ops[0].json.operationName === "delete_transactions" && ops[0].json.database === "comercios", ops.map((i) => i.json));
+  check("la métrica la toma del log del controlador (MongoDB_InitMetrics)", /database: '\$database'/.test(copy.nodes.find((n) => n.name === "MongoDB_InitMetrics").parameters.query));
+  const broken = JSON.parse(JSON.stringify(wf));
+  const bi = broken.nodes.find((n) => n.name === "Code_ValidateAndInit");
+  bi.parameters.jsCode = bi.parameters.jsCode.replace("const DATABASE = null;", "const DATABASE = 'x';");
+  const err = py("comercios", broken);
+  check("sin la línea const DATABASE = null; el despliegue se detiene", /no lleva una vez «const DATABASE = null;»/.test(err.error || ""), err);
 }
 
 console.log("D. Plantilla batch (y MKT_01, que sale de ella)");
