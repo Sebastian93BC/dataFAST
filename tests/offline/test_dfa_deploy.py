@@ -308,7 +308,27 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(proj, "--branch", "development")
     check("con un nombre anterior a N8N-MULTIPROYECTO: despliega y avisa de renombrarla", code == 0
           and "con un nombre anterior, renómbrala en n8n a «DEMO · MongoDB · demo»" in out, out[-500:])
+    # AJUSTES-PILOTO, P5: el aviso dice qué despliegue quita el nombre viejo de cada workflow que lo guarda
+    for name in ("dataFAST_collection_management_demo", "DEMO_DMS_01_base_demo"):
+        for node in fake.by_name(name)[1]["nodes"]:
+            if (node.get("credentials") or {}).get("mongoDb", {}).get("id") == "M2":
+                node["credentials"]["mongoDb"]["name"] = "Mongo de siempre"
+    code, out = run(proj, "--branch", "development", "--process", "02_resumen_demo")
+    check("el aviso dice que se repite el general y que se va cuando ningún workflow guarde el nombre viejo", code == 0
+          and "y repite el despliegue general" in out and "el aviso se va cuando ningún workflow de ese n8n guarde el nombre viejo" in out, out[-900:])
+    check("y nombra qué despliegue lo quita de cada workflow", "el despliegue general (--general) lo cambia en dataFAST_collection_management_demo" in out
+          and "(--process src/DMS/01_base_demo) lo cambia en DEMO_DMS_01_base_demo; el general no toca los ejecutores" in out
+          and "no son de dataFAST y lo guardan hasta que se abran y guarden en n8n: otro_del_proyecto" in out, out[-900:])
+    code, out = run(proj, "--branch", "development")
+    check("lo que el despliegue en curso escribe sale como ya cambiado", code == 0
+          and "este despliegue ya lo cambia en DEMO_DMS_01_base_demo" in out, out[-900:])
+    code, out = run(proj, "--branch", "development", "--general")
+    code, out = run(proj, "--branch", "development")
+    check("tras el general y los procesos solo queda el workflow ajeno", code == 0 and "lo cambia en" not in out.split("AVISO")[-1]
+          and "otro_del_proyecto" in out, out[-600:])
     del fake.workflows["OTRO"]
+    code, out = run(proj, "--branch", "development")
+    check("sin ningún workflow con el nombre viejo, sin aviso", code == 0 and "nombre anterior" not in out, out[-400:])
     (proj / ENV_NAME).write_text(ENV.format(url=fake.url) + IDS.replace("DEVELOPMENT__N8N_MONGO_CRED_ID_DEMO=M2", "DEVELOPMENT__N8N_MONGO_CRED_ID_DEMO=M1"))
     code, out = run(proj, "--branch", "development")
     check("el mismo ID para dos bases: aborta", code == 1 and "tienen el mismo ID" in out, out[-400:])

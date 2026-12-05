@@ -391,17 +391,63 @@ def mongo_cred_name(cfg, base):
 
 
 def credentials_in_workflows(existing):
-    """{id: {nombres}} de las credenciales mongoDb que usan los workflows que ya están en ese n8n."""
+    """{id: {nombre: {workflows}}} de las credenciales mongoDb que usan los workflows que ya están en ese n8n. Cada nodo
+    guarda el nombre que tenía la credencial cuando se guardó el workflow: renombrarla en n8n no lo cambia."""
     seen = {}
     for w in existing:
         for node in w.get("nodes") or []:
             c = (node.get("credentials") or {}).get("mongoDb")
             if isinstance(c, dict) and c.get("id"):
-                seen.setdefault(str(c["id"]), set()).add(c.get("name") or "")
+                seen.setdefault(str(c["id"]), {}).setdefault(c.get("name") or "", set()).add(w.get("name") or "?")
     return seen
 
 
-def resolve_mongo_credentials(cfg, api, bases, existing, warnings, listed, creds):
+def workflow_owners(cfg):
+    """{nombre de workflow: despliegue que lo escribe}: "general" (generales, copias de collection_management, panel y
+    workflows del proyecto entero) o "src/<módulo>/<proceso>" (su ejecutor y sus pruebas). Para decir qué despliegue
+    quita un nombre viejo de credencial (AJUSTES-PILOTO, P5). Lo que no está aquí no es de dataFAST."""
+    owners = {n: "general" for n in GENERAL_NAMES}
+    for f in [cfg.project / "dataFAST" / "control.json", *sorted((cfg.project / "dataFAST" / "workflows").glob("*.json"))]:
+        if f.exists():
+            try:
+                owners[json.loads(f.read_text()).get("name") or f.stem] = "general"
+            except ValueError:
+                pass
+    for d in process_dirs(cfg):
+        for f in sorted((d / "dataFAST" / "workflows").glob("*.json")) + sorted((d / "dataFAST" / "test").glob("*.json")):
+            try:
+                owners[json.loads(f.read_text()).get("name") or f.stem] = str(d.relative_to(cfg.project))
+            except ValueError:
+                pass
+    return owners
+
+
+def stale_name_hint(cfg, workflows, deploying):
+    """Qué despliegue quita el nombre viejo de cada workflow que lo guarda (AJUSTES-PILOTO, P5)."""
+    owners = workflow_owners(cfg)
+    now = sorted(w for w in workflows if w in deploying)
+    rest = sorted(w for w in workflows if w not in deploying)
+    general = [w for w in rest if owners.get(w) == "general" or w.startswith(patch.COLLECTION_MANAGEMENT_NAME)]
+    procs = {}
+    for w in rest:
+        o = owners.get(w)
+        if o and o != "general" and w not in general:
+            procs.setdefault(o, []).append(w)
+    other = [w for w in rest if w not in general and not any(w in v for v in procs.values())]
+    parts = []
+    if now:
+        parts.append("este despliegue ya lo cambia en " + ", ".join(now))
+    if general:
+        parts.append("el despliegue general (--general) lo cambia en " + ", ".join(general))
+    for proc, ws in sorted(procs.items()):
+        parts.append(f"el despliegue de su proceso (--process {proc}) lo cambia en " + ", ".join(sorted(ws))
+                     + "; el general no toca los ejecutores")
+    if other:
+        parts.append("no son de dataFAST y lo guardan hasta que se abran y guarden en n8n: " + ", ".join(other))
+    return "; ".join(parts)
+
+
+def resolve_mongo_credentials(cfg, api, bases, existing, warnings, listed, creds, deploying=()):
     """{base lógica: {id, name}}: una credencial por base (N8N-MULTIPROYECTO, decisión 1). El nombre lo fija dataFAST;
     el ID sale de la lista de credenciales si ese n8n la da, y si no de N8N_MONGO_CRED_ID_<BASE>. Comprobación cruzada:
     si los workflows de ese n8n usan ese ID con el nombre de otra base de dataFAST, se detiene. Si falta alguna, dice
@@ -447,12 +493,18 @@ def resolve_mongo_credentials(cfg, api, bases, existing, warnings, listed, creds
         owner[r["id"]] = b
     seen = credentials_in_workflows(existing)
     for b, r in sorted(refs.items()):
-        for other in sorted(seen.get(r["id"], set()) - {r["name"]}):
+        names = seen.get(r["id"], {})
+        for other in sorted(set(names) - {r["name"]}):
             if DATAFAST_CRED_NAME.match(other):
                 raise DeployError(f"{var_of[b]}={r['id']} es, en los workflows de ese n8n, la credencial «{other}», no «{r['name']}»: "
                                   f"ese ID es el de otra base. Revisa {prefix}{var_of[b]}.")
-            warnings.append(f"el ID {r['id']} ({var_of[b]}) aparece en workflows de ese n8n con el nombre «{other}»: si es la "
-                            f"credencial de {cfg.real_db(b)} con un nombre anterior, renómbrala en n8n a «{r['name']}»")
+            # Renombrar la credencial en n8n no cambia el nombre que guarda cada nodo: el aviso sigue hasta que se
+            # vuelvan a desplegar los workflows que lo guardan (AJUSTES-PILOTO, P5)
+            warnings.append(f"el ID {r['id']} ({var_of[b]}) aparece en workflows de ese n8n con el nombre «{other}». Si es la "
+                            f"credencial de {cfg.real_db(b)} con un nombre anterior, renómbrala en n8n a «{r['name']}» (si no lo has "
+                            f"hecho) y repite el despliegue general. Cada nodo guarda el nombre que tenía la credencial al "
+                            f"guardarse, así que el aviso se va cuando ningún workflow de ese n8n guarde el nombre viejo: "
+                            + stale_name_hint(cfg, names[other], deploying))
     return refs
 
 
@@ -878,7 +930,8 @@ def prepare_n8n(cfg, mode, only, items, warnings):
                 bases.add(CONTROL_DATABASE)
             if cls["operational"]:
                 bases.add(base)
-        mongo_refs = resolve_mongo_credentials(cfg, api, bases, existing, warnings, listed, creds)
+        mongo_refs = resolve_mongo_credentials(cfg, api, bases, existing, warnings, listed, creds,
+                                               deploying={n for _, n, _, _ in items})
         for b in sorted(mongo_refs):
             print(f"  credencial de {cfg.real_db(b)}: «{mongo_refs[b]['name']}» id={mongo_refs[b]['id']}")
     return {"api": api, "ids_by_name": ids_by_name, "credentials": credentials, "mongo": mongo_refs}
