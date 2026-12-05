@@ -1,0 +1,2 @@
+operationName,operationType,processStage,dependencies,parallelBatchCount,retryAttempts,isActive,processType,moduleStage,version,processDescription
+01_convierte,aggregation,1,,1,1,true,DailyExecution,2,1,Operación compuesta de ejemplo: las tasas del día (pieza a) aplicadas a los movimientos (pieza b)

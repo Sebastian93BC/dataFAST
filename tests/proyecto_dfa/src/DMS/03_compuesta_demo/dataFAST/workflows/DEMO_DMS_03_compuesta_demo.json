@@ -1,0 +1,424 @@
+{
+  "name": "DEMO_DMS_03_compuesta_demo",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "03_compuesta_demo",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        760
+      ],
+      "id": "9fd8db93-a5a1-4106-b628-adcb460dd2fa",
+      "name": "Webhook_ReceiveSingleOp",
+      "webhookId": "415c0198-ed4b-4b6b-a4c8-961a357cb5e6"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"n8nExecutionId\": \"{{ $execution.id }}\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1240,
+        760
+      ],
+      "id": "2e5d2c0f-f9e2-4bf7-8b21-48282257ad5f",
+      "name": "Respond_ReturnExecutionId",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const config = $input.first().json.body;\nconst now = new Date().toISOString();\n\nreturn {\n  json: {\n    _id: config._id,\n    operationConfig: config,\n    status: \"RUNNING\",\n    startTimestamp: now,\n    updatedAt: now,\n    n8nExecutionId: $execution.id\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1460,
+        760
+      ],
+      "id": "7e2bd414-7c24-41f8-92b3-652de7e426e3",
+      "name": "Code_PrepareRunning"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "_id",
+        "fields": "status,updatedAt,startTimestamp,n8nExecutionId",
+        "options": {
+          "dateFields": "updatedAt,startTimestamp",
+          "useDotNotation": true
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        760
+      ],
+      "id": "4e7d4961-80c4-4077-9b07-d395b05aa820",
+      "name": "MongoDB_UpdateToRunning",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f84f6737-262b-4cbe-b802-46ae91ca8da3",
+                    "leftValue": "={{ $('Code_PrepareRunning').item.json.operationConfig.operationName }}",
+                    "rightValue": "01_convierte",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "01_convierte"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2120,
+        740
+      ],
+      "id": "dc963e60-2dd3-4f5b-8457-572e27e0aa60",
+      "name": "Switch_RouteOperation"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "924c0d9d-9644-4692-8d77-ff07f2c7300d",
+              "name": "D",
+              "value": "={{ isNaN(new Date($('Code_PrepareRunning').first().json.operationConfig.operationSpecificDate)) ? '' : new Date($('Code_PrepareRunning').first().json.operationConfig.operationSpecificDate).toISOString().slice(0, 10) + 'T00:00:00.000Z' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1900,
+        760
+      ],
+      "id": "f3fda44a-a718-4010-a606-3e807990f205",
+      "name": "Set_RunDate"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recuperación segura de contexto absoluto\nconst startIso = $('Code_PrepareRunning').first().json.startTimestamp;\nconst configId = $('Code_PrepareRunning').first().json._id;\n\nconst startTime = new Date(startIso).getTime();\nconst endTime = new Date().getTime();\n\nconst durationSeconds = (endTime - startTime) / 1000;\n\nreturn {\n  json: {\n    _id: configId,\n    status: \"COMPLETED\",\n    endTimestamp: new Date(endTime).toISOString(),\n    durationSeconds: durationSeconds,\n    updatedAt: new Date(endTime).toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        760
+      ],
+      "id": "720fbd51-e213-4c6b-bc3f-a08a53979110",
+      "name": "Code_CalculateDuration"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "_id",
+        "fields": "status,endTimestamp,durationSeconds,updatedAt",
+        "options": {
+          "dateFields": "endTimestamp,updatedAt"
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        3340,
+        760
+      ],
+      "id": "ee537c7c-6137-4d68-a3b3-3562828de4d5",
+      "name": "MongoDB_UpdateToCompleted",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Code_PrepareRunning').first().json;\nconst now = new Date().toISOString();\n\nreturn {\n  json: {\n    _id: cfg._id,\n    status: \"FAILED\",\n    errorMessage: \"operationName sin ruta en el ejecutor: \" + cfg.operationConfig.operationName,\n    updatedAt: now\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        940
+      ],
+      "id": "f8426fa2-a487-47cb-8593-4cbfe6550e13",
+      "name": "Code_UnroutedFailure"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "Datafastoperationlogs",
+        "updateKey": "_id",
+        "fields": "status,errorMessage,updatedAt",
+        "options": {
+          "dateFields": "updatedAt"
+        }
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2620,
+        940
+      ],
+      "id": "d5433b10-81a5-447a-8af7-b6e4d44e20b7",
+      "name": "MongoDB_MarkUnrouted",
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "base_demo",
+        "query": "={{ JSON.stringify(\n// MongoDB_01_convierte: pieza b_aplica de 01_convierte, generada por build_project.js desde operations/mongo/01_convierte/b_aplica.mongodb. No editar: se edita la pieza y se regenera.\n// TASAS <- pieza a_tasas: el documento que devuelve MongoDB_01_convierte_a_tasas. Si no devuelve exactamente uno, la operación falla en Code_01_convierte_a_tasas_Comprueba y b_aplica no corre\n// D, la fecha de la corrida, sale del nodo Set_RunDate (guía §1.4)\n[\n  {\n    \"$match\": {\n      \"$expr\": {\n        \"$eq\": [\n          \"$day\",\n          {\n            \"$dateFromString\": {\n              \"dateString\": $('Set_RunDate').first().json.D\n            }\n          }\n        ]\n      }\n    }\n  },\n  {\n    \"$set\": {\n      \"rateEur\": {\n        \"$let\": {\n          \"vars\": {\n            \"t\": {\n              \"$literal\": $(\"MongoDB_01_convierte_a_tasas\").first().json\n            }\n          },\n          \"in\": {\n            \"$first\": {\n              \"$map\": {\n                \"input\": {\n                  \"$filter\": { \"input\": \"$$t.rates\", \"cond\": { \"$eq\": [\"$$this.currency\", \"EUR\"] } }\n                },\n                \"in\": \"$$this.rate\"\n              }\n            }\n          }\n        }\n      }\n    }\n  },\n  { \"$set\": { \"amountEur\": { \"$multiply\": [\"$amount\", \"$rateEur\"] } } },\n  { \"$project\": { \"_id\": 1, \"day\": 1, \"amount\": 1, \"rateEur\": 1, \"amountEur\": 1 } },\n  {\n    \"$merge\": { \"into\": \"convertido_demo\", \"on\": \"_id\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" }\n  }\n]\n) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "name": "MongoDB_01_convierte",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "position": [
+        2880,
+        740
+      ],
+      "id": "595100dc-1099-40c6-8c79-818e9a2f361c"
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "tasas_demo",
+        "query": "={{ JSON.stringify(\n// MongoDB_01_convierte_a_tasas: pieza a_tasas de 01_convierte, generada por build_project.js desde operations/mongo/01_convierte/a_tasas.mongodb. No editar: se edita la pieza y se regenera.\n// D, la fecha de la corrida, sale del nodo Set_RunDate (guía §1.4)\n[\n  {\n    \"$match\": {\n      \"$expr\": {\n        \"$eq\": [\n          \"$day\",\n          {\n            \"$dateFromString\": {\n              \"dateString\": $('Set_RunDate').first().json.D\n            }\n          }\n        ]\n      }\n    }\n  },\n  { \"$sort\": { \"currency\": 1 } },\n  { \"$group\": { \"_id\": null, \"rates\": { \"$push\": { \"currency\": \"$currency\", \"rate\": \"$rate\" } } } },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"asOf\": {\n        \"$dateFromString\": {\n          \"dateString\": $('Set_RunDate').first().json.D\n        }\n      },\n      \"rates\": 1\n    }\n  }\n]\n) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "name": "MongoDB_01_convierte_a_tasas",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "position": [
+        2400,
+        740
+      ],
+      "id": "78088fef-89aa-409f-bad3-8c36b39bb2fd"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 01_convierte: lo que devuelve la pieza a_tasas lo usa b_aplica (TASAS). Si no devuelve exactamente un documento, la operación falla aquí y la pieza siguiente no corre (nunca recibe {}). Generado por build_project.js: no editar.\nconst docs = $input.all().map((i) => i.json).filter((j) => j && Object.keys(j).length > 0);\nif (docs.length === 0) throw new Error(\"la pieza a_tasas de 01_convierte no devolvió documentos, así que b_aplica no corre (su parámetro TASAS sale de ella)\");\nif (docs.length > 1) throw new Error(\"la pieza a_tasas de 01_convierte devolvió \" + docs.length + \" documentos y TASAS, en b_aplica, espera uno\");\nreturn [{ json: { piece: \"a_tasas\", documents: docs.length } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "name": "Code_01_convierte_a_tasas_Comprueba",
+      "position": [
+        2640,
+        740
+      ],
+      "id": "12d8ce7f-1d52-43d9-a7d9-4d86f77233ea"
+    }
+  ],
+  "connections": {
+    "Webhook_ReceiveSingleOp": {
+      "main": [
+        [
+          {
+            "node": "Respond_ReturnExecutionId",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond_ReturnExecutionId": {
+      "main": [
+        [
+          {
+            "node": "Code_PrepareRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_PrepareRunning": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateToRunning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_UpdateToRunning": {
+      "main": [
+        [
+          {
+            "node": "Set_RunDate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set_RunDate": {
+      "main": [
+        [
+          {
+            "node": "Switch_RouteOperation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch_RouteOperation": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_01_convierte_a_tasas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code_UnroutedFailure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_CalculateDuration": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_UpdateToCompleted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_UnroutedFailure": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_MarkUnrouted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_01_convierte_a_tasas": {
+      "main": [
+        [
+          {
+            "node": "Code_01_convierte_a_tasas_Comprueba",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_01_convierte_a_tasas_Comprueba": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_01_convierte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_01_convierte": {
+      "main": [
+        [
+          {
+            "node": "Code_CalculateDuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": -1,
+    "errorWorkflow": "AbgAI4dfkto9XyCU"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7b9f51c8c39f06d251205ec27e32f910984f59469ae5a191564680e513534c03"
+  }
+}

@@ -5,7 +5,10 @@ Proyecto mínimo con la estructura de `template-data-flow-automation`, para prob
 ```text
 src/DMS/01_base_demo/      operations/mongo/01_normaliza.mongodb, 02_enriquece.mongodb + dataFAST/blueprint.csv
 src/DMS/02_resumen_demo/   operations/mongo/01_resume.mongodb + dataFAST/blueprint.csv
+src/DMS/03_compuesta_demo/ operations/mongo/01_convierte/{a_tasas,b_aplica}.mongodb + dataFAST/blueprint.csv
 ```
+
+`03_compuesta_demo` es una operación compuesta (`AJUSTES-PILOTO`, P3): `a_tasas` devuelve las tasas del día (`tasas_demo`) en un documento y `b_aplica` las usa (`TASAS <- pieza a_tasas`, como `{ $literal: TASAS }`) para escribir `convertido_demo`. Si el día no tiene tasas, `a_tasas` no devuelve nada y la operación falla.
 
 `dataFAST/Datafastprocess.json`, `dataFAST/workflows/*.json` y `dataFAST/test/*.json` de cada proceso son **generados** por `deploy/build/build_project.js`, y se versionan para que `--check` tenga contra qué comparar. Las operaciones son de ejemplo.
 

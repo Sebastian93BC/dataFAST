@@ -1,0 +1,26 @@
+// DEMO-DMS-03-01  01_convierte · b_aplica  v1.0.0
+// Input: base_demo (origen) · TASAS (de a_tasas, sobre tasas_demo)
+// Output: convertido_demo (destino, $merge por _id)
+// Parámetros: D <- fecha de la corrida · TASAS <- pieza a_tasas
+// Cadencia: diaria
+// Borrado previo: ninguno
+// Ficha: operación de ejemplo del proyecto de prueba de dataFAST (sin ficha)
+
+// Los movimientos del día D con su importe en EUR, con la tasa que devuelve a_tasas.
+const D = new Date("2026-03-02T00:00:00Z");
+// Lo que devuelve a_tasas con D = 2026-03-02, en la forma JSON en que llega desde la pieza anterior (fechas como texto).
+const TASAS = {"asOf":"2026-03-02T00:00:00.000Z","rates":[{"currency":"EUR","rate":0.92}]};
+
+db.getCollection("base_demo").aggregate([
+  { $match: { $expr: { $eq: ["$day", D] } } },
+  { $set: { rateEur: { $let: {
+      vars: { t: { $literal: TASAS } },
+      in: { $first: { $map: {
+        input: { $filter: { input: "$$t.rates", cond: { $eq: ["$$this.currency", "EUR"] } } },
+        in: "$$this.rate"
+      } } }
+  } } } },
+  { $set: { amountEur: { $multiply: ["$amount", "$rateEur"] } } },
+  { $project: { _id: 1, day: 1, amount: 1, rateEur: 1, amountEur: 1 } },
+  { $merge: { into: "convertido_demo", on: "_id", whenMatched: "replace", whenNotMatched: "insert" } }
+]);

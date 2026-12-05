@@ -33,7 +33,8 @@ total = fails = 0
 CTL, DEMO, LCTL, LDEMO, MKT = "M-CTL", "M-DEMO", "M-LCTL", "M-LDEMO", "M-MKT"
 GENERALS = ["dataFAST_ErrorHandler", "dataFAST", "dataFAST_ModuleOrchestrator", "dataFAST_splitter",
             "dataFAST_sequential_dates_controller", "dataFAST_collection_management_demo"]
-EXECUTORS = ["DEMO_DMS_01_base_demo", "DEMO_DMS_02_resumen_demo"]
+EXECUTORS = ["DEMO_DMS_01_base_demo", "DEMO_DMS_02_resumen_demo", "DEMO_DMS_03_compuesta_demo"]
+ALL = len(GENERALS) + len(EXECUTORS)  # lo que dejan el general y el de procesos
 
 
 def check(label, cond, detail=""):
@@ -221,7 +222,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     code, out = run(proj, "--branch", "development")
     check("el de procesos termina sin error", code == 0, out[-1500:])
-    check("añade solo los 2 ejecutores", fake.names() == sorted(GENERALS + EXECUTORS), fake.names())
+    check(f"añade solo los {len(EXECUTORS)} ejecutores", fake.names() == sorted(GENERALS + EXECUTORS), fake.names())
     ex_ids = mongo_ids(fake.by_name("DEMO_DMS_01_base_demo")[1])
     check("ejecutor: nodos de log con la de control, operaciones y borrado previo con la de demo",
           ex_ids == {"MongoDB_UpdateToRunning": CTL, "MongoDB_UpdateToCompleted": CTL, "MongoDB_MarkUnrouted": CTL,
@@ -246,10 +247,10 @@ with tempfile.TemporaryDirectory() as tmp:
     result = json.loads((proj / "dataFAST" / ".deploy" / "development" / "deploy-result.json").read_text())
     check("registro del último (procesos): modo, código, base de control y bases",
           result["mode"] == "process" and result["projectCode"] == "DEMO" and result["controlDatabase"] == "dataFAST"
-          and result["databases"] == {"demo": "demo"} and len(result["workflows"]) == 2, {k: result.get(k) for k in ("mode", "controlDatabase", "databases")})
+          and result["databases"] == {"demo": "demo"} and len(result["workflows"]) == len(EXECUTORS), {k: result.get(k) for k in ("mode", "controlDatabase", "databases")})
     check("registro con id, acción y base por workflow", all(w.get("id") and w["action"] == "creado" and w["database"] == "demo" for w in result["workflows"]))
     copies = list((proj / "dataFAST" / ".deploy" / "development" / "workflows").glob("*.json"))
-    check("copias parcheadas en dataFAST/.deploy/<rama>/", len(copies) == 8, len(copies))
+    check("copias parcheadas en dataFAST/.deploy/<rama>/", len(copies) == ALL, len(copies))
     leaked = [str(p) for p in (proj / "dataFAST" / ".deploy").rglob("*") if p.is_file() and API_KEY in p.read_text()]
     check("la API key no está en la salida ni en disco", API_KEY not in out and not leaked)
 
@@ -259,7 +260,7 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = deploy_all(proj)
     check("termina sin error", code == 0, out[-800:])
     check("no crea workflows nuevos", len(fake.workflows) == n_before)
-    check("todo por PUT", sum(1 for m, p in fake.calls if m == "PUT") == 8 and not any(m == "POST" and p == "/api/v1/workflows" for m, p in fake.calls))
+    check("todo por PUT", sum(1 for m, p in fake.calls if m == "PUT") == ALL and not any(m == "POST" and p == "/api/v1/workflows" for m, p in fake.calls))
     check("vuelve a activarlos tras el PUT", len(fake.active) >= 7)
     fake.stop()
 
@@ -296,7 +297,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("y no despliega nada", len(fake.workflows) == 0)
     (proj / ENV_NAME).write_text(ENV.format(url=fake.url) + IDS)
     code, out = deploy_all(proj)
-    check("con los IDs del .env despliega", code == 0 and len(fake.workflows) == 8, out[-600:])
+    check("con los IDs del .env despliega", code == 0 and len(fake.workflows) == ALL, out[-600:])
     check("cada base con su ID", {i for w in fake.workflows.values() for i in mongo_ids(w).values()} == {"M1", "M2"})
     check("y avisa de que la API no lista credenciales", "no lista credenciales" in out)
     fake.workflows["OTRO"] = {"name": "otro_del_proyecto", "nodes": [{"name": "Mongo", "type": "n8n-nodes-base.mongoDb",
@@ -437,7 +438,7 @@ with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url))
     code, out = deploy_all(proj)
-    check("primero todo", code == 0 and len(fake.workflows) == 8, out[-400:])
+    check("primero todo", code == 0 and len(fake.workflows) == ALL, out[-400:])
     fake.calls.clear()
     code, out = run(proj, "--branch", "development", "--process", "01_base_demo")
     sent = [p for m, p in fake.calls if m in ("PUT", "POST") and "/activate" not in p]
@@ -448,7 +449,7 @@ with tempfile.TemporaryDirectory() as tmp:
     fake.calls.clear()
     code, out = run(proj, "--branch", "development", "--module", "DMS")
     sent = [p for m, p in fake.calls if m in ("PUT", "POST") and "/activate" not in p]
-    check("--module: los dos procesos del módulo, sin generales", code == 0 and len(sent) == 2, (sent, out[-300:]))
+    check("--module: los procesos del módulo, sin generales", code == 0 and len(sent) == len(EXECUTORS), (sent, out[-300:]))
     code, out = run(proj, "--branch", "development", "--process", "no_existe")
     check("proceso inexistente: aborta y lista los que hay", code == 1 and "no_existe" in out and "DMS/02_resumen_demo" in out, out[-300:])
     code, out = run(proj, "--branch", "development", "--process", "01_base_demo", "--only", "general")
@@ -605,13 +606,14 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(proj, "--branch", "development", "--only", "test")
     tests = {w["name"]: w for w in fake.workflows.values() if "_test_" in w["name"]}
     check("--only test no necesita los generales y despliega uno por operación", code == 0 and sorted(tests) == [
-        "DEMO_DMS_01_base_demo_test_01_normaliza", "DEMO_DMS_01_base_demo_test_02_enriquece", "DEMO_DMS_02_resumen_demo_test_01_resume"],
+        "DEMO_DMS_01_base_demo_test_01_normaliza", "DEMO_DMS_01_base_demo_test_02_enriquece", "DEMO_DMS_02_resumen_demo_test_01_resume",
+        "DEMO_DMS_03_compuesta_demo_test_01_convierte"],
           (sorted(tests), out[-300:]))
     check("y no los activa (disparador manual)", not any(i in fake.active for i, w in fake.workflows.items() if "_test_" in w["name"]))
     t_ids = mongo_ids(tests["DEMO_DMS_01_base_demo_test_01_normaliza"])
     check("la prueba: operación y borrado previo con la credencial de demo", t_ids == {"MongoDB_01_normaliza": DEMO, "MongoDB_01_normaliza_BorradoPrevio": DEMO}, t_ids)
     code, out = deploy_all(proj)
-    check("un despliegue completo no incluye los workflows de prueba", code == 0 and len([n for n in fake.names() if "_test_" not in n]) == 8, out[-300:])
+    check("un despliegue completo no incluye los workflows de prueba", code == 0 and len([n for n in fake.names() if "_test_" not in n]) == ALL, out[-300:])
     ex = fake.by_name("DEMO_DMS_01_base_demo")[1]
     strip = lambda n: {k: v for k, v in n.items() if k not in ("id", "position")}
     same = all(strip(next(n for n in ex["nodes"] if n["name"] == f"MongoDB_{op}"))
@@ -678,7 +680,7 @@ with tempfile.TemporaryDirectory() as tmp:
     idx = json.loads((proj / "dataFAST" / ".deploy" / "development" / "workflow-ids.json").read_text())["workflows"]
     eh_id = fake.by_name("dataFAST_ErrorHandler")[0]
     check("tras --only process conserva el ID del ErrorHandler", code == 0 and idx.get("dataFAST_ErrorHandler", {}).get("id") == eh_id, sorted(idx))
-    check("y tiene los 8", len(idx) == 8, sorted(idx))
+    check(f"y tiene los {ALL}", len(idx) == ALL, sorted(idx))
     run(proj, "--branch", "development", "--dry-run", api_key="")
     idx2 = json.loads((proj / "dataFAST" / ".deploy" / "development" / "workflow-ids.json").read_text())["workflows"]
     check("un dry-run no lo toca", idx2 == idx)

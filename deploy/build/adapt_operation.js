@@ -90,7 +90,7 @@ function headerLine(lines, name) {
  * Una línea que falta o con la forma de antes da aviso y su valor por defecto (decisión del usuario, 2026-12-02);
  * una línea con la forma nueva y un valor que no vale da error.
  */
-function readHeader(text, label) {
+function readHeader(text, label, opts = {}) {
   const warnings = [];
   const errors = [];
   const lines = [];
@@ -122,8 +122,12 @@ function readHeader(text, label) {
       for (const p of params) {
         if (!p.kind) warnings.push(`${label}: el parámetro ${p.name} tiene un origen que el estándar no conoce ("${p.origin}"): fecha de la corrida, pieza <letra>_<nombre>, operación <NN>_<nombre> o constante.`);
         if (p.kind === "runDate" && p.name !== "D") errors.push(`${label}: el parámetro ${p.name} es la fecha de la corrida, y en el estándar se llama D (const D = new Date("…");).`);
-        if (p.kind === "piece" || p.kind === "operation") {
-          warnings.push(`${label}: el parámetro ${p.name} sale de ${p.kind === "piece" ? "una pieza" : "otra operación"} (${p.origin}); el generador no lo crea y en n8n se queda con su valor de ejemplo (guía n8n-adaptation.md §2.1).`);
+        // En una compuesta, `<- pieza` lo resuelve compose_operation.js (AJUSTES-PILOTO, P3)
+        if (p.kind === "piece" && !opts.inComposite) {
+          warnings.push(`${label}: el parámetro ${p.name} sale de una pieza (${p.origin}), y eso solo vale dentro de una operación compuesta (una carpeta con piezas a_, b_…); aquí se queda con su valor de ejemplo (guía n8n-adaptation.md §2.4).`);
+        }
+        if (p.kind === "operation") {
+          warnings.push(`${label}: el parámetro ${p.name} sale de otra operación (${p.origin}); el generador no lo crea y en n8n se queda con su valor de ejemplo (guía n8n-adaptation.md §2.1).`);
         }
       }
       const dParam = params.some((p) => p.name === "D" && p.kind === "runDate");
@@ -420,7 +424,49 @@ function toJs(v, indent = "") {
 }
 
 /**
- * Adapta un archivo de operación. opts: { operationName, credentials, sourceLabel, header }.
+ * Sustituye en el pipeline el { $literal: <ejemplo> } de cada parámetro `<- pieza` por lo que devuelve el nodo de esa
+ * pieza (compose_operation.js). El ejemplo es el valor de `const X = …;`; tiene que aparecer exactamente una vez.
+ * Devuelve { stages, notes, info: { X: { isArray } } }.
+ */
+function applyPieceInputs(stages, inputs, evaluate) {
+  const { pieceExpr } = require("./compose_operation");
+  const notes = [];
+  const info = {};
+  let out = stages;
+  for (const [name, inp] of Object.entries(inputs || {})) {
+    let example;
+    try { example = evaluate(`typeof ${name} === 'undefined' ? undefined : ${name}`); } catch (e) { example = undefined; }
+    if (example === undefined) {
+      throw new ContractError(`la cabecera dice ${name} <- pieza ${inp.piece} y el cuerpo no declara const ${name} = <ejemplo>; (lo que devuelve ${inp.piece}, en la forma JSON en que llega: fechas como texto)`);
+    }
+    const isArray = Array.isArray(example);
+    if (!isArray && (example === null || typeof example !== "object")) {
+      throw new ContractError(`${name} <- pieza ${inp.piece}: su ejemplo tiene que ser un objeto (el documento que devuelve la pieza) o un array (los documentos)`);
+    }
+    const want = JSON.stringify(example);
+    const code = pieceExpr(inp.node, isArray);
+    let hits = 0;
+    const sub = (v) => {
+      if (Array.isArray(v)) return v.map(sub);
+      if (!v || typeof v !== "object" || isExpr(v)) return v;
+      const keys = Object.keys(v);
+      if (keys.length === 1 && keys[0] === "$literal" && JSON.stringify(v.$literal) === want) { hits++; return { $literal: expr(code) }; }
+      return Object.fromEntries(keys.map((k) => [k, sub(v[k])]));
+    };
+    out = sub(out);
+    if (hits !== 1) {
+      throw new ContractError(`${name} <- pieza ${inp.piece}: su valor de ejemplo aparece ${hits} veces en el pipeline como { $literal: ${name} }, y tiene que aparecer exactamente una (el generador lo cambia ahí por lo que devuelve la pieza). Usa ${name} una sola vez, dentro de { $literal: ${name} } (p. ej. en las vars de un $let)`);
+    }
+    info[name] = { isArray };
+    notes.push(`// ${name} <- pieza ${inp.piece}: ${isArray ? "los documentos" : "el documento"} que devuelve ${inp.node}. Si no devuelve ${isArray ? "ninguno" : "exactamente uno"}, la operación falla en ${inp.guard} y ${inp.reader} no corre`);
+  }
+  return { stages: out, notes, info };
+}
+
+/**
+ * Adapta un archivo de operación. opts: { operationName, credentials, sourceLabel, header, piece, pieceInputs,
+ * expectWrite }. piece ({ name, of, file }), pieceInputs ({ X: { node, piece, reader, op } }) y expectWrite (false: no
+ * avisa si no escribe) son de una pieza de una compuesta (compose_operation.js).
  * opts.header: la cabecera ya leída por build_project.js (que ya dio sus avisos y errores); sin él, se lee aquí y
  * sus avisos van en warnings y sus errores en errors.
  * Devuelve { node, prior, runDate, usesRunDate, header, warnings, conversions } o { node: null, reason, warnings, errors }.
@@ -431,7 +477,7 @@ function adaptOperation(file, opts) {
   const warnings = [];
   const errors = [];
   const label = opts.sourceLabel || path.basename(file);
-  if (fs.statSync(file).isDirectory()) return { node: null, reason: "operación compuesta (carpeta): todavía no se adapta sola (guía §1.4)", warnings, errors };
+  if (fs.statSync(file).isDirectory()) return { node: null, reason: "operación compuesta (carpeta): se compone con compose_operation.js, no con adaptOperation (guía §2.4)", warnings, errors };
   if (!/\.mongodb$/i.test(file)) return { node: null, reason: `${path.extname(file)}: solo se adaptan operaciones .mongodb`, warnings, errors };
   const text = fs.readFileSync(file, "utf8");
   let header = opts.header;
@@ -452,11 +498,17 @@ function adaptOperation(file, opts) {
     const { collection, pipeline } = aggregates[0];
     const plain = Array.isArray(pipeline) ? [...pipeline] : pipeline;
     addBlameN8n(plain, warnings, `${label}: pipeline`);
-    const stages = walkStages(plain, "pipeline", cx);
+    let stages = walkStages(plain, "pipeline", cx);
     const usedInPipeline = cx.usedD;
     const last = stages[stages.length - 1] || {};
-    if (!last.$merge && !last.$out) warnings.push(`${label}: el pipeline no termina en $merge; el nodo no escribe nada.`);
-    const top = [`// ${opts.operationName}: generado por build_project.js desde operations/mongo/${path.basename(file)}. No editar: se edita la operación y se regenera.`];
+    const endsInWrite = !!(last.$merge || last.$out);
+    if (!endsInWrite && opts.expectWrite !== false) warnings.push(`${label}: el pipeline no termina en $merge; el nodo no escribe nada.`);
+    const inputs = applyPieceInputs(stages, opts.pieceInputs, evaluate);
+    stages = inputs.stages;
+    const top = [opts.piece
+      ? `// MongoDB_${opts.operationName}: pieza ${opts.piece.name} de ${opts.piece.of}, generada por build_project.js desde operations/mongo/${opts.piece.of}/${opts.piece.file}. No editar: se edita la pieza y se regenera.`
+      : `// ${opts.operationName}: generado por build_project.js desde operations/mongo/${path.basename(file)}. No editar: se edita la operación y se regenera.`];
+    top.push(...inputs.notes);
     if (usedInPipeline) top.push(`// D, la fecha de la corrida, sale del nodo ${RUN_DATE_NODE} (guía §1.4)`);
     for (const c of cx.conv) top.push(`// Convertido (guía §1.3): ${c}`);
     const node = {
@@ -495,7 +547,8 @@ function adaptOperation(file, opts) {
         credentials: { mongoDb: opts.credentials.mongoDb },
       };
     }
-    return { node, prior, runDate: D ? D.toISOString() : null, usesRunDate: cx.usedD, header, warnings, conversions: cx.conv, errors };
+    return { node, prior, runDate: D ? D.toISOString() : null, usesRunDate: cx.usedD, header, warnings, conversions: cx.conv, errors,
+      writes: endsInWrite, pieceInputs: inputs.info };
   } catch (e) {
     if (e instanceof ContractError) return { node: null, reason: e.message, warnings, errors: [...errors, `${label}: ${e.message}.`] };
     if (e instanceof AdaptError) return { node: null, reason: e.message, warnings, errors };

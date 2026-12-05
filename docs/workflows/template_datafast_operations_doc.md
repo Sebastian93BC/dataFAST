@@ -1,8 +1,8 @@
 # [dataFAST_operations] Ejecutor Atómico
 
-`Version beta 0.0.3` | `Development` | `MongoDB` | `n8n`
+`Version beta 0.0.7` | `Development` | `MongoDB` | `n8n`
 
-`lastUpdated: 2026-11-20`
+`lastUpdated: 2026-12-04`
 
 ---
 
@@ -16,6 +16,7 @@
 
 | Versión | Fecha | Autor | Descripción | Tasks |
 | :--- | :--- | :--- | :--- | :--- |
+| `beta 0.0.7` | 2026-12-04 | Claude Code | **Ejecutores generados** (`build_executor.js`, plan `AJUSTES-PILOTO`; esta plantilla de demostración no cambia): la rama de una operación puede llevar una **cadena** de nodos previos, no solo su borrado previo. Una operación compuesta es `Switch` → `[borrado previo de a]` → `MongoDB_<operación>_a_<pieza>` → `Code_<operación>_a_<pieza>_Comprueba` (si otra pieza la lee: falla, con un mensaje que la nombra, si no devolvió documentos) → … → `MongoDB_<operación>` (la última pieza) → `Code_CalculateDuration`; una columna del lienzo por nodo previo. Verificado en un n8n 1.89.0 desechable. Composición: `deploy/build/compose_operation.js` (`docs/guides/n8n-adaptation.md` §2.4). | `AJUSTES-PILOTO` |
 | `beta 0.0.6` | 2026-12-02 | Claude Code | **Ejecutores generados** (`build_executor.js`, plan `CABECERA-GENERADOR`; esta plantilla de demostración no cambia): un nodo `Set_RunDate` (Set 3.4) entre `MongoDB_UpdateToRunning` y `Switch_RouteOperation` da `D`, la fecha de la corrida, desde `operationConfig.operationSpecificDate` (el día en UTC a las 00:00; vacío si no es una fecha, para no romper las operaciones que no la usan). El nodo de cada operación la lee con `$('Set_RunDate').first().json.D`. Si la cabecera de la operación declara un borrado previo, su rama es `Switch` → `MongoDB_<operación>_BorradoPrevio` (MongoDB *Delete*, *Always Output Data*) → `MongoDB_<operación>`. Verificado en un n8n 1.89.0 desechable. | `CABECERA-GENERADOR` |
 | `beta 0.0.5` | 2026-12-02 | Claude Code | Nodos `Respond_*` en `respondToWebhook` **1.1** (antes 1.2): n8n 1.89.0 no trae la 1.2 y su editor los pintaba con "?" e "Install this node to use it", aunque en ejecución respondían. Mismo comportamiento (D25 en `docs/knowledge/design-decisions.md`). | `RESPOND-1.1` |
 | `beta 0.0.4` | 2026-11-26 | Claude Code | Pasa de `workflows/dataFAST_operations.json` a **`workflows/templates/template_datafast_operations.json`**: es la plantilla del ejecutor, no un workflow general, y el despliegue ya no la sube. Los ejecutores reales los genera `build_executor.js` por proceso. | `INTEGRACION-DFA` |

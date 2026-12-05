@@ -91,8 +91,12 @@ console.log("A. La cabecera");
   const otherName = readHeader(HEADER({ params: "F <- fecha de la corrida · D <- fecha de la corrida" }) + BODY(), "op");
   check("la fecha de la corrida con otro nombre: error (se llama D)", otherName.errors.some((e) => /parámetro F es la fecha de la corrida.*se llama D/.test(e)));
   const piece = readHeader(HEADER({ params: "D <- fecha de la corrida · rates <- pieza a_exchange_rates · tope <- operación 02_limites" }) + BODY(), "op");
-  check("pieza y operación como origen: aviso (el generador no los crea), sin error",
-    piece.errors.length === 0 && piece.warnings.filter((w) => /no lo crea/.test(w)).length === 2, JSON.stringify(piece));
+  check("pieza y operación como origen fuera de una compuesta: aviso, sin error",
+    piece.errors.length === 0 && piece.warnings.some((w) => /rates sale de una pieza.*solo vale dentro de una operación compuesta/.test(w))
+      && piece.warnings.some((w) => /tope sale de otra operación.*no lo crea/.test(w)), JSON.stringify(piece));
+  // AJUSTES-PILOTO, P3: dentro de una compuesta, `<- pieza` lo resuelve el generador y no avisa
+  const inComposite = readHeader(HEADER({ params: "D <- fecha de la corrida · rates <- pieza a_exchange_rates" }) + BODY(), "op", { inComposite: true });
+  check("pieza como origen dentro de una compuesta: sin aviso", inComposite.errors.length === 0 && inComposite.warnings.length === 0, JSON.stringify(inComposite));
   check("Borrado previo con filtro vacío: error", readHeader(HEADER({ prior: "pagos {}" }) + BODY(), "op").errors.some((e) => /filtro vacío/.test(e)));
   check("Borrado previo sin filtro: error de forma", readHeader(HEADER({ prior: "pagos" }) + BODY(), "op").errors.some((e) => /<colección> \{ <filtro> \}/.test(e)));
 }

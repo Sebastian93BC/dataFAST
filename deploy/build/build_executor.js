@@ -16,7 +16,8 @@
  *
  * Set_RunDate (CABECERA-GENERADOR): entre MongoDB_UpdateToRunning y el Switch, da D, la fecha de la corrida, desde
  * operationConfig.operationSpecificDate del log (el día en UTC, a las 00:00). El nodo de cada operación la lee con
- * $('Set_RunDate').first().json.D. Con options.priorNodes, la rama de la operación lleva antes su borrado previo.
+ * $('Set_RunDate').first().json.D. Con options.priorNodes, la rama de la operación lleva antes sus nodos previos: su
+ * borrado previo, o en una compuesta las piezas anteriores con los suyos (AJUSTES-PILOTO, P3); un nodo o una cadena.
  */
 
 const crypto = require("crypto");
@@ -60,12 +61,13 @@ const unroutedMongoId = generateN8nId();
 const runDateId = generateN8nId();
 const runDateAssignId = generateN8nId();
 
-// Columnas del lienzo: el Switch, el borrado previo (si alguna operación lo tiene), la operación y el cierre del log
+// Columnas del lienzo: el Switch, los nodos previos (si alguna operación los tiene), la operación y el cierre del log
 const priorNodes = options.priorNodes || {};
-const hasPrior = operations.some((op) => priorNodes[op.operationName]);
+const chainOf = (name) => { const p = priorNodes[name]; return !p ? [] : Array.isArray(p) ? p : [p]; };
+const longest = Math.max(0, ...operations.map((op) => chainOf(op.operationName).length));
 const X_SWITCH = 2120;
 const X_PRIOR = 2400;
-const X_OP = hasPrior ? 2640 : 2400;
+const X_OP = X_PRIOR + 240 * longest;
 const X_DURATION = X_OP + 240;
 
 const instanceId = "7b9f51c8c39f06d251205ec27e32f910984f59469ae5a191564680e513534c03";
@@ -163,14 +165,13 @@ operations.forEach((op, index) => {
   });
   if (opNode) nodes.push({ ...JSON.parse(JSON.stringify(opNode)), "position": [fixedX, computedY], "id": noOpId });
   else nodes.push({ "parameters": {}, "type": "n8n-nodes-base.noOp", "typeVersion": 1, "position": [fixedX, computedY], "id": noOpId, "name": noOpName });
-  // Borrado previo de la cabecera (CABECERA-GENERADOR): el Switch entra al borrado y el borrado a la operación
-  const prior = opNode && priorNodes[op.operationName];
-  let entry = noOpName;
-  if (prior) {
-    nodes.push({ ...JSON.parse(JSON.stringify(prior)), "position": [X_PRIOR, computedY], "id": generateN8nId() });
-    connections[prior.name] = { "main": [[{ "node": noOpName, "type": "main", "index": 0 }]] };
-    entry = prior.name;
-  }
+  // Nodos previos (CABECERA-GENERADOR, AJUSTES-PILOTO): el Switch entra al primero y cada uno al siguiente
+  const chain = opNode ? chainOf(op.operationName) : [];
+  chain.forEach((prior, k) => {
+    nodes.push({ ...JSON.parse(JSON.stringify(prior)), "position": [X_PRIOR + 240 * k, computedY], "id": generateN8nId() });
+    connections[prior.name] = { "main": [[{ "node": k + 1 < chain.length ? chain[k + 1].name : noOpName, "type": "main", "index": 0 }]] };
+  });
+  const entry = chain.length ? chain[0].name : noOpName;
   connections["Switch_RouteOperation"].main.push([{ "node": entry, "type": "main", "index": 0 }]);
   connections[noOpName] = { "main": [[{ "node": "Code_CalculateDuration", "type": "main", "index": 0 }]] };
 });
@@ -215,7 +216,7 @@ function buildExecutorWorkflow(blueprint, credentials, options) {
  * que sellar. Ids deterministas (build_project.js --check). Nombre: el del ejecutor + _test_<operación>.
  * CABECERA-GENERADOR: si la operación declara D, lleva Set_RunDate con su fecha de ejemplo (se cambia en n8n
  * antes de Test workflow); si tiene borrado previo, también lo lleva, como en el ejecutor (decisión del usuario).
- * options: { projectCode, prior, runDate }.
+ * options: { projectCode, prior (un nodo o la cadena de nodos previos), runDate }.
  */
 function buildOperationTestWorkflow(blueprint, opNode, operationName, options = {}) {
   const key = `${blueprint.moduleName || "DefaultModule"}/${blueprint.processName}/test/${operationName}`;
@@ -228,7 +229,8 @@ function buildOperationTestWorkflow(blueprint, opNode, operationName, options = 
   const node = { ...JSON.parse(JSON.stringify(opNode)), position: [240, 0], id: id() };
   const chain = [trigger];
   if (options.runDate) chain.push(runDateNode(options.runDate, [0, 0], id(), id()));
-  if (options.prior) chain.push({ ...JSON.parse(JSON.stringify(options.prior)), position: [0, 0], id: id() });
+  const priors = !options.prior ? [] : Array.isArray(options.prior) ? options.prior : [options.prior];
+  for (const p of priors) chain.push({ ...JSON.parse(JSON.stringify(p)), position: [0, 0], id: id() });
   chain.push(node);
   chain.forEach((n, i) => { n.position = [i * 240, 0]; });
   const connections = {};

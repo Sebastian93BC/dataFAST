@@ -1,0 +1,18 @@
+// DEMO-DMS-03-01  01_convierte · a_tasas  v1.0.0
+// Input: tasas_demo (cruce)
+// Output: ninguno: devuelve { asOf, rates: [{ currency, rate }] } a la pieza b_aplica
+// Parámetros: D <- fecha de la corrida
+// Cadencia: diaria
+// Borrado previo: ninguno
+// Ficha: operación de ejemplo del proyecto de prueba de dataFAST (sin ficha)
+
+// Las tasas del día D en un solo documento. Si el día no tiene tasas no devuelve nada, y entonces b_aplica no corre:
+// la operación falla (AJUSTES-PILOTO, decisión 3).
+const D = new Date("2026-03-02T00:00:00Z");
+
+db.getCollection("tasas_demo").aggregate([
+  { $match: { $expr: { $eq: ["$day", D] } } },
+  { $sort: { currency: 1 } },
+  { $group: { _id: null, rates: { $push: { currency: "$currency", rate: "$rate" } } } },
+  { $project: { _id: 0, asOf: D, rates: 1 } }
+]);

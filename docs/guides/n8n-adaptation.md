@@ -91,7 +91,7 @@ En estos casos, el ejecutor lleva el nodo vacío de antes (`NoOp_<operación>_<t
 - **Una fecha que no es `D`** (`Date`), sea en una expresión o en un filtro, y `D` en un filtro directo. Convertirla la dejaría fija en el valor de ejemplo: si es la fecha de la corrida, se escribe como `D`; si sale de ella, se calcula en el pipeline desde `D` (§1.5). Una copia (`new Date(D)`) tampoco es `D`. Una fecha escrita como texto (`"2026-03-01"`) no se puede distinguir de otro texto: se queda fija, sin aviso.
 - **Una escritura fuera del pipeline**, como un `deleteMany` en el cuerpo. El borrado previo se declara en la cabecera y el generador lo crea (§1.5).
 - **Más de un `aggregate`** en el archivo.
-- **Una operación compuesta** (una carpeta con piezas `a_`, `b_`…).
+- **Una pieza de una operación compuesta** que cae en uno de estos casos (la operación entera queda con el nodo vacío; el aviso nombra la pieza y dice cómo se compone, §2.4).
 - **Un archivo `.js` o `.json`**: solo adapta los `.mongodb`.
 - **Un valor de §1.3** que no tiene conversión.
 
@@ -128,7 +128,7 @@ const D = new Date("2026-11-01T00:00:00Z");
 
 **La cadencia.** `build_project.js` lleva la `Cadencia` de cada operación a `Datafastprocess`, en el campo `cadence` de la operación: `diaria`, `semanal (<día>)` o `fin de mes`. `dataFAST` la evalúa al expandir los logs contra la fecha de la corrida, en UTC. Si a la operación no le toca ese día, la marca `SKIPPED` con su motivo en `skipReason`: no se despacha y cuenta como hecha para las dependencias. Para correrla fuera de su día se nombra en un `RETRY_GROUP` (`docs/workflows/dataFAST_doc.md`). La plantilla quitó `catálogo` de su estándar: una operación que carga datos de referencia lleva una de las tres. `catálogo`, o cualquier otro valor, es un error.
 
-**Los parámetros.** Los orígenes `pieza …` y `operación …` dan aviso: el generador no los crea, y en n8n se quedan con su valor de ejemplo (§2.1). Con la forma nueva de la línea, también es un error que la cabecera y el cuerpo no coincidan:
+**Los parámetros.** El origen `pieza …` lo resuelve el generador dentro de una operación compuesta (§2.4); fuera de una, da aviso. El origen `operación …` da aviso: el generador no lo crea, y en n8n se queda con su valor de ejemplo (§2.1). Con la forma nueva de la línea, también es un error que la cabecera y el cuerpo no coincidan:
 - `D <- fecha de la corrida` sin `const D` en el cuerpo;
 - `const D` sin esa línea;
 - la fecha de la corrida con otro nombre que no sea `D`.
@@ -170,7 +170,37 @@ El borrado previo y la condición de calendario ya no se hacen a mano: salen de 
 
 ### 2.4 Operaciones compuestas
 
-Una operación con piezas sigue siendo una fila del blueprint. En n8n es una cadena de nodos dentro de su rama del ejecutor, en el orden de las piezas.
+Desde `AJUSTES-PILOTO` (P3) las compone el generador; antes quedaban con el nodo vacío. Una operación con piezas sigue siendo una fila del blueprint. En n8n es una cadena de nodos dentro de su rama del ejecutor, en el orden de las piezas.
+
+**La forma.** Una carpeta `operations/mongo/<NN>_<nombre>/` con piezas `a_<nombre>.mongodb`, `b_<nombre>.mongodb`… Cada pieza tiene su cabecera y un solo `aggregate`, y se adapta como una operación (§1). La letra da el orden.
+
+**Los nodos.**
+- **La última pieza** es `MongoDB_<operación>`, el nombre de siempre de la operación: el ErrorHandler y las pruebas no cambian. Las demás son `MongoDB_<operación>_<pieza>`, por ejemplo `MongoDB_00_switch_reconciliation_a_rates`.
+- **Comprobación:** detrás de cada pieza que otra lee va `Code_<operación>_<pieza>_Comprueba` (abajo).
+- **Ejecutor:** `Switch → [borrado previo de a] → a → [comprobación de a] → [borrado previo de b] → b → … → cierre del log`.
+- **Workflow de prueba:** `Trigger_Manual → Set_RunDate → la misma cadena`.
+
+**Lo que una pieza pasa a otra.** La pieza que usa lo que devuelve otra lo declara en su línea `Parámetros`, `X <- pieza a_<nombre>`, y en el cuerpo:
+- `const X = <ejemplo>;`: lo que devuelve esa pieza, en la forma JSON en que llega a n8n (fechas como texto). Un objeto si devuelve un documento; un array si devuelve varios.
+- `X` se usa **exactamente una vez**, como `{ $literal: X }` (por ejemplo, en las `vars` de un `$let`). El generador cambia ahí el ejemplo por lo que devuelve el nodo de la pieza: `$('<nodo>').first().json` si el ejemplo es un objeto, o todos sus documentos si es un array.
+
+**Si la pieza no devuelve lo esperado, la operación falla** (decisión del usuario, 2026-12-04). Con ningún documento, o con más de uno si el ejemplo es un objeto, su nodo de comprobación falla con un mensaje que nombra la pieza. La siguiente no corre, el ejecutor cae y el ErrorHandler sella el log `FAILED` con ese mensaje en `errorMessage`, por ejemplo «Operacion caida en su ejecutor: la pieza a_tasas de 01_convierte no devolvió documentos, así que b_aplica no corre (su parámetro TASAS sale de ella)». Nunca se pasa `{}`: escribiría con un valor vacío sin avisar. Si la pieza devuelve lo esperado, la comprobación deja un solo elemento y la pieza siguiente corre una vez.
+
+La comprobación es un nodo Code y no la propia expresión por dos razones, vistas en n8n 1.89.0:
+- **n8n se traga el error lanzado dentro de una expresión:** el nodo fallaba con «"undefined" is not valid JSON», sin decir la pieza.
+- **El nodo Code parte el error en su primer `: `:** lo de antes va a `description`, que el ErrorHandler no lee. Por eso los mensajes no llevan `: `.
+
+**Reglas que comprueba `build_project.js`** (si no se cumplen, es un error y no genera nada):
+- el ejemplo aparece cero veces o más de una;
+- falta `const X`;
+- la pieza nombrada no existe o va después;
+- **una pieza que otra lee no escribe** (`$merge`/`$out`), porque su nodo no devolvería documentos (no termina en `$merge`, y por eso no da el aviso de §1.4);
+- dos piezas con la misma letra;
+- **la cabecera es de la operación**: todas las piezas declaran la misma `Cadencia`, y la `D` de ejemplo, si la declaran, es la misma.
+
+**`executeOnce`.** Un nodo que recibe varios elementos corre una vez por cada uno. Detrás de una pieza leída, la comprobación ya deja uno. Si una pieza ni se lee ni escribe, puede devolver varios documentos, y entonces el primer nodo de la pieza siguiente lleva *Execute Once*.
+
+Una pieza que no se adapta (§1.4) deja la operación entera con el nodo vacío, y el aviso dice la pieza, el motivo y esta forma. Caso real: `00_switch_reconciliation` del piloto. El generador produce los mismos nodos y conexiones que el script que el piloto escribió para componerla (`compose_00_switch_reconciliation.js`), más el nodo que comprueba la pieza leída.
 
 ## 3. Lo que respondió la plantilla y lo que hace el generador
 
@@ -183,11 +213,7 @@ Las cuatro peticiones que estaban aquí las respondió la plantilla en su commit
 | 3. Una escritura por operación | Una sola llamada `aggregate` por operación o por pieza; la que escribe termina en `$merge` | Toma esa única llamada; con más de una, nodo vacío; avisa si no termina en `$merge` u `$out` |
 | 4. Lo que va fuera del pipeline | La cabecera tiene forma fija: `// Parámetros: D <- fecha de la corrida · rates <- pieza a_exchange_rates`, `// Cadencia: diaria \| semanal (<día>) \| fin de mes` y `// Borrado previo: ninguno \| <colección> { <filtro> }` (nunca un filtro vacío). La plantilla quitó `catálogo` (2026-12-02) | Lee y valida la cabecera. Crea el borrado previo y lleva la cadencia a `Datafastprocess`, donde la evalúa `dataFAST` (§1.5) |
 
-Dos orígenes de parámetro de la línea `Parámetros` siguen fuera del generador:
-- `pieza <letra>_<nombre>`: las operaciones compuestas siguen con el nodo vacío.
-- `operación <NN>_<nombre>`: el valor sale de lo que escribió otra operación, y el nodo que lo lee se hace a mano (§2.1).
-
-El generador los reconoce y avisa.
+De los orígenes de parámetro de la línea `Parámetros`, `pieza <letra>_<nombre>` lo resuelve el generador en las operaciones compuestas desde `AJUSTES-PILOTO` (§2.4). Sigue fuera `operación <NN>_<nombre>`: el valor sale de lo que escribió otra operación, y el nodo que lo lee se hace a mano (§2.1). El generador lo reconoce y avisa.
 
 Las operaciones escritas antes del 650c871 no traen las líneas `Cadencia` y `Borrado previo`, y su línea `Parámetros` no tiene la forma `<-`. Dan un aviso y toman `diaria` y `ninguno` (§1.5).
 

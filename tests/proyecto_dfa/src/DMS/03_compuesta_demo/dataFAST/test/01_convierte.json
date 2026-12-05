@@ -1,0 +1,151 @@
+{
+  "name": "DEMO_DMS_03_compuesta_demo_test_01_convierte",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "5d73ca9a-39dc-4867-85f2-cc9d400eceed",
+      "name": "Trigger_Manual"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5c3af796-c45e-4aff-b37f-c6e7d8f2feac",
+              "name": "D",
+              "value": "2026-03-02T00:00:00.000Z",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "id": "21f78114-62ba-41c2-b354-8bec6c2b531c",
+      "name": "Set_RunDate"
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "tasas_demo",
+        "query": "={{ JSON.stringify(\n// MongoDB_01_convierte_a_tasas: pieza a_tasas de 01_convierte, generada por build_project.js desde operations/mongo/01_convierte/a_tasas.mongodb. No editar: se edita la pieza y se regenera.\n// D, la fecha de la corrida, sale del nodo Set_RunDate (guía §1.4)\n[\n  {\n    \"$match\": {\n      \"$expr\": {\n        \"$eq\": [\n          \"$day\",\n          {\n            \"$dateFromString\": {\n              \"dateString\": $('Set_RunDate').first().json.D\n            }\n          }\n        ]\n      }\n    }\n  },\n  { \"$sort\": { \"currency\": 1 } },\n  { \"$group\": { \"_id\": null, \"rates\": { \"$push\": { \"currency\": \"$currency\", \"rate\": \"$rate\" } } } },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"asOf\": {\n        \"$dateFromString\": {\n          \"dateString\": $('Set_RunDate').first().json.D\n        }\n      },\n      \"rates\": 1\n    }\n  }\n]\n) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "name": "MongoDB_01_convierte_a_tasas",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "position": [
+        480,
+        0
+      ],
+      "id": "a4b26e86-5be3-4022-b92b-fccf04d66186"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 01_convierte: lo que devuelve la pieza a_tasas lo usa b_aplica (TASAS). Si no devuelve exactamente un documento, la operación falla aquí y la pieza siguiente no corre (nunca recibe {}). Generado por build_project.js: no editar.\nconst docs = $input.all().map((i) => i.json).filter((j) => j && Object.keys(j).length > 0);\nif (docs.length === 0) throw new Error(\"la pieza a_tasas de 01_convierte no devolvió documentos, así que b_aplica no corre (su parámetro TASAS sale de ella)\");\nif (docs.length > 1) throw new Error(\"la pieza a_tasas de 01_convierte devolvió \" + docs.length + \" documentos y TASAS, en b_aplica, espera uno\");\nreturn [{ json: { piece: \"a_tasas\", documents: docs.length } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "name": "Code_01_convierte_a_tasas_Comprueba",
+      "position": [
+        720,
+        0
+      ],
+      "id": "082902df-f074-4f4f-bde8-8ae03791139c"
+    },
+    {
+      "parameters": {
+        "operation": "aggregate",
+        "collection": "base_demo",
+        "query": "={{ JSON.stringify(\n// MongoDB_01_convierte: pieza b_aplica de 01_convierte, generada por build_project.js desde operations/mongo/01_convierte/b_aplica.mongodb. No editar: se edita la pieza y se regenera.\n// TASAS <- pieza a_tasas: el documento que devuelve MongoDB_01_convierte_a_tasas. Si no devuelve exactamente uno, la operación falla en Code_01_convierte_a_tasas_Comprueba y b_aplica no corre\n// D, la fecha de la corrida, sale del nodo Set_RunDate (guía §1.4)\n[\n  {\n    \"$match\": {\n      \"$expr\": {\n        \"$eq\": [\n          \"$day\",\n          {\n            \"$dateFromString\": {\n              \"dateString\": $('Set_RunDate').first().json.D\n            }\n          }\n        ]\n      }\n    }\n  },\n  {\n    \"$set\": {\n      \"rateEur\": {\n        \"$let\": {\n          \"vars\": {\n            \"t\": {\n              \"$literal\": $(\"MongoDB_01_convierte_a_tasas\").first().json\n            }\n          },\n          \"in\": {\n            \"$first\": {\n              \"$map\": {\n                \"input\": {\n                  \"$filter\": { \"input\": \"$$t.rates\", \"cond\": { \"$eq\": [\"$$this.currency\", \"EUR\"] } }\n                },\n                \"in\": \"$$this.rate\"\n              }\n            }\n          }\n        }\n      }\n    }\n  },\n  { \"$set\": { \"amountEur\": { \"$multiply\": [\"$amount\", \"$rateEur\"] } } },\n  { \"$project\": { \"_id\": 1, \"day\": 1, \"amount\": 1, \"rateEur\": 1, \"amountEur\": 1 } },\n  {\n    \"$merge\": { \"into\": \"convertido_demo\", \"on\": \"_id\", \"whenMatched\": \"replace\", \"whenNotMatched\": \"insert\" }\n  }\n]\n) }}"
+      },
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "name": "MongoDB_01_convierte",
+      "alwaysOutputData": true,
+      "credentials": {
+        "mongoDb": {
+          "id": "1",
+          "name": "MongoDB_example"
+        }
+      },
+      "position": [
+        960,
+        0
+      ],
+      "id": "d17c412b-8d7b-484c-a5b4-e76c6a490881"
+    }
+  ],
+  "connections": {
+    "Trigger_Manual": {
+      "main": [
+        [
+          {
+            "node": "Set_RunDate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set_RunDate": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_01_convierte_a_tasas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB_01_convierte_a_tasas": {
+      "main": [
+        [
+          {
+            "node": "Code_01_convierte_a_tasas_Comprueba",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_01_convierte_a_tasas_Comprueba": {
+      "main": [
+        [
+          {
+            "node": "MongoDB_01_convierte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

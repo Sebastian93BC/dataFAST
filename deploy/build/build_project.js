@@ -56,6 +56,7 @@ const path = require("path");
 const { validateProcess, toEjson, readCsvFile, toInt, str, schemaPath } = require("./generate_process_json");
 const { buildExecutorWorkflow, buildOperationTestWorkflow } = require("./build_executor");
 const { adaptOperation, readHeader } = require("./adapt_operation");
+const { composeOperation, compositeHeader } = require("./compose_operation");
 
 // Credencial de ejemplo, la misma de los workflows generales (D15): el despliegue la reemplaza en la copia
 const PLACEHOLDER_CREDENTIALS = { mongoDb: { id: "1", name: "MongoDB_example" } };
@@ -340,23 +341,21 @@ function buildProcessDoc(proc, schema, projectCode) {
 }
 
 /**
- * Cabecera de una operación: la del archivo, o la de la primera pieza de una compuesta (cada pieza lleva la suya;
- * la cadencia es la de la operación). Un .json no tiene cabecera: diaria, sin aviso. null si no hay qué leer.
+ * Cabecera de una operación: la del archivo, o la de cada pieza de una compuesta, que tienen que declarar la misma
+ * cadencia (compose_operation.js). Un .json no tiene cabecera: diaria, sin aviso. null si no hay qué leer.
  */
 function operationHeader(proc, o, label) {
   const opsDir = path.join(proc.dir, "operations", "mongo");
-  let file = path.join(opsDir, o.file);
-  if (o.composite) {
-    const pieces = fs.readdirSync(file).filter((f) => /\.(mongodb|js)$/i.test(f)).sort();
-    if (!pieces.length) return null;
-    file = path.join(file, pieces[0]);
-  } else if (!/\.(mongodb|js)$/i.test(file)) return null;
-  return readHeader(fs.readFileSync(file, "utf8"), `${label}/operations/mongo/${path.relative(opsDir, file)}`);
+  const file = path.join(opsDir, o.file);
+  if (o.composite) return compositeHeader(file, `${label}/operations/mongo/${o.file}`);
+  if (!/\.(mongodb|js)$/i.test(file)) return null;
+  return readHeader(fs.readFileSync(file, "utf8"), `${label}/operations/mongo/${o.file}`);
 }
 
 /**
- * Nodo n8n de cada operación del proceso: { operationName -> nodo }, sus borrados previos y fechas de ejemplo de D,
- * los avisos de las que no se adaptan y los errores del contrato de la cabecera (borrado previo que no se puede escribir).
+ * Nodo n8n de cada operación del proceso: { operationName -> nodo }, los nodos que van delante (su borrado previo, o
+ * en una compuesta las piezas anteriores con los suyos) y fechas de ejemplo de D, los avisos de las que no se adaptan y
+ * los errores del contrato (borrado previo que no se puede escribir, otra base, una compuesta mal escrita).
  */
 function adaptOperations(proc, doc, headers = {}) {
   const label = `src/${proc.moduleName}/${proc.processName}`;
@@ -369,13 +368,17 @@ function adaptOperations(proc, doc, headers = {}) {
   for (const op of doc.operations) {
     if (!files[op.operationName]) continue;
     const file = path.join(proc.dir, "operations", "mongo", files[op.operationName]);
-    const r = adaptOperation(file, { operationName: op.operationName, credentials: PLACEHOLDER_CREDENTIALS,
-      sourceLabel: `${label}/operations/mongo/${files[op.operationName]}`, header: headers[op.operationName] });
+    const opts = { operationName: op.operationName, credentials: PLACEHOLDER_CREDENTIALS,
+      sourceLabel: `${label}/operations/mongo/${files[op.operationName]}`, header: headers[op.operationName] };
+    // Una compuesta (carpeta con piezas a_, b_…): un nodo por pieza, en cadena (AJUSTES-PILOTO, P3)
+    const composite = fs.statSync(file).isDirectory();
+    const r = composite ? composeOperation(file, opts) : adaptOperation(file, opts);
     warnings.push(...r.warnings);
     errors.push(...(r.errors || []));
     if (r.node) {
       nodes[op.operationName] = r.node;
-      if (r.prior) priors[op.operationName] = r.prior;
+      const before = composite ? r.chain : [r.prior].filter(Boolean);
+      if (before.length) priors[op.operationName] = before;
       if (r.runDate) runDates[op.operationName] = r.runDate;
     } else if (!(r.errors || []).length) warnings.push(`${label}: ${op.operationName} queda con el nodo vacío: ${r.reason}.`);
   }
@@ -484,8 +487,21 @@ function main() {
     // operación, o los de nombre anterior a T51)
     for (const full of result.leftovers) stale.push(`${rel(full)} (sobra: no lo genera ningún blueprint)`);
     if (stale.length) {
-      console.error(`❌ ${stale.length} generado(s) desactualizado(s). Ejecuta build_project.js --project ${opts.project} y revisa el diff:`);
-      for (const s of stale) console.error("   - " + s);
+      // Por proceso, con el comando que lo regenera solo a él (AJUSTES-PILOTO, P3): regenerar el proyecto entero
+      // tocaría procesos que no hacen falta
+      const byProc = {};
+      for (const s of stale) {
+        const m = s.match(/^src\/([^/]+)\/([^/]+)\//);
+        const key = m ? `src/${m[1]}/${m[2]}` : "";
+        (byProc[key] = byProc[key] || []).push(s);
+      }
+      const short = (f) => { const r = path.relative(process.cwd(), f); return r && !r.startsWith("..") ? r : f; };
+      const cmd = `node ${short(__filename)} --project ${short(opts.project) || "."}`;
+      console.error(`❌ ${stale.length} generado(s) desactualizado(s) en ${Object.keys(byProc).length} proceso(s). Regenera cada uno y revisa el diff:`);
+      for (const [proc, list] of Object.entries(byProc)) {
+        console.error(proc ? `   ${proc}: ${cmd} --process ${proc}` : `   ${cmd}`);
+        for (const s of list) console.error("     - " + s);
+      }
       process.exit(1);
     }
     console.log(`✅ ${built.length} proceso(s) al día (PROJECT_CODE ${projectCode}).`);

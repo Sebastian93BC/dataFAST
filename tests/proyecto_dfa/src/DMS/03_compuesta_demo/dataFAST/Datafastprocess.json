@@ -1,0 +1,36 @@
+[
+  {
+    "processName": "03_compuesta_demo",
+    "processType": "DailyExecution",
+    "moduleName": "DMS",
+    "moduleStage": {
+      "$numberInt": "2"
+    },
+    "version": {
+      "$numberInt": "1"
+    },
+    "projectCode": "DEMO",
+    "database": "demo",
+    "createBy": "dataFAST_build_project",
+    "updateBy": "dataFAST_build_project",
+    "operations": [
+      {
+        "operationName": "01_convierte",
+        "operationType": "aggregation",
+        "processStage": {
+          "$numberInt": "1"
+        },
+        "dependencies": [],
+        "parallelBatchCount": {
+          "$numberInt": "1"
+        },
+        "retryAttempts": {
+          "$numberInt": "1"
+        },
+        "isActive": true,
+        "cadence": "diaria"
+      }
+    ],
+    "processDescription": "Operación compuesta de ejemplo: las tasas del día (pieza a) aplicadas a los movimientos (pieza b)"
+  }
+]
