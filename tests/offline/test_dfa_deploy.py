@@ -817,6 +817,45 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(Path(tmp), "--env-template", api_key="")
     check("fuera de la raíz del proyecto: error claro", code == 1 and "no tiene src/" in out, out[-200:])
 
+print("W. Generales obsoletos y métricas sin escritor: solo aviso (AVISOS-DESPLIEGUE, P1)")
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url))
+    old = {"nodes": [], "connections": {}, "settings": {}}
+    fake.workflows["OLD1"] = {"name": "dataFAST_collection_management", "active": True, **old}
+    fake.workflows["OLD2"] = {"name": "dataFAST_collection_management_vieja", "active": False, **old}
+    fake.workflows["OLD3"] = {"name": "dataFAST_algo_retirado", "active": False, **old}
+    fake.workflows["AJENO"] = {"name": "Otro_workflow_del_cliente", "active": True, **old}
+    bindir = Path(tmp) / "bin"
+    bindir.mkdir()
+    (bindir / "mongosh").write_text(
+        "#!/usr/bin/env python3\nimport json, os, sys\n"
+        "name = os.path.basename(sys.argv[sys.argv.index('--file') + 1])\n"
+        "if name == 'check_control_base.js':\n"
+        "    out = {c: {'exists': True, 'others': []} for c in ['Datafastprocess', 'Datafastoperationlogs', 'Datafastprocessmetrics']}\n"
+        "    out['Datafastprocessmetrics']['withoutBlueprint'] = ['collection_management', 'collection_management_demo', 'zz_viejo']\n"
+        "    print('CONTROL_BASE ' + json.dumps(out))\n"
+        "else:\n    print('ok')\n")
+    (bindir / "mongosh").chmod(0o755)
+    menv = {"PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "MONGODB_URI": "mongodb://127.0.0.1:9"}
+    code, out = run(proj, "--branch", "development", "--general", skip_mongo=False, extra_env=menv)
+    warn = next((l for l in out.splitlines() if "ya no genera" in l), "")
+    check("el general avisa de los dataFAST* que ya no genera, con si están activos y por qué", code == 0
+          and "dataFAST_collection_management (activo): sin sufijo de base, anterior a N8N-MULTIPROYECTO" in warn
+          and "dataFAST_collection_management_vieja (inactivo): copia de la base vieja, que ya no declara ningún módulo" in warn
+          and "dataFAST_algo_retirado (inactivo): dataFAST ya no lo genera" in warn, out[-1500:])
+    check("ni los generales vigentes ni los workflows ajenos a dataFAST", "dataFAST_collection_management_demo (" not in warn
+          and "Otro_workflow_del_cliente" not in warn and "dataFAST_splitter (" not in warn, warn)
+    check("no los desactiva, no los borra ni los sube", not any(p.endswith(("/OLD1", "/OLD2", "/OLD3", "/OLD1/deactivate", "/OLD2/deactivate"))
+          or m == "DELETE" for m, p in fake.calls) and fake.workflows["OLD1"].get("active") is True, [c for c in fake.calls if "OLD" in c[1]])
+    stale = next((l for l in out.splitlines() if "ya no escribe nadie" in l), "")
+    check("métricas sin escritor: avisa de collection_management y zz_viejo, no de la copia vigente", "collection_management, zz_viejo" in stale
+          and "collection_management_demo" not in stale, stale or out[-800:])
+    code, out = run(proj, "--branch", "development", skip_mongo=False, extra_env=menv)
+    check("el despliegue de procesos no avisa de obsoletos ni de métricas", code == 0 and "ya no genera" not in out
+          and "ya no escribe nadie" not in out, out[-600:])
+    fake.stop()
+
 check("los JSON versionados no cambian (repo y proyecto de prueba)", repo_hashes() == before)
 
 print(f"\n{total - fails}/{total} comprobaciones correctas")

@@ -786,7 +786,7 @@ def tagged_json(out, tag, script):
     return json.loads(line[len(tag) + 1:])
 
 
-def check_control_base(cfg, need_collections):
+def check_control_base(cfg, need_collections, mode="process"):
     """Antes de escribir (N8N-MULTIPROYECTO): la base de control es de un solo proyecto. Se detiene si tiene documentos
     de otro, o sin projectCode (datos anteriores sin migrar, decisión 5); en un despliegue de procesos, también si
     todavía no tiene las colecciones (falta el general)."""
@@ -813,6 +813,16 @@ def check_control_base(cfg, need_collections):
         raise DeployError(f"la base de control {cfg.control_db} todavía no tiene las colecciones de dataFAST: falta el despliegue "
                           f"general. Hazlo antes con --general (deploy/README.md).")
     print(f"  base de control {cfg.control_db}: de {cfg.project_code}, sin documentos de otros proyectos")
+    # AVISOS-DESPLIEGUE P1: métricas que ya nadie escribe (sin blueprint y sin ser la copia de collection_management de
+    # una base vigente), como el collection_management de antes de AJUSTES-PILOTO. Solo informa, en el general
+    if mode == "general":
+        current = {f"collection_management_{b}" for b in project_databases(cfg)}
+        stale = sorted(n for n in info.get("Datafastprocessmetrics", {}).get("withoutBlueprint", []) if n not in current)
+        if stale:
+            cfg.alias_warnings.append(
+                f"Datafastprocessmetrics de {cfg.control_db} tiene documentos que ya no escribe nadie (sin blueprint ni copia "
+                f"de collection_management vigente): {', '.join(stale)}. No estorban: déjalos o bórralos a mano. "
+                f"collection_management es el de antes de AJUSTES-PILOTO (ahora collection_management_<base>)")
 
 
 def deploy_mongo(cfg, mode, result):
@@ -889,6 +899,34 @@ def migrate_control(cfg, from_db, apply):
 
 # ---------------------------------------------------------------- workflows
 
+def obsolete_generals(existing, generated):
+    """Workflows dataFAST* de ese n8n que el despliegue general ya no genera (AVISOS-DESPLIEGUE, P1): [(nombre, activo,
+    por qué sobra)]. `generated`: los nombres que genera ahora (generales, una copia de collection_management por base,
+    panel y workflows del proyecto). Solo se avisa: desactivar o borrar es decisión de la persona."""
+    cm = patch.COLLECTION_MANAGEMENT_NAME
+    out = []
+    for w in existing:
+        name = w.get("name") or ""
+        if name in generated or not (name == "dataFAST" or name.startswith("dataFAST_")):
+            continue
+        if name == cm:
+            why = ("sin sufijo de base, anterior a N8N-MULTIPROYECTO: cada base tiene su copia "
+                   f"{cm}_<base> y nada de dataFAST llama a este")
+        elif name.startswith(cm + "_"):
+            why = f"copia de la base {name[len(cm) + 1:]}, que ya no declara ningún módulo"
+        else:
+            why = "dataFAST ya no lo genera"
+        out.append((name, bool(w.get("active")), why))
+    return sorted(out)
+
+
+def obsolete_warning(obsolete):
+    return ("ese n8n tiene workflows de dataFAST que el despliegue general ya no genera. No se tocan: desactívalos en n8n "
+            "si nada ajeno a dataFAST los llama, y bórralos cuando quieras: "
+            + "; ".join(f"{n} ({'activo' if a else 'inactivo'}): {why}" for n, a, why in obsolete))
+
+
+
 def prepare_n8n(cfg, mode, only, items, warnings):
     """Lo que se comprueba en n8n antes de escribir nada: workflows con nombre anterior, que estén los generales (en
     un despliegue de procesos) y las credenciales de cada base. Devuelve el contexto para send_workflows."""
@@ -924,6 +962,10 @@ def prepare_n8n(cfg, mode, only, items, warnings):
         if old_test:
             warnings.append("siguen en ese n8n workflows de prueba con el nombre anterior a T51: " + ", ".join(old_test)
                             + ". No tienen webhook y no estorban; bórralos en n8n cuando quieras.")
+        if mode == "general":
+            obsolete = obsolete_generals(existing, {n for _, n, _, _ in items})
+            if obsolete:
+                warnings.append(obsolete_warning(obsolete))
         if mode == "process" and only != "test":
             missing = [n for n in GENERAL_NAMES if n not in ids_by_name]
             if missing:
@@ -1238,7 +1280,7 @@ def main(argv=None):
         do_mongo = only in (None, "mongo") and not args.skip_mongo
         if do_mongo and not cfg.dry_run:
             cfg.require("mongo_uri")
-            check_control_base(cfg, need_collections=(mode == "process"))
+            check_control_base(cfg, need_collections=(mode == "process"), mode=mode)
         # 2. MongoDB y 3. workflows
         if do_mongo:
             deploy_mongo(cfg, mode, result)

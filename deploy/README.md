@@ -108,6 +108,17 @@ Antes, genera solo lo que cambió: `node .modules/dataFAST/deploy/build/build_pr
 
 Si ese n8n todavía tiene workflows `Sidis_*` o `template_sidis_*`, el despliegue se niega: crearía duplicados en las mismas rutas de webhook. Procedimiento: [`docs/guides/migration-from-sidis.md`](../docs/guides/migration-from-sidis.md). `--allow-legacy` lo fuerza, solo si ya están inactivos.
 
+### Lo que el general ya no genera (plan `AVISOS-DESPLIEGUE`)
+
+El despliegue general **avisa, y no toca**, de lo que dataFAST dejó de generar. Desactivar o borrar es decisión de la persona: un workflow viejo puede recibir llamadas de algo ajeno a dataFAST.
+
+| Qué | Aviso | Qué hace la persona |
+| :--- | :--- | :--- |
+| Un workflow `dataFAST*` de ese n8n que el general ya no genera. Por ejemplo, `dataFAST_collection_management` sin sufijo, de antes de `N8N-MULTIPROYECTO`, o la copia de una base que ya no declara ningún módulo | Su nombre, si está activo y por qué sobra | Lo desactiva en n8n si nada ajeno lo llama, y lo borra cuando quiera |
+| Un documento de `Datafastprocessmetrics` que ya no escribe nadie: sin blueprint y sin ser la copia vigente de `collection_management`. Por ejemplo, `collection_management` de antes de `AJUSTES-PILOTO` | Su `processName` | Lo deja, porque no estorba, o lo borra a mano |
+
+Los `Sidis_*` y los ejecutores anteriores a T51 siguen deteniendo el despliegue (sección anterior). El despliegue de procesos no da estos avisos.
+
 ## Orden
 
 0. `build_project.js --check`: si un generado está editado a mano o un blueprint cambió sin regenerar, no se despliega nada. Sin procesos no hay nada que comprobar y se salta.
