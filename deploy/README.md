@@ -102,7 +102,7 @@ python3 .modules/dataFAST/deploy/deploy.py --project . --process DMS/01_a --proc
 python3 .modules/dataFAST/deploy/deploy.py --project . --module DMS --only process                    # solo los ejecutores del módulo
 ```
 
-Antes, genera solo lo que cambió: `node .modules/dataFAST/deploy/build/build_project.js --project . --process src/<módulo>/<proceso>`. El registro (`deploy-result.json`) anota la selección. Un proceso que no existe en `src/` aborta y lista los que hay.
+Antes, genera solo lo que cambió: `node .modules/dataFAST/deploy/build/build_project.js --project . --process src/<módulo>/<proceso>`. `--process` acepta, en `build_project.js` y en `deploy.py`, el nombre (`01_transactions`), `<módulo>/<proceso>` o `src/<módulo>/<proceso>`. El registro (`deploy-result.json`) anota la selección. Un proceso que no existe en `src/` aborta y lista los que hay.
 
 ### n8n con los nombres anteriores (`Sidis_*`)
 

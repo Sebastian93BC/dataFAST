@@ -263,5 +263,21 @@ console.log("H. Un proyecto sin procesos (AJUSTES-PILOTO, P1)");
   check("un --process que no existe sigue siendo error", r.code === 1 && /no es un proceso de dataFAST/.test(r.out), r.out);
 }
 
+console.log("I. --process con las tres formas de deploy.py (AVISOS-DESPLIEGUE, P3)");
+{
+  const p = copyFixture();
+  for (const form of ["02_resumen_demo", "DMS/02_resumen_demo", "src/DMS/02_resumen_demo", "./src/DMS/02_resumen_demo/", path.join(p, "src", "DMS", "02_resumen_demo")]) {
+    const r = run(p, "--process", form, "--check");
+    check(`--process ${form.startsWith("/") ? "<ruta absoluta>" : form}: solo ese proceso`, r.code === 0 && /1 proceso\(s\) al día/.test(r.out), r.out);
+  }
+  let r = run(p, "--process", "01_transactions", "--check");
+  check("un nombre que no existe: dice las tres formas y lista los procesos", r.code === 1
+    && /--process: 01_transactions no es un proceso de dataFAST del proyecto\. Vale el nombre \(01_transactions\), <módulo>\/<proceso> \(DMS\/01_transactions\) o src\/<módulo>\/<proceso>\. Procesos del proyecto: DMS\/01_base_demo, DMS\/02_resumen_demo, DMS\/03_compuesta_demo\./.test(r.out), r.out);
+  // El mismo nombre en dos módulos: el nombre solo no basta (y el processName repetido ya es un error del proyecto)
+  fs.cpSync(path.join(p, "src", "DMS"), path.join(p, "src", "MER"), { recursive: true });
+  r = run(p, "--process", "02_resumen_demo", "--check");
+  check("un nombre en dos módulos: pide <módulo>/<proceso>", r.code === 1 && /--process: 02_resumen_demo está en 2 módulos \(DMS\/02_resumen_demo, MER\/02_resumen_demo\): di cuál con <módulo>\/<proceso>/.test(r.out), r.out);
+}
+
 console.log(`\n${total - fails}/${total} comprobaciones correctas`);
 process.exit(fails ? 1 : 0);

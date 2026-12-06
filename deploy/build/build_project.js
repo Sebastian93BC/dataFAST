@@ -44,7 +44,7 @@
  * Datafastprocess; las credenciales y el errorWorkflow, al parchear la copia que despliega.
  *
  * Uso:
- *   node deploy/build/build_project.js --project <raíz del proyecto> [--process src/<módulo>/<proceso>] [--check]
+ *   node deploy/build/build_project.js --project <raíz del proyecto> [--process <proceso>|<módulo>/<proceso>|src/<módulo>/<proceso>] [--check]
  *   --check  regenera en memoria y compara con lo versionado; sale con 1 si algo difiere (un generado
  *            editado a mano, o un blueprint u operación cambiados sin regenerar). No escribe nada.
  *
@@ -98,7 +98,7 @@ function parseArgs(argv) {
     else if (a === "--check") opts.check = true;
     else throw new Error(`Opción desconocida: ${a}`);
   }
-  if (!opts.project) throw new Error("Uso: node deploy/build/build_project.js --project <raíz> [--process src/<módulo>/<proceso>] [--check]");
+  if (!opts.project) throw new Error("Uso: node deploy/build/build_project.js --project <raíz> [--process <proceso>|<módulo>/<proceso>|src/<módulo>/<proceso>] [--check]");
   opts.project = path.resolve(opts.project);
   if (!fs.existsSync(path.join(opts.project, "src"))) throw new Error(`${opts.project} no tiene carpeta src/: ¿es la raíz del proyecto?`);
   return opts;
@@ -402,6 +402,29 @@ function renderProcess(proc, doc, schema, projectCode, headers) {
   return { files, warnings, errors };
 }
 
+/**
+ * El proceso de --process, en cualquiera de las formas que acepta deploy.py --process (AVISOS-DESPLIEGUE, P3): el
+ * nombre (01_transactions), <módulo>/<proceso> o src/<módulo>/<proceso>, también como ruta absoluta o con ./ delante.
+ */
+function selectProcess(arg, procs, project) {
+  const all = procs.map((p) => `${p.moduleName}/${p.processName}`).sort();
+  const known = all.length ? all.join(", ") : "ninguno";
+  const forms = "Vale el nombre (01_transactions), <módulo>/<proceso> (DMS/01_transactions) o src/<módulo>/<proceso>";
+  const byPath = procs.filter((p) => p.dir === path.resolve(project, arg));
+  if (byPath.length === 1) return byPath[0];
+  let key = String(arg).replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
+  if (key.startsWith("src/")) key = key.slice(4);
+  const found = key.includes("/")
+    ? procs.filter((p) => `${p.moduleName}/${p.processName}` === key)
+    : procs.filter((p) => p.processName === key);
+  if (found.length === 1) return found[0];
+  if (found.length > 1) {
+    throw new Error(`--process: ${arg} está en ${found.length} módulos (${found.map((p) => `${p.moduleName}/${p.processName}`).join(", ")}): `
+      + "di cuál con <módulo>/<proceso>.");
+  }
+  throw new Error(`--process: ${arg} no es un proceso de dataFAST del proyecto. ${forms}. Procesos del proyecto: ${known}.`);
+}
+
 function build(opts) {
   const projectCode = readProjectCode(opts.project);
   const schema = JSON.parse(fs.readFileSync(schemaPath, "utf8")).$jsonSchema;
@@ -422,11 +445,7 @@ function build(opts) {
     if (where.length > 1) errors.push(`processName "${name}" repetido en ${where.join(" y ")}: es la clave única de Datafastprocess. Renombra una de las carpetas.`);
   }
 
-  if (opts.process) {
-    const target = path.resolve(opts.project, opts.process);
-    procs = procs.filter((p) => p.dir === target);
-    if (procs.length === 0) throw new Error(`--process: ${opts.process} no es un proceso de dataFAST del proyecto.`);
-  }
+  if (opts.process) procs = [selectProcess(opts.process, procs, opts.project)];
 
   const files = {};
   const built = [];

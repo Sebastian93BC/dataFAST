@@ -128,6 +128,7 @@ Si dependiera de dos operaciones, la celda iría entre comillas: `"00_tasas_demo
 
 ```bash
 node .modules/dataFAST/deploy/build/build_project.js --project . --process src/<módulo>/<proceso>   # genera; errores y avisos
+# --process también acepta el nombre (01_transactions) o <módulo>/<proceso>, como deploy.py
 node .modules/dataFAST/deploy/build/build_project.js --project . --check                           # lo versionado está al día
 ```
 
