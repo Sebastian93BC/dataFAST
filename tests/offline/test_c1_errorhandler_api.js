@@ -153,5 +153,22 @@ console.log("F. El detalle de MongoDB (errInfo) en el log (AJUSTES-PILOTO, P11)"
     && df.nodes.find((n) => n.name === "MongoDB_ApplyReset").parameters.fields.split(",").includes("errorDetails"));
 }
 
+console.log("G. El motivo del modo degradado en el log (AVISOS-DESPLIEGUE, P2)");
+{
+  // Lo que dejó HTTP_GetFailedExecution en n8n 1.89.0 con una API key revocada (corrida desechable, 2026-12-05)
+  const r401 = { error: { message: "Authorization failed - please check your credentials", name: "NodeApiError", description: "unauthorized", context: {},
+    cause: { message: '401 - "{\\"message\\":\\"unauthorized\\"}"', name: "AxiosError", stack: "AxiosError: Request failed with status code 401\n    at settle" } } };
+  const a = analyze(r401);
+  check("401: el log dice el código y que se revise la credencial", a.roleLabel === "Fallo (modo degradado: la API de n8n respondio 401; revisa la credencial n8n API)" && a.apiStatus === 401, a.roleLabel);
+  check("y sigue sellando por el id de la ejecución", a.sealMode === "DEGRADED_BY_EXECUTION_ID");
+  const b = analyze({ error: { message: "Bad gateway", cause: { message: "502 - bad gateway" } } });
+  check("otro código: lo dice, sin culpar a la credencial", b.roleLabel === "Fallo (modo degradado: la API de n8n respondio 502)", b.roleLabel);
+  const c = analyze({ error: { message: "connect ECONNREFUSED ::1:5678" } });
+  check("sin respuesta: dice el motivo", c.roleLabel === "Fallo (modo degradado: sin respuesta de la API de n8n, connect ECONNREFUSED ::1:5678)" && c.apiStatus === null, c.roleLabel);
+  check("sin error ni datos: el texto de siempre", analyze({}).roleLabel === "Fallo (modo degradado: sin contexto de la API)");
+  const seal = new Function("$input", "$", "$workflow", node("Code_BuildSeal").parameters.jsCode)({ all: () => [{ json: { _id: "a1" } }] }, () => ({ first: () => ({ json: { ...a, timestamp: "2026-12-05T00:00:00.000Z" } }) }), { name: "dataFAST_ErrorHandler" });
+  check("el errorMessage del log empieza por ese motivo", seal[0].json.errorMessage.startsWith("Fallo (modo degradado: la API de n8n respondio 401; revisa la credencial n8n API): boom"), seal[0].json.errorMessage);
+}
+
 console.log(`\n${total - fails}/${total} comprobaciones correctas`);
 process.exit(fails ? 1 : 0);

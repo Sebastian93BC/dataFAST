@@ -32,7 +32,7 @@ total = fails = 0
 # Credenciales de las bases en el n8n falso: <PROJECT_CODE> · MongoDB · <base real>
 CTL, DEMO, LCTL, LDEMO, MKT = "M-CTL", "M-DEMO", "M-LCTL", "M-LDEMO", "M-MKT"
 GENERALS = ["dataFAST_ErrorHandler", "dataFAST", "dataFAST_ModuleOrchestrator", "dataFAST_splitter",
-            "dataFAST_sequential_dates_controller", "dataFAST_collection_management_demo"]
+            "dataFAST_sequential_dates_controller", "dataFAST_check", "dataFAST_collection_management_demo"]
 EXECUTORS = ["DEMO_DMS_01_base_demo", "DEMO_DMS_02_resumen_demo", "DEMO_DMS_03_compuesta_demo"]
 ALL = len(GENERALS) + len(EXECUTORS)  # lo que dejan el general y el de procesos
 
@@ -62,6 +62,8 @@ class FakeN8n:
             {"id": "API-ID-7", "name": "n8n API local", "type": "n8nApi"},
         ]
         self.next = 100
+        # Respuesta de dataFAST_check (AVISOS-DESPLIEGUE, P2): lo que vio su HTTP a la API de n8n desde dentro
+        self.check_reply = {"check": "dataFAST_check", "reached": True, "apiStatus": 200, "authorized": True, "error": None}
         fake = self
 
         class H(BaseHTTPRequestHandler):
@@ -79,6 +81,10 @@ class FakeN8n:
             def handle_any(self, method):
                 path = self.path.split("?")[0]
                 fake.calls.append((method, path))
+                if method == "POST" and path == "/webhook/datafast-check":
+                    # Un webhook: sin API key. Solo responde si dataFAST_check está desplegado y activo
+                    active = any(w.get("name") == "dataFAST_check" and i in fake.active for i, w in fake.workflows.items())
+                    return self.reply(200, fake.check_reply) if active else self.reply(404, {"message": "not registered"})
                 if self.headers.get("X-N8N-API-KEY") != API_KEY:
                     return self.reply(401, {"message": "unauthorized"})
                 n = int(self.headers.get("Content-Length") or 0)
@@ -203,7 +209,7 @@ with tempfile.TemporaryDirectory() as tmp:
     proj = make_project(tmp, ENV.format(url=fake.url))
     code, out = run(proj, "--branch", "development", "--general")
     check("--general termina sin error", code == 0, out[-1500:])
-    check("despliega los 5 generales y un collection_management por base (demo)", fake.names() == sorted(GENERALS), fake.names())
+    check("despliega los generales (con dataFAST_check) y un collection_management por base (demo)", fake.names() == sorted(GENERALS), fake.names())
     check("el ErrorHandler es el primero", next(iter(fake.workflows.values()))["name"] == "dataFAST_ErrorHandler")
     check("ningún ejecutor de proceso en el general", not any(n.startswith("DEMO_") for n in fake.names()))
     eh_id, eh = fake.by_name("dataFAST_ErrorHandler")
@@ -361,7 +367,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("y no despliega nada", len(fake.workflows) == 0)
     (proj / ".gitignore").write_text("dataFAST/.deploy/\n" + ENV_NAME + "\n")
     code, out = run(proj, "--branch", "development", "--general", api_key="")
-    check(".env ignorado con la API key: despliega con ella", code == 0 and len(fake.workflows) == 6, out[-400:])
+    check(".env ignorado con la API key: despliega con ella", code == 0 and len(fake.workflows) == len(GENERALS), out[-400:])
     check("y no la imprime", API_KEY not in out)
     fake.stop()
 
@@ -369,7 +375,7 @@ with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url) + "DEVELOPMENT__N8N_API_KEY=clave-vieja-del-env\n")
     code, out = run(proj, "--branch", "development", "--general")
-    check("la variable de entorno gana al .env", code == 0 and len(fake.workflows) == 6, out[-300:])
+    check("la variable de entorno gana al .env", code == 0 and len(fake.workflows) == len(GENERALS), out[-300:])
     fake.stop()
 
 print("E2. Protecciones")
@@ -486,7 +492,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("aborta y nombra los workflows viejos", code == 1 and "Sidis_dataFAS_splitter" in out and "migration-from-sidis.md" in out, out[-400:])
     check("y no despliega nada", len(fake.workflows) == 1)
     code, out = run(proj, "--branch", "development", "--general", "--allow-legacy")
-    check("con --allow-legacy despliega y avisa", code == 0 and len(fake.workflows) == 7 and "nombre anterior" in out, out[-400:])
+    check("con --allow-legacy despliega y avisa", code == 0 and len(fake.workflows) == len(GENERALS) + 1 and "nombre anterior" in out, out[-400:])
     fake.stop()
 
 print("J. Proyecto de la plantilla (.copier-answers.yml): secretos solo del entorno (T30)")
@@ -499,7 +505,7 @@ with tempfile.TemporaryDirectory() as tmp:
           code == 1 and "N8N_API_KEY" in out and "variables de entorno" in out and API_KEY not in out, out[-400:])
     check("y no despliega nada", len(fake.workflows) == 0)
     code, out = run(proj, "--branch", "development", "--general")
-    check("con la API key en el entorno despliega", code == 0 and len(fake.workflows) == 6, out[-400:])
+    check("con la API key en el entorno despliega", code == 0 and len(fake.workflows) == len(GENERALS), out[-400:])
     check("y avisa de que ignora el secreto del archivo", "se ignoran N8N_API_KEY" in out, out[-400:])
     fake.stop()
 
@@ -508,7 +514,7 @@ with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()
     proj = make_project(tmp, ENV.format(url=fake.url) + f"DEVELOPMENT__N8N_API_KEY={API_KEY}\n")
     code, out = run(proj, "--branch", "development", "--general", api_key="")
-    check("despliega con la clave del archivo", code == 0 and len(fake.workflows) == 6, out[-400:])
+    check("despliega con la clave del archivo", code == 0 and len(fake.workflows) == len(GENERALS), out[-400:])
     check("avisa de que mejor como variable de entorno", "mejor como variable de entorno" in out and API_KEY not in out, out[-300:])
     fake.stop()
 
@@ -854,6 +860,54 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(proj, "--branch", "development", skip_mongo=False, extra_env=menv)
     check("el despliegue de procesos no avisa de obsoletos ni de métricas", code == 0 and "ya no genera" not in out
           and "ya no escribe nadie" not in out, out[-600:])
+    fake.stop()
+
+print("X. dataFAST_check y --check-n8n: la credencial de la API y N8N_BASE_URL desde dentro de n8n (AVISOS-DESPLIEGUE, P2)")
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url))
+    code, out = run(proj, "--branch", "development", "--general", "--dry-run", api_key="")
+    check("--dry-run no llama a dataFAST_check", code == 0 and not any(p == "/webhook/datafast-check" for _, p in fake.calls), out[-300:])
+    code, out = run(proj, "--branch", "development", "--general")
+    res = json.loads((proj / "dataFAST" / ".deploy" / "development" / "deploy-result.json").read_text())
+    check("el general lo despliega activo y lo llama al terminar (después de subir todo)", code == 0
+          and fake.calls[-1] == ("POST", "/webhook/datafast-check") and "dataFAST_check" in fake.names(), fake.calls[-3:])
+    check("con 200: lo dice y lo anota en el registro", "la credencial «n8n API local» autoriza en la API de n8n" in out
+          and res.get("n8nCheck", {}).get("ok") is True, out[-500:])
+    chk = fake.by_name("dataFAST_check")[1]
+    http = next(n for n in chk["nodes"] if n["name"] == "HTTP_CheckApi")
+    check("su HTTP va por N8N_BASE_URL con la credencial n8n API del ambiente", http["parameters"]["url"].startswith("http://n8n-dev.svc.cluster.local:5678/api/v1/")
+          and http["credentials"]["n8nApi"]["name"] == "n8n API local", (http["parameters"]["url"], http.get("credentials")))
+    fake.check_reply = {"reached": True, "apiStatus": 401, "authorized": False, "error": None}
+    code, out = run(proj, "--branch", "development", "--general")
+    check("con 401: aviso que nombra la credencial y el modo degradado, sin fallar el despliegue", code == 0
+          and "AVISO: la credencial «n8n API local» no autoriza en la API de n8n (HTTP 401): el ErrorHandler trabajará en modo degradado" in out, out[-600:])
+    fake.check_reply = {"reached": False, "apiStatus": None, "authorized": False, "error": "connect ECONNREFUSED ::1:5678"}
+    code, out = run(proj, "--branch", "development", "--general")
+    check("sin llegar: aviso de N8N_BASE_URL con el motivo", code == 0
+          and "N8N_BASE_URL (http://n8n-dev.svc.cluster.local:5678) no se alcanza desde dentro de n8n (connect ECONNREFUSED ::1:5678)" in out, out[-600:])
+    n0 = len(fake.calls)
+    code, out = run(proj, "--branch", "development")
+    check("el despliegue de procesos no lo llama", code == 0 and not any(p == "/webhook/datafast-check" for _, p in fake.calls[n0:]), out[-300:])
+
+    # --check-n8n: solo comprueba
+    fake.check_reply = {"reached": True, "apiStatus": 200, "authorized": True, "error": None}
+    fake.workflows["OLD1"] = {"name": "dataFAST_collection_management", "active": True, "nodes": [], "connections": {}, "settings": {}}
+    n0 = len(fake.calls)
+    code, out = run(proj, "--branch", "development", "--check-n8n")
+    writes = [c for c in fake.calls[n0:] if c[0] in ("POST", "PUT", "DELETE") and c[1] != "/webhook/datafast-check"]
+    check("--check-n8n: no sube, no activa ni borra nada", not writes, writes)
+    check("--check-n8n: API, dataFAST_check y obsoletos; todo en orden sale con 0", code == 0 and "API de n8n desde fuera: autoriza" in out
+          and "autoriza en la API de n8n y N8N_BASE_URL" in out and "dataFAST_collection_management (activo)" in out and "Todo en orden." in out, out[-900:])
+    fake.check_reply = {"reached": True, "apiStatus": 401, "authorized": False, "error": None}
+    code, out = run(proj, "--branch", "development", "--check-n8n")
+    check("--check-n8n con 401: sale con 1 y lo dice", code == 1 and "no autoriza en la API de n8n (HTTP 401)" in out, out[-500:])
+    code, out = run(proj, "--branch", "development", "--check-n8n", api_key="otra-clave")
+    check("--check-n8n con una N8N_API_KEY que no vale: error claro", code == 1 and "respondió HTTP 401 al listar workflows" in out, out[-300:])
+    del fake.workflows[fake.by_name("dataFAST_check")[0]]
+    code, out = run(proj, "--branch", "development", "--check-n8n")
+    check("--check-n8n sin dataFAST_check: sale con 1 y dice que viene con --general", code == 1
+          and "no tiene dataFAST_check" in out and "faltan en ese n8n workflows del despliegue general: dataFAST_check" in out, out[-600:])
     fake.stop()
 
 check("los JSON versionados no cambian (repo y proyecto de prueba)", repo_hashes() == before)

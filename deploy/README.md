@@ -32,7 +32,7 @@ python3 .modules/dataFAST/deploy/deploy.py --project . --module <módulo>       
 python3 .modules/dataFAST/deploy/deploy.py --project .                            # todos los procesos
 ```
 
-Opciones: `--general`, `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only process|mongo|test`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`, y para la migración `--migrate-control --from BASE [--yes]`. `--env-template [--branch RAMA]` imprime el bloque de variables de dataFAST sin valores, con una `N8N_MONGO_CRED_ID_<BASE>` por base de los módulos; no lee el archivo de variables ([guía de configuración](../docs/guides/environment-configuration.md)). `--only general` es el nombre anterior de `--general` (avisa).
+Opciones: `--general`, `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only process|mongo|test`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`, y para la migración `--migrate-control --from BASE [--yes]`. `--check-n8n` solo comprueba ese n8n, sin subir nada (la API, los generales que ya no se generan y, con `dataFAST_check`, la credencial «n8n API» y `N8N_BASE_URL` desde dentro de n8n), y sale con 1 si algo no funcionará. `--env-template [--branch RAMA]` imprime el bloque de variables de dataFAST sin valores, con una `N8N_MONGO_CRED_ID_<BASE>` por base de los módulos; no lee el archivo de variables ([guía de configuración](../docs/guides/environment-configuration.md)). `--only general` es el nombre anterior de `--general` (avisa).
 
 ### Los dos despliegues (plan `N8N-MULTIPROYECTO`)
 
@@ -41,7 +41,7 @@ Un n8n por proyecto y ambiente. El despliegue está partido en dos, porque lo ge
 | | General (`--general`) | De procesos (sin `--general`) |
 | :--- | :--- | :--- |
 | Cuándo | Al configurar el proyecto en un ambiente y al subir de versión de dataFAST. También cuando un módulo trae una base nueva | Cada vez que cambia un proceso |
-| n8n | Los cinco generales (`ErrorHandler`, `dataFAST`, `splitter`, orquestador de módulos, controlador de fechas), un `dataFAST_collection_management_<base>` por base operativa, el panel `dataFAST/control.json` y los workflows del proyecto entero (`dataFAST/workflows/*.json`) | Los ejecutores (o con `--only test`, los workflows de prueba) de lo pedido: `--module`, `--process` o todos |
+| n8n | Los generales (`ErrorHandler`, `dataFAST`, `splitter`, orquestador de módulos, controlador de fechas y `dataFAST_check`), un `dataFAST_collection_management_<base>` por base operativa, el panel `dataFAST/control.json` y los workflows del proyecto entero (`dataFAST/workflows/*.json`) | Los ejecutores (o con `--only test`, los workflows de prueba) de lo pedido: `--module`, `--process` o todos |
 | MongoDB | Validadores e índices de las colecciones de control en la base de control (`apply_validators.js`, crea las que faltan, nunca `drop()`) | Siembra `Datafastprocess` de lo pedido en la base de control |
 | Se detiene si | Faltan credenciales; la base de control tiene documentos de otro proyecto o sin `projectCode` | Lo mismo, y además si ese n8n no tiene los generales o la base de control no tiene sus colecciones: «falta el despliegue general» |
 
@@ -107,6 +107,14 @@ Antes, genera solo lo que cambió: `node .modules/dataFAST/deploy/build/build_pr
 ### n8n con los nombres anteriores (`Sidis_*`)
 
 Si ese n8n todavía tiene workflows `Sidis_*` o `template_sidis_*`, el despliegue se niega: crearía duplicados en las mismas rutas de webhook. Procedimiento: [`docs/guides/migration-from-sidis.md`](../docs/guides/migration-from-sidis.md). `--allow-legacy` lo fuerza, solo si ya están inactivos.
+
+### La credencial de la API y la URL interna (plan `AVISOS-DESPLIEGUE`)
+
+Al terminar, el despliegue general llama a `dataFAST_check` ([doc](../docs/workflows/dataFAST_check_doc.md)). Desde dentro de n8n, comprueba que la credencial «n8n API» del ambiente autoriza y que `N8N_BASE_URL` llega. Si no, avisa:
+- con una key revocada o vencida, el ErrorHandler trabajaría en modo degradado sin que nadie lo viera;
+- con una URL interna que no llega, fallarían las llamadas entre workflows.
+
+`deploy.py --check-n8n` hace solo las comprobaciones. En ejecución, el log de un fallo en modo degradado dice el código: «Fallo (modo degradado: la API de n8n respondio 401; revisa la credencial n8n API)».
 
 ### Lo que el general ya no genera (plan `AVISOS-DESPLIEGUE`)
 

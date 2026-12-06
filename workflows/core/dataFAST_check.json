@@ -1,0 +1,133 @@
+{
+  "name": "dataFAST_check",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "datafast-check",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "6e70b983-082f-5cf9-9e64-f9ba814c4f51",
+      "name": "Webhook_Check",
+      "webhookId": "5105a7fd-cb36-5238-b387-bd880b0aaa7f",
+      "notes": "Lo llama deploy.py al terminar el despliegue general y con --check-n8n. No recibe datos."
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://localhost:5678/api/v1/workflows?limit=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "id": "d88e7f6f-28a7-5e09-8df3-216cf84f164f",
+      "name": "HTTP_CheckApi",
+      "credentials": {
+        "n8nApi": {
+          "id": "1",
+          "name": "n8n_api_errorhandler"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "La misma llamada que hace el ErrorHandler (API de n8n por N8N_BASE_URL, con la credencial n8n API), a una lista de un workflow. Sin reintentos: es una comprobación. neverError: un 401 sale como statusCode, no como error."
+    },
+    {
+      "parameters": {
+        "jsCode": "// AVISOS-DESPLIEGUE P2: lo que vio HTTP_CheckApi, sin datos de la API: solo el código y, si no llegó, el motivo.\n// 200: la credencial n8n API autoriza y N8N_BASE_URL llega desde n8n. 401/403: la credencial no autoriza (el ErrorHandler\n// trabajaría en modo degradado). Sin código: N8N_BASE_URL no se alcanza desde dentro de n8n.\nconst r = $input.first().json || {};\nconst status = typeof r.statusCode === 'number' ? r.statusCode : null;\nconst err = r.error ? String(r.error.message || r.error).slice(0, 300) : null;\nreturn [{ json: { check: 'dataFAST_check', reached: status !== null, apiStatus: status, authorized: status === 200, error: status === null ? (err || 'sin respuesta') : null } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "id": "1140fa24-4c30-5e17-bf7f-927eda48a97a",
+      "name": "Code_SummarizeCheck"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "id": "91b4c1a0-5ad4-58ab-bfb8-392f4aa76b47",
+      "name": "Respond_Check"
+    }
+  ],
+  "connections": {
+    "Webhook_Check": {
+      "main": [
+        [
+          {
+            "node": "HTTP_CheckApi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP_CheckApi": {
+      "main": [
+        [
+          {
+            "node": "Code_SummarizeCheck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_SummarizeCheck": {
+      "main": [
+        [
+          {
+            "node": "Respond_Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "AbgAI4dfkto9XyCU"
+  },
+  "pinData": {},
+  "active": false,
+  "meta": {},
+  "tags": []
+}

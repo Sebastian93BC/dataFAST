@@ -21,6 +21,7 @@ const PAIRS = [
   ["core/dataFAST_ModuleOrchestrator.json", "dataFAST_ModuleOrchestrator_doc.md"],
   ["core/dataFAST_sequential_dates_controller.json", "dataFAST_sequential_dates_controller_doc.md"],
   ["core/dataFAST_collection_management.json", "dataFAST_collection_management_doc.md"],
+  ["core/dataFAST_check.json", "dataFAST_check_doc.md"],
   ["templates/template_datafast_operations.json", "template_datafast_operations_doc.md"],
   ["templates/template_datafast_batch.json", "template_datafast_batch_doc.md"],
   ["templates/template_datafast_control.json", "template_datafast_control_doc.md"],

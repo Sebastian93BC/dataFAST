@@ -13,6 +13,7 @@ Uno por instancia de n8n, compartidos por todos los procesos del proyecto. `depl
 | `dataFAST_ModuleOrchestrator.json` | Orquestador de módulos (etapas de procesos). | `module-orchestrator` |
 | `dataFAST_splitter.json` | Marca `QUEUED` y despacha a los ejecutores 1 a 1. | `webhook-splitter` |
 | `dataFAST_sequential_dates_controller.json` | Lanza un módulo o proceso fecha a fecha, con fail-fast. | `sequential-dates-controller` |
+| `dataFAST_check.json` | Comprueba desde dentro de n8n que la credencial «n8n API» autoriza y que `N8N_BASE_URL` llega. Lo llaman el despliegue general al terminar y `deploy.py --check-n8n` (`AVISOS-DESPLIEGUE`). | `datafast-check` |
 | `dataFAST_collection_management.json` | Retención y purga de colecciones según `Databasecollection`. El despliegue general lo instancia una vez por base operativa (`N8N-MULTIPROYECTO`): `dataFAST_collection_management_<base>`. | `datafast-collection-management-<base>` |
 
 ## `templates/`: se copian y se adaptan

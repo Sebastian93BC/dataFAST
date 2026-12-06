@@ -62,6 +62,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -109,6 +110,7 @@ GENERALS = [
     ("workflows/core/dataFAST_splitter.json", None),
     ("workflows/core/dataFAST_sequential_dates_controller.json", None),
     ("workflows/core/dataFAST_collection_management.json", None),
+    ("workflows/core/dataFAST_check.json", None),  # AVISOS-DESPLIEGUE P2: lo llama el general al terminar
 ]
 
 # Ruta del lanzador de cada processType, para la webhookUrl del blueprint. Batch y Little usan por ahora
@@ -920,6 +922,100 @@ def obsolete_generals(existing, generated):
     return sorted(out)
 
 
+CHECK_NAME = "dataFAST_check"
+CHECK_PATH = "datafast-check"
+
+
+def webhook_base(cfg):
+    """URL pública de los webhooks: N8N_WEBHOOK_URL o, si no está, la de la API con /webhook."""
+    return (cfg.get("N8N_WEBHOOK_URL") or (cfg.api_url + "/webhook")).rstrip("/")
+
+
+def call_check_workflow(cfg, tries=5):
+    """Llama a dataFAST_check (AVISOS-DESPLIEGUE, P2). Devuelve (respuesta o None, error o None). Un 404 justo después de
+    activarlo se reintenta: n8n tarda un momento en registrar el webhook."""
+    url = f"{webhook_base(cfg)}/{CHECK_PATH}"
+    last = None
+    for attempt in range(tries):
+        req = urllib.request.Request(url, data=b"{}", method="POST", headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return json.loads(resp.read() or b"{}"), None
+        except urllib.error.HTTPError as e:
+            last = f"HTTP {e.code}"
+            if e.code != 404:
+                break
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            last = str(getattr(e, "reason", e))
+            break
+        time.sleep(1 + attempt)
+    return None, f"{url}: {last}"
+
+
+def check_messages(cfg, cred_name):
+    """Lo que dice dataFAST_check, como (bien, texto). bien=False es un aviso: algo de n8n no funcionará."""
+    cred = f"«{cred_name}»" if cred_name else "n8n API"
+    reply, err = call_check_workflow(cfg)
+    if reply is None:
+        return False, (f"no se pudo llamar a {CHECK_NAME} ({err}): no se comprobó la credencial {cred} de la API de n8n "
+                       f"ni N8N_BASE_URL. Repite la comprobación con --check-n8n")
+    status = reply.get("apiStatus")
+    if status == 200:
+        return True, (f"n8n: la credencial {cred} autoriza en la API de n8n y N8N_BASE_URL ({cfg.base_url}) llega desde "
+                      f"n8n ({CHECK_NAME})")
+    if status in (401, 403):
+        return False, (f"la credencial {cred} no autoriza en la API de n8n (HTTP {status}): el ErrorHandler trabajará en "
+                       f"modo degradado, sin leer las ejecuciones caídas. Pon una API key vigente en esa credencial, en n8n")
+    if status is None:
+        return False, (f"N8N_BASE_URL ({cfg.base_url}) no se alcanza desde dentro de n8n ({reply.get('error') or 'sin respuesta'}): "
+                       f"fallarán las llamadas entre workflows y la lectura del ErrorHandler. Pon la URL con la que ese n8n "
+                       f"se llama a sí mismo")
+    return False, (f"la API de n8n respondió HTTP {status} a {CHECK_NAME} por N8N_BASE_URL ({cfg.base_url}): revisa que "
+                   f"N8N_BASE_URL sea la URL interna de ese n8n")
+
+
+def check_n8n(cfg):
+    """deploy.py --check-n8n: solo comprueba, no sube nada. La API desde fuera, los generales que ya no se generan y,
+    con dataFAST_check, la credencial de la API y N8N_BASE_URL desde dentro de n8n. 1 si algo no funcionará."""
+    print("==================================================")
+    print(f"  dataFAST — comprobación de n8n  rama={cfg.branch}  (no sube nada)")
+    print(f"  n8n: {cfg.api_url}   URL interna: {cfg.base_url}")
+    print("==================================================")
+    api = N8nApi(cfg.api_url, cfg.api_key)
+    status, existing = api.list_all("/workflows")
+    if status != 200:
+        print(f"\nERROR: la API de n8n respondió HTTP {status} al listar workflows: revisa N8N_API_URL y N8N_API_KEY.",
+              file=sys.stderr)
+        return 1
+    print(f"  API de n8n desde fuera: autoriza ({len(existing)} workflows)")
+    warnings = []
+    generated = {n for _, n, _, _ in collect_workflows(cfg, "general", None)}
+    obsolete = obsolete_generals(existing, generated)
+    if obsolete:
+        warnings.append(obsolete_warning(obsolete))
+    missing = sorted(n for n in generated if n not in {w.get("name") for w in existing})
+    if missing:
+        warnings.append("faltan en ese n8n workflows del despliegue general: " + ", ".join(missing) + ". Salen con --general")
+    ok = True
+    check_wf = next((w for w in existing if w.get("name") == CHECK_NAME), None)
+    if check_wf is None:
+        ok = False
+        warnings.append(f"ese n8n no tiene {CHECK_NAME}: no se pudo comprobar la credencial de la API ni N8N_BASE_URL desde "
+                        f"dentro de n8n. Sale con el próximo --general")
+    else:
+        cred = next((c.get("name") for n in check_wf.get("nodes", []) for c in (n.get("credentials") or {}).values()), None)
+        good, text = check_messages(cfg, cred)
+        ok = ok and good
+        if good:
+            print(f"  {text}")
+        else:
+            warnings.append(text)
+    for w in warnings + sorted(set(cfg.alias_warnings)):
+        print(f"  AVISO: {w}")
+    print("\n" + ("Todo en orden." if ok else "Hay algo que no funcionará (ver los avisos)."))
+    return 0 if ok else 1
+
+
 def obsolete_warning(obsolete):
     return ("ese n8n tiene workflows de dataFAST que el despliegue general ya no genera. No se tocan: desactívalos en n8n "
             "si nada ajeno a dataFAST los llama, y bórralos cuando quieras: "
@@ -1188,6 +1284,9 @@ def main(argv=None):
                     help="copia a la base de control los Datafast* de la base vieja (--from); solo cuenta sin --yes; nunca borra")
     ap.add_argument("--from", dest="from_db", metavar="BASE", help="--migrate-control: la base vieja, con su nombre real")
     ap.add_argument("--yes", action="store_true", help="--migrate-control: copia de verdad")
+    ap.add_argument("--check-n8n", action="store_true",
+                    help="solo comprueba ese n8n, sin subir nada: la API, los generales que ya no se generan y, con "
+                         "dataFAST_check, la credencial de la API de n8n y N8N_BASE_URL desde dentro de n8n")
     ap.add_argument("--env-template", action="store_true",
                     help="imprime el bloque de variables de dataFAST sin valores, con las bases que declaran los módulos "
                          "(sin --branch, las cuatro ramas); no lee el archivo de variables ni secretos")
@@ -1218,6 +1317,9 @@ def main(argv=None):
                 print(f"  AVISO: {w}")
             print(f"\nRegistro: {(cfg.out_dir / 'migrate-control.json').relative_to(cfg.project)}")
             return 0
+        if args.check_n8n:
+            cfg.require("api_url", "base_url", "api_key")
+            return check_n8n(cfg)
         cfg.require("base_url") if args.dry_run else cfg.require("api_url", "base_url", "api_key")
         general = args.general or args.only == "general"
         if args.only == "general":
@@ -1286,6 +1388,14 @@ def main(argv=None):
             deploy_mongo(cfg, mode, result)
         if items:
             send_workflows(cfg, items, ctx, result, warnings)
+        # AVISOS-DESPLIEGUE P2: al terminar el general, dataFAST_check prueba la credencial de la API y N8N_BASE_URL
+        if mode == "general" and items and ctx and not cfg.dry_run and any(n == CHECK_NAME for _, n, _, _ in items):
+            good, text = check_messages(cfg, (ctx["credentials"].get("n8nApi") or {}).get("name"))
+            result["n8nCheck"] = {"ok": good, "message": text}
+            if good:
+                print(f"  {text}")
+            else:
+                warnings.append(text)
         warnings += sorted(set(cfg.alias_warnings))
         result["finishedAt"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     except DeployError as e:
