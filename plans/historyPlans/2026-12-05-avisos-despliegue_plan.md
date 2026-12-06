@@ -1,6 +1,6 @@
 # Plan: avisos del despliegue tras la tercera vuelta del piloto (`AVISOS-DESPLIEGUE`)
 
-`ID: AVISOS-DESPLIEGUE` | `Estado: En Progreso (aprobado el 2026-12-05 con las tres recomendaciones)` | `Creado: 2026-12-05`
+`ID: AVISOS-DESPLIEGUE` | `Estado: Completado (aprobado el 2026-12-05 con las tres recomendaciones; walkthrough en ../walkthroughs/2026-12-05-avisos-despliegue_walkthrough.md)` | `Creado: 2026-12-05`
 
 ## 1. Contexto
 
