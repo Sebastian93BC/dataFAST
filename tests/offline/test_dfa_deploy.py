@@ -109,6 +109,9 @@ class FakeN8n:
                     wid = parts[4]
                     if wid not in fake.workflows:
                         return self.reply(404, {"message": "not found"})
+                    if method == "GET" and len(parts) == 5:
+                        # Como n8n 1.89.0: devuelve lo que recibió en el PUT o el POST (comprobado, AVISOS-DESPLIEGUE P4)
+                        return self.reply(200, {"id": wid, **fake.workflows[wid], "active": wid in fake.active})
                     if method == "PUT" and len(parts) == 5:
                         fake.workflows[wid] = body
                         fake.active.discard(wid)   # como n8n: un PUT deja el workflow inactivo
@@ -260,14 +263,36 @@ with tempfile.TemporaryDirectory() as tmp:
     leaked = [str(p) for p in (proj / "dataFAST" / ".deploy").rglob("*") if p.is_file() and API_KEY in p.read_text()]
     check("la API key no está en la salida ni en disco", API_KEY not in out and not leaked)
 
-    print("B. Segundo despliegue: idempotente (PUT y reactivación)")
-    n_before = len(fake.workflows)
+    print("B. Segundo despliegue: no sube lo que no cambió (AVISOS-DESPLIEGUE, P4)")
+    n_before, active_before = len(fake.workflows), set(fake.active)
     fake.calls.clear()
     code, out = deploy_all(proj)
+    res = json.loads((proj / "dataFAST" / ".deploy" / "development" / "deploy-result.json").read_text())
     check("termina sin error", code == 0, out[-800:])
     check("no crea workflows nuevos", len(fake.workflows) == n_before)
-    check("todo por PUT", sum(1 for m, p in fake.calls if m == "PUT") == ALL and not any(m == "POST" and p == "/api/v1/workflows" for m, p in fake.calls))
-    check("vuelve a activarlos tras el PUT", len(fake.active) >= 7)
+    check("nada cambió: ningún PUT ni activación (el versionId no cambiaría)", not any(m == "PUT" or p.endswith("/activate") for m, p in fake.calls)
+          and fake.active == active_before, [c for c in fake.calls if c[0] != "GET"])
+    check("el registro y la salida dicen sin cambios", all(w["action"] == "sin cambios" for w in res["workflows"])
+          and out.count("→ sin cambios") == ALL, out[-600:])
+    # Un cambio hecho en n8n (un parámetro editado a mano): solo ese se vuelve a subir, y se reactiva
+    wid, wf = fake.by_name("DEMO_DMS_02_resumen_demo")
+    wf["nodes"][0]["parameters"]["editado_a_mano"] = True
+    fake.calls.clear()
+    code, out = deploy_all(proj)
+    puts = [p for m, p in fake.calls if m == "PUT"]
+    check("un workflow que difiere: solo ese por PUT, y vuelve a estar activo", code == 0 and puts == [f"/api/v1/workflows/{wid}"]
+          and wid in fake.active and "editado_a_mano" not in json.dumps(fake.workflows[wid]), (puts, out[-300:]))
+    # Igual pero inactivo (alguien lo desactivó): no se sube, solo se activa
+    wid = fake.by_name("DEMO_DMS_01_base_demo")[0]
+    fake.active.discard(wid)
+    fake.calls.clear()
+    code, out = deploy_all(proj)
+    check("igual pero inactivo: solo se activa", code == 0 and not any(m == "PUT" for m, _ in fake.calls)
+          and ("POST", f"/api/v1/workflows/{wid}/activate") in fake.calls and wid in fake.active, [c for c in fake.calls if c[0] != "GET"])
+    fake.calls.clear()
+    code, out = deploy_all(proj, "development", "--force")
+    check("--force sube todo igual y lo reactiva", code == 0 and sum(1 for m, _ in fake.calls if m == "PUT") == ALL
+          and all(fake.by_name(n)[0] in fake.active for n in EXECUTORS), out[-400:])
     fake.stop()
 
 print("C. Rama local: bases con el prefijo del proyecto y nodos ajustados al n8n 1.89")
@@ -447,15 +472,16 @@ with tempfile.TemporaryDirectory() as tmp:
     check("primero todo", code == 0 and len(fake.workflows) == ALL, out[-400:])
     fake.calls.clear()
     code, out = run(proj, "--branch", "development", "--process", "01_base_demo")
-    sent = [p for m, p in fake.calls if m in ("PUT", "POST") and "/activate" not in p]
-    check("--process por nombre: termina sin error", code == 0, out[-600:])
-    check("solo envía el ejecutor de ese proceso", len(sent) == 1 and fake.workflows[sent[0].rsplit("/", 1)[1]]["name"] == "DEMO_DMS_01_base_demo", sent)
     result = json.loads((proj / "dataFAST" / ".deploy" / "development" / "deploy-result.json").read_text())
+    # Lo que tocó cada despliegue, por su registro: lo que no cambió no se sube (AVISOS-DESPLIEGUE, P4)
+    sent = [w["name"] for w in result["workflows"]]
+    check("--process por nombre: termina sin error", code == 0, out[-600:])
+    check("solo despliega el ejecutor de ese proceso", sent == ["DEMO_DMS_01_base_demo"], sent)
     check("el registro anota la selección", result.get("selection") == ["DMS/01_base_demo"], result.get("selection"))
     fake.calls.clear()
     code, out = run(proj, "--branch", "development", "--module", "DMS")
-    sent = [p for m, p in fake.calls if m in ("PUT", "POST") and "/activate" not in p]
-    check("--module: los procesos del módulo, sin generales", code == 0 and len(sent) == len(EXECUTORS), (sent, out[-300:]))
+    sent = sorted(w["name"] for w in json.loads((proj / "dataFAST" / ".deploy" / "development" / "deploy-result.json").read_text())["workflows"])
+    check("--module: los procesos del módulo, sin generales", code == 0 and sent == EXECUTORS, (sent, out[-300:]))
     code, out = run(proj, "--branch", "development", "--process", "no_existe")
     check("proceso inexistente: aborta y lista los que hay", code == 1 and "no_existe" in out and "DMS/02_resumen_demo" in out, out[-300:])
     code, out = run(proj, "--branch", "development", "--process", "01_base_demo", "--only", "general")

@@ -1092,6 +1092,15 @@ def prepare_n8n(cfg, mode, only, items, warnings):
     return {"api": api, "ids_by_name": ids_by_name, "credentials": credentials, "mongo": mongo_refs}
 
 
+def canonical_workflow(wf):
+    """Lo que decide si un workflow cambió (AVISOS-DESPLIEGUE, P4): nombre, nodos por nombre (todos sus campos),
+    conexiones y ajustes, sin los que la API no acepta. n8n 1.89.0 devuelve con GET exactamente lo que recibió en el
+    PUT o el POST (comprobado en un n8n desechable, 2026-12-05), así que se comparan tal cual."""
+    return {"name": wf.get("name"), "nodes": {n.get("name"): n for n in wf.get("nodes") or []},
+            "connections": wf.get("connections") or {},
+            "settings": {k: v for k, v in (wf.get("settings") or {}).items() if k not in patch.API_DROP_SETTINGS}}
+
+
 def send_workflows(cfg, items, ctx, result, warnings):
     api, ids_by_name, credentials, mongo_refs = ctx["api"], ctx["ids_by_name"], ctx["credentials"], ctx["mongo"]
     error_id = ids_by_name.get(patch.ERROR_HANDLER_NAME)
@@ -1110,18 +1119,31 @@ def send_workflows(cfg, items, ctx, result, warnings):
         except patch.PatchError as e:
             raise DeployError(str(e))
 
+    def activate(wid):
+        st, ab = api.call("POST", f"/workflows/{wid}/activate")
+        active = st == 200 and bool(ab.get("active", True))
+        return active, (None if active else f"HTTP {st}: {ab.get('message', '')}"[:300])
+
     def send(name, copy_, existing_id):
+        """(id, activo, error de activación, sin cambios). Un workflow igual al de ese n8n no se sube: un PUT le da un
+        versionId nuevo y lo desactiva. Si tiene que estar activo y no lo está, solo se activa. --force sube igual."""
+        body_api = patch.for_api(copy_)
+        if existing_id and not cfg.force:
+            st, current = api.call("GET", f"/workflows/{existing_id}")
+            if st == 200 and canonical_workflow(current) == canonical_workflow(body_api):
+                active, err = bool(current.get("active")), None
+                if patch.needs_activation(copy_) and not active:
+                    active, err = activate(existing_id)
+                return existing_id, active, err, True
         method, path = ("PUT", f"/workflows/{existing_id}") if existing_id else ("POST", "/workflows")
-        status, body = api.call(method, path, patch.for_api(copy_))
+        status, body = api.call(method, path, body_api)
         if status not in (200, 201) or not body.get("id"):
             raise DeployError(f"{name}: {method} devolvió HTTP {status}: {body.get('message', body)}")
         # Un PUT deja el workflow inactivo: se reactiva siempre que tenga disparadores
         active, err = False, None
         if patch.needs_activation(copy_):
-            st, ab = api.call("POST", f"/workflows/{body['id']}/activate")
-            active = st == 200 and bool(ab.get("active", True))
-            err = None if active else f"HTTP {st}: {ab.get('message', '')}"[:300]
-        return body["id"], active, err
+            active, err = activate(body["id"])
+        return body["id"], active, err, False
 
     # Antes de enviar nada: que todos se puedan parchear (credencial de su base)
     for _, _, wf, base in items:
@@ -1142,11 +1164,11 @@ def send_workflows(cfg, items, ctx, result, warnings):
             result["workflows"].append(entry)
             continue
         existing_id = ids_by_name.get(name)
-        wid, active, err = send(name, copy_, existing_id)
+        wid, active, err, unchanged = send(name, copy_, existing_id)
         ids_by_name[name] = wid
         if name == patch.ERROR_HANDLER_NAME:
             error_id = wid
-        entry.update(action="actualizado" if existing_id else "creado", id=wid, active=active)
+        entry.update(action="sin cambios" if unchanged else ("actualizado" if existing_id else "creado"), id=wid, active=active)
         if err:
             entry["activationError"] = err
             warnings.append(f"{name}: no se pudo activar ({err})")
@@ -1160,7 +1182,7 @@ def send_workflows(cfg, items, ctx, result, warnings):
         copy_, _, warns = patched(wf, base)
         warnings += warns
         (wf_dir / f"{name}.json").write_text(json.dumps(copy_, indent=2, ensure_ascii=False) + "\n")
-        _, entry["active"], _ = send(name, copy_, ids_by_name[name])
+        _, entry["active"], _, _ = send(name, copy_, ids_by_name[name])
         print(f"  [OK] {name} → referencias resueltas")
     if cfg.dry_run:
         warnings += [w for _, _, wf, base in items for w in patched(wf, base)[2] if "no está en ese n8n" in w and not
@@ -1284,6 +1306,8 @@ def main(argv=None):
                     help="copia a la base de control los Datafast* de la base vieja (--from); solo cuenta sin --yes; nunca borra")
     ap.add_argument("--from", dest="from_db", metavar="BASE", help="--migrate-control: la base vieja, con su nombre real")
     ap.add_argument("--yes", action="store_true", help="--migrate-control: copia de verdad")
+    ap.add_argument("--force", action="store_true",
+                    help="sube cada workflow aunque sea igual al de ese n8n (por defecto, lo que no cambió no se sube)")
     ap.add_argument("--check-n8n", action="store_true",
                     help="solo comprueba ese n8n, sin subir nada: la API, los generales que ya no se generan y, con "
                          "dataFAST_check, la credencial de la API de n8n y N8N_BASE_URL desde dentro de n8n")
@@ -1308,6 +1332,7 @@ def main(argv=None):
         cfg = Config(Path(args.project).resolve(), args.branch, args.dry_run, args.env_file)
         cfg.check_databases()
         cfg.allow_legacy = args.allow_legacy
+        cfg.force = args.force
         if args.migrate_control:
             ensure_deploy_dir(cfg)
             ensure_ignored(cfg)
