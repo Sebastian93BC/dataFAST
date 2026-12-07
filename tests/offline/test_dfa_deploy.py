@@ -812,6 +812,24 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(proj, "--branch", "local", "--redact-error-values", "--dry-run", api_key="", skip_mongo=False, extra_env=fake_env)
     check("--dry-run: no se conecta", code == 0 and "dry-run: no se conecta a MongoDB" in out, out[-300:])
 
+    # --find-rejected (FILAS-Y-HUERFANOS, P1): la generación se prueba en test_find_rejected.js
+    calls.write_text("")
+    evals.write_text("")
+    code, out = run(proj, "--branch", "local", "--find-rejected", "--process", "DMS/03_compuesta_demo", "--operation", "01_convierte",
+                    "--date", "2026-03-03", api_key="", skip_mongo=False, extra_env=fake_env)
+    check("--find-rejected: un script de mongosh en la base operativa del proceso, no en la de control", code == 0
+          and calls.read_text().split() == ["find_rejected.mongodb.js"] and 'db.getSiblingDB("demo_demo")' in evals.read_text()
+          and "base operativa: demo_demo" in out, out[-500:] + evals.read_text())
+    check("y no deja registro con las filas", not (proj / "dataFAST" / ".deploy" / "local" / "find-rejected.json").exists())
+    code, out = run(proj, "--branch", "local", "--find-rejected", "--process", "03_compuesta_demo", "--operation", "01_convierte",
+                    "--date", "2026-03-03", "--dry-run", api_key="", skip_mongo=False, extra_env=fake_env)
+    check("--dry-run: enseña el script sin conectarse", code == 0 and "no se conecta a MongoDB" in out and "$nor: [__validator]" in out, out[-300:])
+    code, out = run(proj, "--branch", "local", "--find-rejected", "--process", "03_compuesta_demo", api_key="", skip_mongo=False, extra_env=fake_env)
+    check("sin --operation ni --date: dice qué falta y de dónde sacarlo", code != 0 and "necesita --process P, --operation OP y --date" in out, out[-300:])
+    code, out = run(proj, "--branch", "local", "--find-rejected", "--process", "03_compuesta_demo", "--operation", "99_no", "--date", "2026-03-03",
+                    api_key="", skip_mongo=False, extra_env=fake_env)
+    check("operación que no existe: el error del generador", code != 0 and "Operaciones: 01_convierte" in out, out[-300:])
+
 print("U. Un proyecto sin procesos (AJUSTES-PILOTO, P1)")
 with tempfile.TemporaryDirectory() as tmp:
     fake = FakeN8n()

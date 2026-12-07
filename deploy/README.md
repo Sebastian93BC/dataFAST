@@ -32,7 +32,7 @@ python3 .modules/dataFAST/deploy/deploy.py --project . --module <módulo>       
 python3 .modules/dataFAST/deploy/deploy.py --project .                            # todos los procesos
 ```
 
-Opciones: `--general`, `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only process|mongo|test`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`, y para la migración `--migrate-control --from BASE [--yes]`. `--redact-error-values [--yes]` quita de la base de control los valores rechazados que el ErrorHandler guardaba antes (ver abajo). `--force` sube cada workflow aunque sea igual al de ese n8n. `--check-n8n` solo comprueba ese n8n, sin subir nada (la API, los generales que ya no se generan y, con `dataFAST_check`, la credencial «n8n API» y `N8N_BASE_URL` desde dentro de n8n), y sale con 1 si algo no funcionará. `--env-template [--branch RAMA]` imprime el bloque de variables de dataFAST sin valores, con una `N8N_MONGO_CRED_ID_<BASE>` por base de los módulos; no lee el archivo de variables ([guía de configuración](../docs/guides/environment-configuration.md)). `--only general` es el nombre anterior de `--general` (avisa).
+Opciones: `--general`, `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only process|mongo|test`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`, y para la migración `--migrate-control --from BASE [--yes]`. `--find-rejected --process P --operation OP --date AAAA-MM-DD [--fields A,B] [--limit N]` muestra las filas que el validador del destino rechaza (ver abajo). `--redact-error-values [--yes]` quita de la base de control los valores rechazados que el ErrorHandler guardaba antes (ver abajo). `--force` sube cada workflow aunque sea igual al de ese n8n. `--check-n8n` solo comprueba ese n8n, sin subir nada (la API, los generales que ya no se generan y, con `dataFAST_check`, la credencial «n8n API» y `N8N_BASE_URL` desde dentro de n8n), y sale con 1 si algo no funcionará. `--env-template [--branch RAMA]` imprime el bloque de variables de dataFAST sin valores, con una `N8N_MONGO_CRED_ID_<BASE>` por base de los módulos; no lee el archivo de variables ([guía de configuración](../docs/guides/environment-configuration.md)). `--only general` es el nombre anterior de `--general` (avisa).
 
 ### Los dos despliegues (plan `N8N-MULTIPROYECTO`)
 
@@ -108,9 +108,24 @@ Antes, genera solo lo que cambió: `node .modules/dataFAST/deploy/build/build_pr
 
 Si ese n8n todavía tiene workflows `Sidis_*` o `template_sidis_*`, el despliegue se niega: crearía duplicados en las mismas rutas de webhook. Procedimiento: [`docs/guides/migration-from-sidis.md`](../docs/guides/migration-from-sidis.md). `--allow-legacy` lo fuerza, solo si ya están inactivos.
 
+### Las filas que rechaza un validador (plan `FILAS-Y-HUERFANOS`)
+
+Cuando un validador rechaza un documento, MongoDB da su `_id` y la regla, no el documento. En una salida agregada, como un `$group` con `$merge` por otra clave, MongoDB genera ese `_id` al insertar: no existe en ninguna colección y no lleva a la fila de origen. Por eso el `errorMessage` del log termina con la orden que muestra las filas, ya rellenada:
+
+```
+… · filas: deploy.py --find-rejected --process 03_compuesta_demo --operation 01_convierte --date 2026-03-07
+```
+
+`--find-rejected` repite la operación como el ejecutor, en la base operativa del proceso y sin escribir:
+- usa `D` = la fecha;
+- en una compuesta, corre antes las piezas que leen las siguientes, con su misma comprobación;
+- quita el `$merge`/`$out` final y filtra con `$nor: [<validador del destino>]`.
+
+Imprime las filas, o solo `--fields` y `_id`, con un máximo de `--limit` (20). Los campos de origen que la operación conserve, como un `lastSourceId`, llevan a la fila. Con `whenMatched: "merge"` o un pipeline, el documento que se valida es la mezcla con el que ya existía. En ese caso el resultado es exacto para los documentos nuevos y aproximado para los que se actualizan, y la salida lo dice. Lo ejecuta una persona: imprime datos de la base operativa en la terminal y no los guarda en ningún registro. Con `--dry-run` enseña el script de mongosh sin conectarse.
+
 ### Los valores rechazados por un validador (plan `FILAS-Y-HUERFANOS`)
 
-Desde `FILAS-Y-HUERFANOS` (decisión D30), el ErrorHandler no guarda el valor que un validador rechazó, porque con datos de un cliente puede ser un dato personal. En el log quedan el `_id`, el campo, la regla, la razón y el tipo, y `consideredValue` sale como `<omitido>` en `errorDetails`.
+Desde `FILAS-Y-HUERFANOS` (decisión D30), el ErrorHandler no guarda el valor que un validador rechazó, porque con datos de un cliente puede ser un dato personal. En el log quedan el `_id`, el campo, la regla, la razón y el tipo, y `consideredValue` sale como `<omitido>` en `errorDetails`. Para ver los valores está `--find-rejected`.
 
 Antes sí lo guardaba, en tres sitios:
 - `errorMessage` y `errorDetails` de `Datafastoperationlogs`;

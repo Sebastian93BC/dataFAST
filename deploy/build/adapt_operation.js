@@ -556,4 +556,4 @@ function adaptOperation(file, opts) {
   }
 }
 
-module.exports = { adaptOperation, applyContract, readHeader, CONTRACT, CADENCE_PATTERN, DEFAULT_CADENCE, RUN_DATE_NODE, AdaptError, ContractError };
+module.exports = { adaptOperation, applyContract, capture, readHeader, CONTRACT, CADENCE_PATTERN, DEFAULT_CADENCE, RUN_DATE_NODE, AdaptError, ContractError };

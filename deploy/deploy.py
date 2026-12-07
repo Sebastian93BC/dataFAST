@@ -9,6 +9,7 @@ Lo llama `dfa deploy` desde la raíz del proyecto, con el submódulo en .modules
         [--skip-mongo] [--skip-check] [--allow-legacy] [--result ARCHIVO]
     python3 .modules/dataFAST/deploy/deploy.py --project . --migrate-control --from BASE [--yes]
     python3 .modules/dataFAST/deploy/deploy.py --project . --redact-error-values [--yes]
+    python3 .modules/dataFAST/deploy/deploy.py --project . --find-rejected --process P --operation OP --date AAAA-MM-DD [--fields A,B]
     python3 .modules/dataFAST/deploy/deploy.py --project . --check-n8n
 
 Un proyecto usa un n8n por ambiente y tres clases de base (N8N-MULTIPROYECTO):
@@ -932,6 +933,44 @@ def redact_error_values(cfg, apply):
     return report
 
 
+def find_rejected(cfg, processes, operation, date, fields, limit):
+    """--find-rejected (FILAS-Y-HUERFANOS, P1): las filas que el validador del destino rechaza en una operación, para
+    una fecha. deploy/build/find_rejected.js repite la operación como el ejecutor, sin $merge/$out y filtrando con
+    $nor: [<validador>]; aquí se ejecuta en la base operativa del proceso. Solo lee. Imprime datos de esa base en la
+    terminal (lo corre una persona) y no los guarda en ningún registro."""
+    if not processes or len(processes) != 1 or not operation or not date:
+        raise DeployError("--find-rejected necesita --process P, --operation OP y --date AAAA-MM-DD: los del log que falló "
+                          "(processName, operationName y operationSpecificDate). Su errorMessage ya trae la orden.")
+    proc = select_processes(cfg, processes, None)[0]
+    base = process_database(cfg, proc)
+    if not base:
+        raise DeployError(f"{proc.relative_to(cfg.project)}: el proceso no declara base operativa (module.yaml), así que no "
+                          f"se sabe dónde correr la operación.")
+    real = cfg.real_db(base)
+    print("==================================================")
+    print(f"  dataFAST — filas rechazadas  rama={cfg.branch}  {proc.relative_to(cfg.project / 'src')} · {operation} · D={date}")
+    print(f"  base operativa: {real}. Solo lee; imprime filas de esa base en la terminal y no las guarda")
+    print("==================================================")
+    cmd = ["node", str(REPO / "deploy" / "build" / "find_rejected.js"), "--process-dir", str(proc), "--operation", operation,
+           "--date", date, "--limit", str(limit)] + (["--fields", ",".join(fields)] if fields else [])
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True)
+    except OSError:
+        raise DeployError("node no está instalado o no está en el PATH.")
+    if r.returncode != 0:
+        raise DeployError((r.stderr or r.stdout).strip().removeprefix("ERROR: "))
+    if cfg.dry_run:
+        print("  dry-run: no se conecta a MongoDB. El script que correría:\n")
+        print(r.stdout)
+        return 0
+    cfg.require("mongo_uri")
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp) / "find_rejected.mongodb.js"
+        script.write_text(r.stdout)
+        print(mongosh(cfg, script, database=real).rstrip("\n"))
+    return 0
+
+
 # ---------------------------------------------------------------- workflows
 
 def obsolete_generals(existing, generated):
@@ -1339,6 +1378,14 @@ def main(argv=None):
                     help="copia a la base de control los Datafast* de la base vieja (--from); solo cuenta sin --yes; nunca borra")
     ap.add_argument("--from", dest="from_db", metavar="BASE", help="--migrate-control: la base vieja, con su nombre real")
     ap.add_argument("--yes", action="store_true", help="--migrate-control y --redact-error-values: escribe de verdad")
+    ap.add_argument("--find-rejected", action="store_true",
+                    help="muestra las filas que el validador del destino rechaza en una operación (con --process, "
+                         "--operation y --date, los del log que falló). Solo lee; imprime datos de la base operativa: "
+                         "lo ejecuta una persona")
+    ap.add_argument("--operation", metavar="OP", help="--find-rejected: la operación (operationName del log)")
+    ap.add_argument("--date", metavar="AAAA-MM-DD", help="--find-rejected: la fecha de la corrida (operationSpecificDate)")
+    ap.add_argument("--fields", metavar="A,B", help="--find-rejected: solo estos campos de cada fila (y _id)")
+    ap.add_argument("--limit", type=int, default=20, help="--find-rejected: cuántas filas como mucho (20)")
     ap.add_argument("--redact-error-values", action="store_true",
                     help="quita de la base de control los valores rechazados que el ErrorHandler guardaba antes (logs y "
                          "métricas del proyecto); sin --yes solo cuenta. Lo ejecuta una persona")
@@ -1378,6 +1425,9 @@ def main(argv=None):
                 print(f"  AVISO: {w}")
             print(f"\nRegistro: {(cfg.out_dir / 'migrate-control.json').relative_to(cfg.project)}")
             return 0
+        if args.find_rejected:
+            return find_rejected(cfg, args.process, args.operation, args.date,
+                                 [f.strip() for f in (args.fields or "").split(",") if f.strip()], args.limit)
         if args.redact_error_values:
             ensure_deploy_dir(cfg)
             ensure_ignored(cfg)

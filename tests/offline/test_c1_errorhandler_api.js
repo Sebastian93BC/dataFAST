@@ -156,6 +156,17 @@ console.log("F. El detalle de MongoDB (errInfo) en el log (AJUSTES-PILOTO, P11)"
   check("ni el errorMessage ni el errorDetails ni lo que sella llevan los valores (consideredValue y consideredValues)", !/12345678|PERSONA|correo@persona/.test(all3)
         && /rif: pattern/.test(c3.errorMessage) && JSON.parse(c3.errorDetails).errInfo.details.schemaRulesNotSatisfied[1].consideredValues === "<omitido>", all3);
   check("errorsHistory de la métrica copia ese mismo errorMessage, así que tampoco lleva el valor", metricMsg);
+  // FILAS-Y-HUERFANOS P1: la orden de --find-rejected, ya rellenada, al final del errorMessage
+  const full = { Webhook_ReceiveSingleOp: { body: { processCustomId: "pc-1", processName: "02_merchants", operationName: "01_agrega",
+    operationSpecificDate: "2026-12-06", parallelizationValue: null } } };
+  const r4 = api(full, "MongoDB_01_agrega"); r4.data.resultData.error = { message: "Document failed validation", code: 121, errInfo: typed };
+  const h4 = analyze(r4, trig);
+  check("fallo por validador en un ejecutor: termina con la orden de --find-rejected", h4.errorMessage.endsWith(
+    " · filas: deploy.py --find-rejected --process 02_merchants --operation 01_agrega --date 2026-12-06") && /tipo string\) · filas:/.test(h4.errorMessage), h4.errorMessage);
+  const r5 = api(full, "MongoDB_01_agrega"); r5.data.resultData.error = { message: "E11000 duplicate key", code: 11000, errInfo: { x: 1 } };
+  check("otro error de MongoDB con errInfo: sin la orden", !/find-rejected/.test(analyze(r5, trig).errorMessage));
+  const r6 = api({ Webhook_ReceiveBatch: { body: { processName: "02_merchants" } } }, "MongoDB_x"); r6.data.resultData.error = { message: "Document failed validation", code: 121, errInfo: typed };
+  check("fuera de un ejecutor (el splitter): sin la orden", !/find-rejected/.test(analyze(r6, trig).errorMessage));
   const plain = analyze(api(ctx, "X"));
   check("un error sin errInfo: errorMessage igual y errorDetails null", plain.errorMessage === "boom" && plain.errorDetails === null);
   const deg = analyze({ error: { message: "refused" } }, trigger({ execution: { id: "60667", error: { message: "Document failed validation", errInfo } } }));
