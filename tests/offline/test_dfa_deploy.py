@@ -763,10 +763,15 @@ with tempfile.TemporaryDirectory() as tmp:
         "#!/usr/bin/env python3\nimport json, os, sys\n"
         "f = sys.argv[sys.argv.index('--file') + 1]\nname = os.path.basename(f)\n"
         f"open({str(calls)!r}, 'a').write(name + '\\n')\n"
+        f"open({str(calls)!r} + '.eval', 'a').write(sys.argv[sys.argv.index('--eval') + 1] + '\\n')\n"
         "miss = [c for c in os.environ.get('FAKE_MISSING', '').split(',') if c]\n"
         "if name == 'check_control_base.js':\n"
         "    print('CONTROL_BASE ' + json.dumps({c: {'exists': c not in miss, 'others': []} for c in "
         "['Datafastprocess', 'Datafastoperationlogs', 'Datafastprocessmetrics']}))\n"
+        "elif name == 'redact_error_values.js':\n"
+        "    print('  Datafastoperationlogs: 4 documentos de DEMO; con valores: 2 (errorMessage: 2)')\n"
+        "    print('REDACT_REPORT ' + json.dumps({'collections': {'Datafastoperationlogs': {'toChange': 2, 'changed': 0, 'skippedConcurrent': 0}, "
+        "'Datafastprocessmetrics': {'toChange': 1, 'changed': 0, 'skippedConcurrent': int(os.environ.get('FAKE_SKIPPED', '0'))}}}))\n"
         "elif name == 'migrate_control_base.js':\n"
         "    print('  Migración hecha. Nada se borró.')\n    print('MIGRATION_REPORT ' + json.dumps({'collections': {}}))\n"
         "else:\n    print('Aplicando validadores')\n")
@@ -788,6 +793,24 @@ with tempfile.TemporaryDirectory() as tmp:
                     extra_env={**fake_env, "FAKE_MISSING": "Datafastprocess"})
     check("sin --yes solo cuenta: ni comprueba ni crea nada", code == 0
           and calls.read_text().split() == ["migrate_control_base.js"], calls.read_text())
+
+    # --redact-error-values (FILAS-Y-HUERFANOS, P2): la lógica se prueba en test_redact_error_values.js
+    calls.write_text("")
+    evals = Path(str(calls) + ".eval")
+    evals.write_text("")
+    code, out = run(proj, "--branch", "local", "--redact-error-values", api_key="", skip_mongo=False, extra_env=fake_env)
+    check("--redact-error-values sin --yes: solo su script, en la base de control, con APPLY false y el projectCode", code == 0
+          and calls.read_text().split() == ["redact_error_values.js"] and 'db.getSiblingDB("demo_dataFAST")' in evals.read_text()
+          and "const APPLY = false" in evals.read_text() and 'const PROJECT_CODE = "DEMO"' in evals.read_text()
+          and "SOLO CUENTA" in out and "3 documentos con valores: repite con --yes" in out, out[-600:] + evals.read_text())
+    check("y deja su registro", (proj / "dataFAST" / ".deploy" / "local" / "redact-error-values.json").exists())
+    evals.write_text("")
+    code, out = run(proj, "--branch", "local", "--redact-error-values", "--yes", api_key="", skip_mongo=False,
+                    extra_env={**fake_env, "FAKE_SKIPPED": "1"})
+    check("con --yes: APPLY true, y avisa de los que cambiaron mientras tanto", code == 0 and "const APPLY = true" in evals.read_text()
+          and "ESCRIBE (--yes)" in out and "1 documentos cambiaron mientras se limpiaban" in out, out[-500:])
+    code, out = run(proj, "--branch", "local", "--redact-error-values", "--dry-run", api_key="", skip_mongo=False, extra_env=fake_env)
+    check("--dry-run: no se conecta", code == 0 and "dry-run: no se conecta a MongoDB" in out, out[-300:])
 
 print("U. Un proyecto sin procesos (AJUSTES-PILOTO, P1)")
 with tempfile.TemporaryDirectory() as tmp:

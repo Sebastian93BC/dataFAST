@@ -8,6 +8,8 @@ Lo llama `dfa deploy` desde la raíz del proyecto, con el submódulo en .modules
         [--general] [--only process|mongo|test] [--process NOMBRE ...] [--module NOMBRE ...]
         [--skip-mongo] [--skip-check] [--allow-legacy] [--result ARCHIVO]
     python3 .modules/dataFAST/deploy/deploy.py --project . --migrate-control --from BASE [--yes]
+    python3 .modules/dataFAST/deploy/deploy.py --project . --redact-error-values [--yes]
+    python3 .modules/dataFAST/deploy/deploy.py --project . --check-n8n
 
 Un proyecto usa un n8n por ambiente y tres clases de base (N8N-MULTIPROYECTO):
   - la base de control, `dataFAST`: Datafastprocess, los logs y las métricas, con el projectCode de cada documento;
@@ -899,6 +901,37 @@ def migrate_control(cfg, from_db, apply):
     return report
 
 
+def redact_error_values(cfg, apply):
+    """--redact-error-values (FILAS-Y-HUERFANOS, P2): quita de la base de control del proyecto los valores rechazados
+    que el ErrorHandler guardaba antes de la decisión D30, en los logs y en errorsHistory de las métricas. Por defecto
+    solo cuenta; con --yes escribe. Solo documentos con el projectCode del proyecto; nunca borra un documento."""
+    print("==================================================")
+    print(f"  dataFAST — valores rechazados en la base de control  rama={cfg.branch}  proyecto={cfg.project_code}")
+    print(f"  {cfg.control_db}: Datafastoperationlogs (errorMessage, errorDetails, errorHistory) y "
+          f"Datafastprocessmetrics (errorsHistory)")
+    print(f"  {'ESCRIBE (--yes)' if apply else 'SOLO CUENTA: repite con --yes para limpiar'}; nunca imprime un valor "
+          f"ni borra un documento")
+    print("==================================================")
+    if cfg.dry_run:
+        print("  dry-run: no se conecta a MongoDB")
+        return {"dryRun": True}
+    cfg.require("mongo_uri")
+    script = Path(__file__).with_name("redact_error_values.js")
+    consts = f"const PROJECT_CODE = {json.dumps(cfg.project_code)}; const APPLY = {json.dumps(bool(apply))}; "
+    out = mongosh(cfg, script, consts)
+    print("\n".join(ln for ln in out.splitlines() if not ln.startswith("REDACT_REPORT ")).strip("\n"))
+    report = tagged_json(out, "REDACT_REPORT", script.name)
+    pending = sum(c.get("toChange", 0) for c in report.get("collections", {}).values())
+    skipped = sum(c.get("skippedConcurrent", 0) for c in report.get("collections", {}).values())
+    if not apply:
+        print("\n" + (f"{pending} documentos con valores: repite con --yes para limpiarlos." if pending
+                      else "Ningún documento con valores: no hay nada que limpiar."))
+    elif skipped:
+        cfg.alias_warnings.append(f"{skipped} documentos cambiaron mientras se limpiaban y no se tocaron: repite "
+                                  f"--redact-error-values --yes")
+    return report
+
+
 # ---------------------------------------------------------------- workflows
 
 def obsolete_generals(existing, generated):
@@ -1305,7 +1338,10 @@ def main(argv=None):
     ap.add_argument("--migrate-control", action="store_true",
                     help="copia a la base de control los Datafast* de la base vieja (--from); solo cuenta sin --yes; nunca borra")
     ap.add_argument("--from", dest="from_db", metavar="BASE", help="--migrate-control: la base vieja, con su nombre real")
-    ap.add_argument("--yes", action="store_true", help="--migrate-control: copia de verdad")
+    ap.add_argument("--yes", action="store_true", help="--migrate-control y --redact-error-values: escribe de verdad")
+    ap.add_argument("--redact-error-values", action="store_true",
+                    help="quita de la base de control los valores rechazados que el ErrorHandler guardaba antes (logs y "
+                         "métricas del proyecto); sin --yes solo cuenta. Lo ejecuta una persona")
     ap.add_argument("--force", action="store_true",
                     help="sube cada workflow aunque sea igual al de ese n8n (por defecto, lo que no cambió no se sube)")
     ap.add_argument("--check-n8n", action="store_true",
@@ -1341,6 +1377,15 @@ def main(argv=None):
             for w in sorted(set(cfg.alias_warnings)):
                 print(f"  AVISO: {w}")
             print(f"\nRegistro: {(cfg.out_dir / 'migrate-control.json').relative_to(cfg.project)}")
+            return 0
+        if args.redact_error_values:
+            ensure_deploy_dir(cfg)
+            ensure_ignored(cfg)
+            report = redact_error_values(cfg, args.yes)
+            (cfg.out_dir / "redact-error-values.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+            for w in sorted(set(cfg.alias_warnings)):
+                print(f"  AVISO: {w}")
+            print(f"\nRegistro: {(cfg.out_dir / 'redact-error-values.json').relative_to(cfg.project)}")
             return 0
         if args.check_n8n:
             cfg.require("api_url", "base_url", "api_key")

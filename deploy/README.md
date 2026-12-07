@@ -32,7 +32,7 @@ python3 .modules/dataFAST/deploy/deploy.py --project . --module <módulo>       
 python3 .modules/dataFAST/deploy/deploy.py --project .                            # todos los procesos
 ```
 
-Opciones: `--general`, `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only process|mongo|test`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`, y para la migración `--migrate-control --from BASE [--yes]`. `--force` sube cada workflow aunque sea igual al de ese n8n. `--check-n8n` solo comprueba ese n8n, sin subir nada (la API, los generales que ya no se generan y, con `dataFAST_check`, la credencial «n8n API» y `N8N_BASE_URL` desde dentro de n8n), y sale con 1 si algo no funcionará. `--env-template [--branch RAMA]` imprime el bloque de variables de dataFAST sin valores, con una `N8N_MONGO_CRED_ID_<BASE>` por base de los módulos; no lee el archivo de variables ([guía de configuración](../docs/guides/environment-configuration.md)). `--only general` es el nombre anterior de `--general` (avisa).
+Opciones: `--general`, `--branch RAMA` (por defecto, la rama actual), `--env-file ARCHIVO`, `--only process|mongo|test`, `--process NOMBRE`, `--module NOMBRE`, `--skip-mongo`, `--skip-check`, `--allow-legacy`, `--result ARCHIVO`, y para la migración `--migrate-control --from BASE [--yes]`. `--redact-error-values [--yes]` quita de la base de control los valores rechazados que el ErrorHandler guardaba antes (ver abajo). `--force` sube cada workflow aunque sea igual al de ese n8n. `--check-n8n` solo comprueba ese n8n, sin subir nada (la API, los generales que ya no se generan y, con `dataFAST_check`, la credencial «n8n API» y `N8N_BASE_URL` desde dentro de n8n), y sale con 1 si algo no funcionará. `--env-template [--branch RAMA]` imprime el bloque de variables de dataFAST sin valores, con una `N8N_MONGO_CRED_ID_<BASE>` por base de los módulos; no lee el archivo de variables ([guía de configuración](../docs/guides/environment-configuration.md)). `--only general` es el nombre anterior de `--general` (avisa).
 
 ### Los dos despliegues (plan `N8N-MULTIPROYECTO`)
 
@@ -107,6 +107,19 @@ Antes, genera solo lo que cambió: `node .modules/dataFAST/deploy/build/build_pr
 ### n8n con los nombres anteriores (`Sidis_*`)
 
 Si ese n8n todavía tiene workflows `Sidis_*` o `template_sidis_*`, el despliegue se niega: crearía duplicados en las mismas rutas de webhook. Procedimiento: [`docs/guides/migration-from-sidis.md`](../docs/guides/migration-from-sidis.md). `--allow-legacy` lo fuerza, solo si ya están inactivos.
+
+### Los valores rechazados por un validador (plan `FILAS-Y-HUERFANOS`)
+
+Desde `FILAS-Y-HUERFANOS` (decisión D30), el ErrorHandler no guarda el valor que un validador rechazó, porque con datos de un cliente puede ser un dato personal. En el log quedan el `_id`, el campo, la regla, la razón y el tipo, y `consideredValue` sale como `<omitido>` en `errorDetails`.
+
+Antes sí lo guardaba, en tres sitios:
+- `errorMessage` y `errorDetails` de `Datafastoperationlogs`;
+- su `errorHistory`, tras un reintento;
+- `errorsHistory` de `Datafastprocessmetrics`.
+
+`deploy.py --redact-error-values` los limpia en los documentos del `projectCode` del proyecto. Sin `--yes` solo cuenta; con `--yes` deja esos textos como los escribe hoy el ErrorHandler. No imprime ningún valor ni borra ningún documento, y no pisa un documento que cambie mientras tanto: lo cuenta y pide repetir. Escribe en la base de control del proyecto, así que lo ejecuta una persona.
+
+n8n también guarda el error con el valor en los datos de cada ejecución. Eso depende de su retención (`EXECUTIONS_DATA_PRUNE`, `EXECUTIONS_DATA_MAX_AGE`), no de dataFAST.
 
 ### La credencial de la API y la URL interna (plan `AVISOS-DESPLIEGUE`)
 
