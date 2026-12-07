@@ -818,16 +818,33 @@ def check_control_base(cfg, need_collections, mode="process"):
         raise DeployError(f"la base de control {cfg.control_db} todavía no tiene las colecciones de dataFAST: falta el despliegue "
                           f"general. Hazlo antes con --general (deploy/README.md).")
     print(f"  base de control {cfg.control_db}: de {cfg.project_code}, sin documentos de otros proyectos")
+    # FILAS-Y-HUERFANOS P3: blueprints de procesos que ya no están en src/. El orquestador de módulos lee todos los de su
+    # moduleName y los despacha a su webhookUrl: si se lanza ese módulo, esa etapa falla. Solo se avisa
+    known = project_process_names(cfg)
+    orphan_bp = [b for b in info.get("Datafastprocess", {}).get("blueprints", []) if b.get("processName") not in known]
+    if orphan_bp and known:
+        cfg.alias_warnings.append(
+            f"Datafastprocess de {cfg.control_db} tiene blueprints de procesos que ya no están en src/: "
+            + ", ".join(f"{b.get('processName')} (módulo {b.get('moduleName')}, etapa {_plain_int(b.get('moduleStage'))})"
+                        for b in orphan_bp)
+            + ". Si se lanza su módulo, el orquestador de módulos también los lanza: su ejecutor ya no se despliega "
+              "(inactivo o borrado), el despacho recibe un 404, el proceso queda FAILED y esa etapa falla. dataFAST no "
+              "los toca: bórralos a mano de Datafastprocess")
     # AVISOS-DESPLIEGUE P1: métricas que ya nadie escribe (sin blueprint y sin ser la copia de collection_management de
     # una base vigente), como el collection_management de antes de AJUSTES-PILOTO. Solo informa, en el general
     if mode == "general":
         current = {f"collection_management_{b}" for b in project_databases(cfg)}
-        stale = sorted(n for n in info.get("Datafastprocessmetrics", {}).get("withoutBlueprint", []) if n not in current)
+        stale = {n for n in info.get("Datafastprocessmetrics", {}).get("withoutBlueprint", []) if n not in current}
+        # FILAS-Y-HUERFANOS P3: las de un proceso borrado tienen blueprint (el que queda), pero tampoco las escribe nadie
+        gone = {b.get("processName") for b in orphan_bp} if known else set()
+        stale |= {n for n in info.get("Datafastprocessmetrics", {}).get("processNames", []) if n in gone}
+        stale = sorted(stale)
         if stale:
             cfg.alias_warnings.append(
-                f"Datafastprocessmetrics de {cfg.control_db} tiene documentos que ya no escribe nadie (sin blueprint ni copia "
-                f"de collection_management vigente): {', '.join(stale)}. No estorban: déjalos o bórralos a mano. "
-                f"collection_management es el de antes de AJUSTES-PILOTO (ahora collection_management_<base>)")
+                f"Datafastprocessmetrics de {cfg.control_db} tiene documentos que ya no escribe nadie (sin blueprint, de un "
+                f"proceso que ya no está en src/, o sin copia de collection_management vigente): {', '.join(stale)}. No estorban: déjalos o bórralos a mano"
+                + (". collection_management es el de antes de AJUSTES-PILOTO (ahora collection_management_<base>)"
+                   if "collection_management" in stale else ""))
 
 
 def deploy_mongo(cfg, mode, result):
@@ -1068,6 +1085,9 @@ def check_n8n(cfg):
     missing = sorted(n for n in generated if n not in {w.get("name") for w in existing})
     if missing:
         warnings.append("faltan en ese n8n workflows del despliegue general: " + ", ".join(missing) + ". Salen con --general")
+    orphans = orphan_project_workflows(existing, cfg.project_code, project_workflow_names(cfg) | generated)
+    if orphans:
+        warnings.append(orphan_workflows_warning(orphans))
     ok = True
     check_wf = next((w for w in existing if w.get("name") == CHECK_NAME), None)
     if check_wf is None:
@@ -1086,6 +1106,58 @@ def check_n8n(cfg):
         print(f"  AVISO: {w}")
     print("\n" + ("Todo en orden." if ok else "Hay algo que no funcionará (ver los avisos)."))
     return 0 if ok else 1
+
+
+def project_workflow_names(cfg):
+    """Nombres de todos los workflows que salen del proyecto: ejecutores y pruebas de cada proceso de src/, los de
+    dataFAST/workflows/ y el panel. Del proyecto entero, también con --process o --module (FILAS-Y-HUERFANOS, P3)."""
+    names = set()
+    files = [f for d in process_dirs(cfg) for sub in ("workflows", "test") for f in (d / "dataFAST" / sub).glob("*.json")]
+    files += list((cfg.project / "dataFAST" / "workflows").glob("*.json"))
+    for f in files:
+        try:
+            names.add(load_workflow(f, f.stem)["name"])
+        except Exception:  # noqa: BLE001 — un archivo roto lo señala el despliegue; aquí solo se buscan nombres
+            names.add(f.stem)
+    control = cfg.project / "dataFAST" / "control.json"
+    if control.exists():
+        names.add(load_workflow(control, f"{cfg.project.name}_control")["name"])
+    return names
+
+
+def orphan_project_workflows(existing, project_code, known, skip=()):
+    """Workflows <PROJECT_CODE>_* de ese n8n que no salen del proyecto: los de un proceso que ya no está en src/.
+    [(nombre, activo)]. Solo se avisa: no se desactivan ni se borran (FILAS-Y-HUERFANOS, P3)."""
+    prefix = f"{project_code}_"
+    return sorted((w.get("name"), bool(w.get("active"))) for w in existing
+                  if str(w.get("name", "")).startswith(prefix) and w.get("name") not in known and w.get("name") not in skip)
+
+
+def orphan_workflows_warning(orphans):
+    return ("ese n8n tiene workflows del proyecto que ya no salen de ningún proceso de src/ ni de dataFAST/workflows/ "
+            "(su proceso se borró o se renombró). No se tocan: desactívalos en n8n y bórralos cuando quieras: "
+            + ", ".join(f"{n} ({'activo' if a else 'inactivo'})" for n, a in orphans))
+
+
+def project_process_names(cfg):
+    """processName de los procesos de src/ (su dataFAST/Datafastprocess.json, que build_project.js genera)."""
+    names = set()
+    for d in process_dirs(cfg):
+        f = d / "dataFAST" / "Datafastprocess.json"
+        if not f.exists():
+            continue
+        try:
+            data = json.loads(f.read_text())
+        except ValueError:
+            continue
+        for doc in data if isinstance(data, list) else [data]:
+            if isinstance(doc, dict) and doc.get("processName"):
+                names.add(doc["processName"])
+    return names
+
+
+def _plain_int(v):
+    return v.get("$numberInt", v) if isinstance(v, dict) else v
 
 
 def obsolete_warning(obsolete):
@@ -1134,6 +1206,11 @@ def prepare_n8n(cfg, mode, only, items, warnings):
             obsolete = obsolete_generals(existing, {n for _, n, _, _ in items})
             if obsolete:
                 warnings.append(obsolete_warning(obsolete))
+        if mode == "process":
+            orphans = orphan_project_workflows(existing, cfg.project_code, project_workflow_names(cfg),
+                                               skip=set(old_exec) | set(old_test))
+            if orphans:
+                warnings.append(orphan_workflows_warning(orphans))
         if mode == "process" and only != "test":
             missing = [n for n in GENERAL_NAMES if n not in ids_by_name]
             if missing:

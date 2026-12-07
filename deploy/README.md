@@ -144,6 +144,18 @@ Al terminar, el despliegue general llama a `dataFAST_check` ([doc](../docs/workf
 
 `deploy.py --check-n8n` hace solo las comprobaciones. En ejecución, el log de un fallo en modo degradado dice el código: «Fallo (modo degradado: la API de n8n respondio 401; revisa la credencial n8n API)».
 
+### Lo que queda de un proceso que ya no está en `src/` (plan `FILAS-Y-HUERFANOS`)
+
+Borrar o renombrar un proceso en `src/` no quita nada de n8n ni de la base de control: el despliegue nunca borra. Avisa, sin tocar nada, de tres cosas:
+
+| Qué queda | Quién avisa | Qué pasa si se deja |
+| :--- | :--- | :--- |
+| Workflows `<PROJECT_CODE>_*` que no salen de ningún proceso de `src/` ni de `dataFAST/workflows/` (su ejecutor y sus pruebas), con su estado | El despliegue de procesos y `--check-n8n` | Nada de dataFAST los llama, salvo el blueprint de la fila siguiente |
+| Su blueprint en `Datafastprocess`, con su módulo y su etapa | El despliegue de procesos y el general | **Si se lanza su módulo, esa etapa falla.** El orquestador de módulos lanza todos los blueprints del módulo, y el despacho a un ejecutor inactivo o borrado recibe un 404 |
+| Sus métricas | El general, con las métricas que no escribe nadie | Nada |
+
+La comparación es con el proyecto entero, también con `--process` o `--module`. Los workflows de otro `PROJECT_CODE` y los que no siguen ese nombre no entran. Se quitan a mano: el blueprint, de `Datafastprocess`; los workflows, desactivándolos y borrándolos en n8n.
+
 ### Lo que el general ya no genera (plan `AVISOS-DESPLIEGUE`)
 
 El despliegue general **avisa, y no toca**, de lo que dataFAST dejó de generar. Desactivar o borrar es decisión de la persona: un workflow viejo puede recibir llamadas de algo ajeno a dataFAST.

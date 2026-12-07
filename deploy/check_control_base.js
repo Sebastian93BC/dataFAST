@@ -4,7 +4,9 @@
  * Lo ejecuta deploy/deploy.py con mongosh sobre la base de control (<prefijo>dataFAST), con PROJECT_CODE definido antes.
  * Solo lee. Por cada colección de control dice si existe y cuántos documentos tienen un projectCode distinto del del
  * proyecto (null: sin el campo, datos anteriores sin migrar). deploy.py se detiene si hay alguno. En las métricas,
- * además, los processName sin blueprint (withoutBlueprint), de los que el despliegue general avisa.
+ * además, los processName sin blueprint (withoutBlueprint), de los que el despliegue general avisa. Y los blueprints
+ * del proyecto (Datafastprocess.blueprints) y los processName de sus métricas, para avisar de los de un proceso que ya
+ * no está en src/ (FILAS-Y-HUERFANOS, P3).
  *
  * Salida: una línea "CONTROL_BASE {json}".
  */
@@ -31,5 +33,14 @@ if (out.Datafastprocessmetrics.exists) {
     { $sort: { _id: 1 } },
     { $limit: 50 },
   ]).toArray().map((d) => d._id);
+}
+// FILAS-Y-HUERFANOS P3: los blueprints del proyecto (deploy.py avisa de los que ya no tienen proceso en src/) y los
+// processName de sus métricas (las de un proceso borrado entran en el aviso de métricas que no escribe nadie)
+if (out.Datafastprocess.exists) {
+  out.Datafastprocess.blueprints = db.Datafastprocess.find({ projectCode: PROJECT_CODE }, { _id: 0, processName: 1, moduleName: 1, moduleStage: 1 })
+    .sort({ moduleName: 1, processName: 1 }).limit(500).toArray();
+}
+if (out.Datafastprocessmetrics.exists) {
+  out.Datafastprocessmetrics.processNames = db.Datafastprocessmetrics.distinct("processName", { projectCode: PROJECT_CODE });
 }
 print("CONTROL_BASE " + JSON.stringify(out));

@@ -977,6 +977,57 @@ with tempfile.TemporaryDirectory() as tmp:
           and "no tiene dataFAST_check" in out and "faltan en ese n8n workflows del despliegue general: dataFAST_check" in out, out[-600:])
     fake.stop()
 
+print("Y. Lo que queda de un proceso que ya no está en src/: solo aviso (FILAS-Y-HUERFANOS, P3)")
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url))
+    old = {"nodes": [], "connections": {}, "settings": {}}
+    fake.workflows["ORF1"] = {"name": "DEMO_REP_01_reconciliation_summary", "active": False, **old}
+    fake.workflows["ORF2"] = {"name": "DEMO_REP_01_reconciliation_summary_test_01_resume", "active": True, **old}
+    fake.workflows["AJENO"] = {"name": "Otro_workflow_del_cliente", "active": True, **old}
+    fake.workflows["OTROPC"] = {"name": "SB7_DMS_01_algo", "active": True, **old}
+    bindir = Path(tmp) / "bin"
+    bindir.mkdir()
+    (bindir / "mongosh").write_text(
+        "#!/usr/bin/env python3\nimport json, os, sys\n"
+        "name = os.path.basename(sys.argv[sys.argv.index('--file') + 1])\n"
+        "if name == 'check_control_base.js':\n"
+        "    out = {c: {'exists': True, 'others': []} for c in ['Datafastprocess', 'Datafastoperationlogs', 'Datafastprocessmetrics']}\n"
+        "    out['Datafastprocess']['blueprints'] = [{'processName': p, 'moduleName': m, 'moduleStage': s} for p, m, s in "
+        "[('01_base_demo', 'DMS', 1), ('02_resumen_demo', 'DMS', 2), ('03_compuesta_demo', 'DMS', 2), ('01_reconciliation_summary', 'REP', {'$numberInt': '1'})]]\n"
+        "    out['Datafastprocessmetrics']['withoutBlueprint'] = []\n"
+        "    out['Datafastprocessmetrics']['processNames'] = ['01_base_demo', '01_reconciliation_summary']\n"
+        "    print('CONTROL_BASE ' + json.dumps(out))\n"
+        "else:\n    print('ok')\n")
+    (bindir / "mongosh").chmod(0o755)
+    menv = {"PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "MONGODB_URI": "mongodb://127.0.0.1:9"}
+    code, out = run(proj, "--branch", "development", "--general", skip_mongo=False, extra_env=menv)
+    bp = next((l for l in out.splitlines() if "blueprints de procesos que ya no están en src/" in l), "")
+    check("el general avisa del blueprint sin proceso, con su módulo y etapa, y de que esa etapa falla", code == 0
+          and "01_reconciliation_summary (módulo REP, etapa 1)" in bp and "Si se lanza su módulo" in bp and "esa etapa falla" in bp
+          and "01_base_demo" not in bp and "bórralos a mano" in bp, bp or out[-1200:])
+    stale = next((l for l in out.splitlines() if "ya no escribe nadie" in l), "")
+    check("y su métrica entra en las que no escribe nadie (la de un proceso vigente no)", "01_reconciliation_summary" in stale
+          and "01_base_demo" not in stale, stale or out[-800:])
+    n0 = len(fake.calls)
+    code, out = run(proj, "--branch", "development", skip_mongo=False, extra_env=menv)
+    orf = next((l for l in out.splitlines() if "ya no salen de ningún proceso" in l), "")
+    check("el de procesos avisa de los workflows del proyecto sin proceso, con su estado", code == 0
+          and "DEMO_REP_01_reconciliation_summary (inactivo)" in orf and "DEMO_REP_01_reconciliation_summary_test_01_resume (activo)" in orf, orf or out[-1200:])
+    check("ni los del proyecto vigentes, ni los ajenos, ni los de otro PROJECT_CODE", "DEMO_DMS_" not in orf
+          and "Otro_workflow" not in orf and "SB7_" not in orf, orf)
+    check("y también avisa del blueprint", "01_reconciliation_summary (módulo REP, etapa 1)" in out, out[-1200:])
+    check("no los toca", not any(p.endswith(("/ORF1", "/ORF2", "/ORF1/activate", "/ORF2/deactivate")) or m == "DELETE" for m, p in fake.calls[n0:])
+          and fake.workflows["ORF2"]["active"] is True, [c for c in fake.calls[n0:] if "ORF" in c[1]])
+    code, out = run(proj, "--branch", "development", "--process", "01_base_demo", skip_mongo=False, extra_env=menv)
+    orf = next((l for l in out.splitlines() if "ya no salen de ningún proceso" in l), "")
+    check("con --process compara con el proyecto entero: los otros procesos no salen como huérfanos", code == 0
+          and "DEMO_REP_01_reconciliation_summary (inactivo)" in orf and "DEMO_DMS_02" not in orf, orf or out[-800:])
+    code, out = run(proj, "--branch", "development", "--check-n8n")
+    check("--check-n8n también los lista", "DEMO_REP_01_reconciliation_summary (inactivo)" in out and "DEMO_DMS_01" not in
+          next((l for l in out.splitlines() if "ya no salen" in l), ""), out[-800:])
+    fake.stop()
+
 check("los JSON versionados no cambian (repo y proyecto de prueba)", repo_hashes() == before)
 
 print(f"\n{total - fails}/{total} comprobaciones correctas")
