@@ -5,7 +5,7 @@
 > regeneracion. Para cambiar una descripcion, editar `collections/field-descriptions.json`
 > y correr `./collections/scripts/db.sh dict`.
 
-Generado el 2026-12-05 desde `collections/schemas/`.
+Generado el 2026-12-07 desde `collections/schemas/`.
 
 Sin snapshot disponible: no hay columna de ejemplos. Correr `db.sh inspect` para poblarla.
 
@@ -42,7 +42,7 @@ Maquina de estados en tiempo de ejecucion, una fila por operacion y lote.
 | `endTimestamp` | date \| null |  | — |  | Instante en que la operacion alcanzo un estado terminal. |
 | `errorMessage` | string \| null |  | — |  | Mensaje del ultimo fallo. |
 | `errorStacktrace` | string \| null |  | — |  | Traza del ultimo fallo. |
-| `errorDetails` | string \| null |  | — |  | Detalle del error que da MongoDB (code, codeName y errInfo: failingDocumentId y la regla del validador que no se cumplio), como texto JSON (las reglas pueden llevar claves con $). Lo escribe dataFAST_ErrorHandler cuando la ejecucion caida lo trae; el errorMessage resume el _id y la regla en una linea. Un reintento lo limpia y lo guarda en errorHistory. null si el error no trae detalle (AJUSTES-PILOTO, P11). |
+| `errorDetails` | string \| null |  | — |  | Detalle del error que da MongoDB (code, codeName y errInfo: failingDocumentId y la regla del validador que no se cumplio), como texto JSON (las reglas pueden llevar claves con $). Lo escribe dataFAST_ErrorHandler cuando la ejecucion caida lo trae; el errorMessage resume el _id y la regla en una linea. Un reintento lo limpia y lo guarda en errorHistory. Sin los valores rechazados: consideredValue y consideredValues salen como <omitido>, porque pueden ser datos personales del cliente; la fila se ve con deploy.py --find-rejected (FILAS-Y-HUERFANOS, P2). null si el error no trae detalle (AJUSTES-PILOTO, P11). |
 | `isSubOperation` | bool | **si** | — |  | true cuando la operacion se dividio en lotes paralelos (parallelBatchCount > 1). |
 | `n8nExecutionId` | string \| null |  | `ix_n8nExecutionId` |  | Id de ejecucion de n8n de la operacion. |
 | `n8nNodeNameOnError` | string \| null |  | — |  | Nodo de n8n donde se produjo el fallo. |

@@ -132,14 +132,30 @@ console.log("F. El detalle de MongoDB (errInfo) en el log (AJUSTES-PILOTO, P11)"
   const a = analyze(resp, trig);
   check("errorMessage: el de MongoDB, el _id del documento y la regla, en una línea", a.errorMessage === 'PlanExecutor error during aggregation :: caused by :: Document failed validation · documento _id "m1": faltan zz_obligatorio', a.errorMessage);
   const det = JSON.parse(a.errorDetails);
-  check("errorDetails: code, codeName y errInfo enteros, como texto JSON", det.code === 121 && det.codeName === "DocumentValidationFailure" && JSON.stringify(det.errInfo) === JSON.stringify(errInfo), a.errorDetails);
+  check("errorDetails: code, codeName y errInfo enteros, como texto JSON (sin valores: aquí no hay)", det.code === 121 && det.codeName === "DocumentValidationFailure" && JSON.stringify(det.errInfo) === JSON.stringify(errInfo), a.errorDetails);
   check("y sigue sellando por la clave de la operación", a.sealMode === "OPERATION_KEY" && a.sealQuery.processCustomId === "pc-1");
   // Una regla de tipo dentro de propiedades (forma de MongoDB 7 para bsonType)
   const typed = { failingDocumentId: { $oid: "65a" }, details: { operatorName: "$jsonSchema", schemaRulesNotSatisfied: [{ operatorName: "properties", propertiesNotSatisfied: [
     { propertyName: "amount", details: [{ operatorName: "bsonType", specifiedAs: { bsonType: "double" }, reason: "type did not match", consideredValue: "12", consideredType: "string" }] }] }] } };
   const r2 = api(ctx, "MongoDB_op"); r2.data.resultData.error = { message: "Document failed validation", code: 121, errInfo: typed };
   const b = analyze(r2, trig);
-  check("regla de tipo: campo, regla, motivo y valor", b.errorMessage.endsWith(' · documento _id {"$oid":"65a"}: amount: bsonType {"bsonType":"double"} (type did not match, valor "12", tipo string)'), b.errorMessage);
+  check("regla de tipo: campo, regla, motivo y tipo, sin el valor (FILAS-Y-HUERFANOS P2)", b.errorMessage.endsWith(' · documento _id {"$oid":"65a"}: amount: bsonType {"bsonType":"double"} (type did not match, tipo string)'), b.errorMessage);
+  const bd = JSON.parse(b.errorDetails);
+  const rule = bd.errInfo.details.schemaRulesNotSatisfied[0].propertiesNotSatisfied[0].details[0];
+  check("errorDetails: el valor rechazado sale como <omitido>, con la regla, el motivo y el tipo", rule.consideredValue === "<omitido>" && rule.consideredType === "string"
+        && rule.reason === "type did not match" && JSON.stringify(rule.specifiedAs) === '{"bsonType":"double"}', JSON.stringify(rule));
+  // Un valor con forma de dato personal no aparece en ningún texto que llega a la base de control
+  const pii = { failingDocumentId: { $oid: "65b" }, details: { operatorName: "$jsonSchema", schemaRulesNotSatisfied: [
+    { operatorName: "properties", propertiesNotSatisfied: [{ propertyName: "rif", details: [{ operatorName: "pattern", specifiedAs: { pattern: "^J" }, reason: "regular expression did not match", consideredValue: "V-12345678-PERSONA" }] }] },
+    { operatorName: "enum", specifiedAs: { enum: ["A"] }, reason: "value was not found in enum", consideredValues: ["correo@persona.example"] }] } };
+  const r3 = api(ctx, "MongoDB_op"); r3.data.resultData.error = { message: "Document failed validation", code: 121, errInfo: pii };
+  const c3 = analyze(r3, trig);
+  const seal3 = new Function("$input", "$", "$workflow", node("Code_BuildSeal").parameters.jsCode)({ all: () => [{ json: { _id: "a1" } }] }, () => ({ first: () => ({ json: { ...c3, timestamp: "2026-12-07T00:00:00.000Z" } }) }), { name: "dataFAST_ErrorHandler" });
+  const metricMsg = node("MongoDB_UpdateMetricsFailed").parameters.query.includes("$('Code_AnalyzeExecution').all()[0].json.errorMessage");
+  const all3 = c3.errorMessage + c3.errorDetails + JSON.stringify(seal3);
+  check("ni el errorMessage ni el errorDetails ni lo que sella llevan los valores (consideredValue y consideredValues)", !/12345678|PERSONA|correo@persona/.test(all3)
+        && /rif: pattern/.test(c3.errorMessage) && JSON.parse(c3.errorDetails).errInfo.details.schemaRulesNotSatisfied[1].consideredValues === "<omitido>", all3);
+  check("errorsHistory de la métrica copia ese mismo errorMessage, así que tampoco lleva el valor", metricMsg);
   const plain = analyze(api(ctx, "X"));
   check("un error sin errInfo: errorMessage igual y errorDetails null", plain.errorMessage === "boom" && plain.errorDetails === null);
   const deg = analyze({ error: { message: "refused" } }, trigger({ execution: { id: "60667", error: { message: "Document failed validation", errInfo } } }));

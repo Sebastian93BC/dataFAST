@@ -61,7 +61,7 @@
     "n8nParentExecutionId": "Id de ejecucion de n8n del padre que la invoco.",
     "n8nProcessExecutionId": "Id de ejecucion de n8n del proceso (dataFAST) que la expandio.",
     "n8nNodeNameOnError": "Nodo de n8n donde se produjo el fallo.",
-    "errorDetails": "Detalle del error que da MongoDB (code, codeName y errInfo: failingDocumentId y la regla del validador que no se cumplio), como texto JSON (las reglas pueden llevar claves con $). Lo escribe dataFAST_ErrorHandler cuando la ejecucion caida lo trae; el errorMessage resume el _id y la regla en una linea. Un reintento lo limpia y lo guarda en errorHistory. null si el error no trae detalle (AJUSTES-PILOTO, P11).",
+    "errorDetails": "Detalle del error que da MongoDB (code, codeName y errInfo: failingDocumentId y la regla del validador que no se cumplio), como texto JSON (las reglas pueden llevar claves con $). Lo escribe dataFAST_ErrorHandler cuando la ejecucion caida lo trae; el errorMessage resume el _id y la regla en una linea. Un reintento lo limpia y lo guarda en errorHistory. Sin los valores rechazados: consideredValue y consideredValues salen como <omitido>, porque pueden ser datos personales del cliente; la fila se ve con deploy.py --find-rejected (FILAS-Y-HUERFANOS, P2). null si el error no trae detalle (AJUSTES-PILOTO, P11).",
     "database": "Base operativa (nombre logico, sin el prefijo de local) en la que trabaja la operacion. Hoy solo la escribe dataFAST_collection_management_<base>, en el log del controller y en los delete_*: distingue las copias de cada base (AJUSTES-PILOTO, P10). null en el JSON versionado sin desplegar; ausente en los logs de dataFAST, batch y little."
   },
 
