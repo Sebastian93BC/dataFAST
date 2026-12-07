@@ -113,8 +113,10 @@ Si ese n8n todavía tiene workflows `Sidis_*` o `template_sidis_*`, el despliegu
 Cuando un validador rechaza un documento, MongoDB da su `_id` y la regla, no el documento. En una salida agregada, como un `$group` con `$merge` por otra clave, MongoDB genera ese `_id` al insertar: no existe en ninguna colección y no lleva a la fila de origen. Por eso el `errorMessage` del log termina con la orden que muestra las filas, ya rellenada:
 
 ```
-… · filas: deploy.py --find-rejected --process 03_compuesta_demo --operation 01_convierte --date 2026-03-07
+… · filas: python3 .modules/dataFAST/deploy/deploy.py --find-rejected --process 03_compuesta_demo --operation 01_convierte --date 2026-03-07
 ```
+
+Se pega tal cual desde la raíz del proyecto: `--project` y `--branch` toman la carpeta y la rama de git actuales. Si el fallo fue en otro ambiente, añade `--branch`.
 
 `--find-rejected` repite la operación como el ejecutor, en la base operativa del proceso y sin escribir:
 - usa `D` = la fecha;

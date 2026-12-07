@@ -162,7 +162,7 @@ console.log("F. El detalle de MongoDB (errInfo) en el log (AJUSTES-PILOTO, P11)"
   const r4 = api(full, "MongoDB_01_agrega"); r4.data.resultData.error = { message: "Document failed validation", code: 121, errInfo: typed };
   const h4 = analyze(r4, trig);
   check("fallo por validador en un ejecutor: termina con la orden de --find-rejected", h4.errorMessage.endsWith(
-    " · filas: deploy.py --find-rejected --process 02_merchants --operation 01_agrega --date 2026-12-06") && /tipo string\) · filas:/.test(h4.errorMessage), h4.errorMessage);
+    " · filas: python3 .modules/dataFAST/deploy/deploy.py --find-rejected --process 02_merchants --operation 01_agrega --date 2026-12-06") && /tipo string\) · filas:/.test(h4.errorMessage), h4.errorMessage);
   const r5 = api(full, "MongoDB_01_agrega"); r5.data.resultData.error = { message: "E11000 duplicate key", code: 11000, errInfo: { x: 1 } };
   check("otro error de MongoDB con errInfo: sin la orden", !/find-rejected/.test(analyze(r5, trig).errorMessage));
   const r6 = api({ Webhook_ReceiveBatch: { body: { processName: "02_merchants" } } }, "MongoDB_x"); r6.data.resultData.error = { message: "Document failed validation", code: 121, errInfo: typed };
