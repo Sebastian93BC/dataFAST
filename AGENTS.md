@@ -27,6 +27,8 @@ node deploy/build/build_project.js --project <root> [--check]   # blueprint.csv 
 python3 deploy/deploy.py --project <root> --general [--branch B] [--dry-run]   # general deploy (once per env and dataFAST version)
 python3 deploy/deploy.py --project <root> [--module M|--process P] [--dry-run]  # process deploy via the n8n API (copies in dataFAST/.deploy/, never git)
 python3 deploy/deploy.py --project <root> --migrate-control --from <old db> [--yes]   # copy old control data (a person runs it against a project db)
+python3 deploy/deploy.py --project <root> --find-rejected --process P --operation OP --date D   # rows a validator rejects (read-only; a person runs it: it prints operational data)
+python3 deploy/deploy.py --project <root> --redact-error-values [--yes]   # strip rejected values stored in control logs/metrics before D30 (a person runs it)
 node tests/offline/test_dfa_build_project.js && python3 -I tests/offline/test_dfa_deploy.py && python3 -I tests/offline/test_db_sh.py   # offline tests (fake n8n, fake mongosh)
 python3 tests/deploy_local.py [deploy.py args]   # deploy tests/proyecto_dfa to the local n8n with the repo env file (never read or name that file yourself)
 node deploy/build/layout_workflows.js [--report] <workflow.json>...   # tidy the n8n canvas (positions only)

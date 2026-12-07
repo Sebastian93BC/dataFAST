@@ -1,6 +1,6 @@
 # Plan: la fila de un fallo por validador, los valores en la base de control y lo que quedó de un proceso borrado (`FILAS-Y-HUERFANOS`)
 
-`ID: FILAS-Y-HUERFANOS` | `Estado: En Progreso (aprobado el 2026-12-07, con las decisiones y la corrección del §3)` | `Creado: 2026-12-07`
+`ID: FILAS-Y-HUERFANOS` | `Estado: Completado (aprobado el 2026-12-07, con las decisiones y la corrección del §3; walkthrough en ../walkthroughs/2026-12-07-filas-y-huerfanos_walkthrough.md)` | `Creado: 2026-12-07`
 
 ## 1. Contexto
 
