@@ -6,7 +6,7 @@ Lo llama `dfa deploy` desde la raíz del proyecto, con el submódulo en .modules
 
     python3 .modules/dataFAST/deploy/deploy.py --project . [--branch RAMA] [--dry-run]
         [--general] [--only process|mongo|test] [--process NOMBRE ...] [--module NOMBRE ...]
-        [--skip-mongo] [--skip-check] [--allow-legacy] [--result ARCHIVO]
+        [--skip-mongo] [--skip-check] [--allow-legacy] [--result ARCHIVO] [--secrets-fd N]
     python3 .modules/dataFAST/deploy/deploy.py --project . --migrate-control --from BASE [--yes]
     python3 .modules/dataFAST/deploy/deploy.py --project . --redact-error-values [--yes]
     python3 .modules/dataFAST/deploy/deploy.py --project . --find-rejected --process P --operation OP --date AAAA-MM-DD [--fields A,B]
@@ -49,9 +49,10 @@ Orden: 0. lo generado está al día (build_project.js --check); 1. comprobacione
 (deploy-result.json, el último despliegue, y workflow-ids.json, los IDs acumulados).
 
 Variables: docs/guides/environment-configuration.md (plantilla copiable: .env.example del módulo). Precedencia:
-variable de entorno > <RAMA>__VAR del .env > VAR del .env. Los secretos (N8N_API_KEY, MONGODB_URI) pueden venir del
-entorno (lo que hace `dfa`) o del .env del proyecto SOLO si ese .env está ignorado por git; si está versionado y los
-contiene, se aborta.
+variable de entorno > <RAMA>__VAR del .env > VAR del .env. Los secretos (N8N_API_KEY, MONGODB_URI) pueden venir de un
+descriptor heredado (--secrets-fd N: un objeto JSON, SECRETOS-FD; gana a los demás), del entorno o del .env del proyecto
+SOLO si ese .env está ignorado por git; si está versionado y los contiene, se aborta. En un proyecto de la plantilla,
+nunca del .env (T30).
 
 Las copias parcheadas se escriben en dataFAST/.deploy/<rama>/, que se ignora sola (un .gitignore con «*»).
 Ningún valor secreto se imprime ni se escribe en disco. Tampoco va en los argumentos ni en el entorno de un proceso
@@ -182,6 +183,53 @@ def run_child(cmd, **kw):
     return subprocess.run(cmd, **kw)
 
 
+# Lo que acepta --secrets-fd (SECRETOS-FD): los nombres actuales, no el antiguo DATAFAST_MONGO_URI
+FD_SECRETS = ("N8N_API_KEY", "MONGODB_URI")
+
+
+def read_secrets_fd(fd):
+    """Los secretos de un descriptor heredado (SECRETOS-FD, D31): un objeto JSON con N8N_API_KEY y/o MONGODB_URI. Se lee
+    una vez y se cierra. Ni el entorno ni los argumentos de deploy.py los llevan, así que otro proceso del mismo usuario
+    no los ve con ps ni en el entorno de arranque. Los errores nombran la clave, nunca el valor."""
+    where = f"--secrets-fd {fd}"
+    if fd in (1, 2):
+        raise DeployError(f"{where}: 1 y 2 son la salida del proceso; pasa los secretos por otro descriptor (0, la "
+                          f"entrada estándar, o uno heredado como el 3).")
+    chunks = []
+    try:
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    except OSError:
+        raise DeployError(f"{where}: ese descriptor no está abierto en deploy.py. Quien lo lanza tiene que heredárselo "
+                          f"(pass_fds en Python, o 3<… en el shell).")
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    try:
+        data = json.loads(b"".join(chunks).decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        raise DeployError(f'{where}: no es un objeto JSON (se espera {{"N8N_API_KEY": …, "MONGODB_URI": …}}); su '
+                          f"contenido no se muestra.")
+    unknown = [k for k in data if k not in FD_SECRETS]
+    if unknown:
+        # Solo se nombra lo que parece un nombre de variable: una clave mal formada podría ser un valor pegado
+        named = sorted(k for k in unknown if re.match(r"^[A-Z][A-Z0-9_]{0,63}$", k))
+        others = len(unknown) - len(named)
+        parts = named + ([f"{others} que no {'es un nombre' if others == 1 else 'son nombres'} de variable"] if others else [])
+        raise DeployError(f"{where}: no se aceptan estas claves: {', '.join(parts)}. Solo {' y '.join(FD_SECRETS)}.")
+    bad = sorted(k for k, v in data.items() if not isinstance(v, str) or not v)
+    if bad:
+        raise DeployError(f"{where}: {', '.join(bad)} tiene que ser un texto no vacío.")
+    return data
+
+
 def env_file_is_ignored(path):
     """True si el .env no se versiona: está ignorado por git, o el proyecto no es un repositorio git."""
     if git(path.parent, "rev-parse", "--is-inside-work-tree") != "true":
@@ -239,8 +287,9 @@ def git(cwd, *args):
 
 
 class Config:
-    def __init__(self, project, branch, dry_run, env_file=None):
+    def __init__(self, project, branch, dry_run, env_file=None, fd_secrets=None):
         self.project = project
+        fd_secrets = fd_secrets or {}
         self.branch = branch or git(project, "rev-parse", "--abbrev-ref", "HEAD")
         if not self.branch or self.branch == "HEAD":
             raise DeployError("no se pudo saber la rama del proyecto: pásala con --branch.")
@@ -257,9 +306,18 @@ class Config:
             self.alias_warnings.append(
                 f"{self.env_file.name}: se ignoran {', '.join(ignored)} (proyecto de la plantilla: los secretos llegan "
                 f"solo como variables de entorno, desde dfa). Quítalos de ese archivo.")
-        file_secrets = [k for k in ignored if not os.environ.get(k)] if not self.from_template else []
+        file_secrets = ([k for k in ignored if not os.environ.get(k) and k not in fd_secrets]
+                        if not self.from_template else [])
+        # Un secreto que llega por --secrets-fd gana al entorno y al archivo; si también está ahí, se avisa por su nombre
+        for k in sorted(fd_secrets):
+            also = [w for w, src in (("como variable de entorno", os.environ), (f"en {self.env_file.name}", file_env))
+                    if src.get(k) or (ALIASES.get(k) and src.get(ALIASES[k]))]
+            if also:
+                self.alias_warnings.append(f"{k} llega por --secrets-fd y también {' y '.join(also)}: se usa el del descriptor.")
 
         def get(k, default=""):
+            if fd_secrets.get(k):
+                return fd_secrets[k]
             v = os.environ.get(k) or file_env.get(k)
             old = ALIASES.get(k)
             if not v and old and (os.environ.get(old) or file_env.get(old)):
@@ -273,7 +331,7 @@ class Config:
         self.mongo_uri = self.get("MONGODB_URI")
         used_secrets = {"N8N_API_KEY"} | ({"MONGODB_URI", "DATAFAST_MONGO_URI"} if self.mongo_uri else set())
         both = os.environ.get("DATAFAST_MONGO_URI") or file_env.get("DATAFAST_MONGO_URI")
-        if both and (os.environ.get("MONGODB_URI") or file_env.get("MONGODB_URI")):
+        if both and (fd_secrets.get("MONGODB_URI") or os.environ.get("MONGODB_URI") or file_env.get("MONGODB_URI")):
             self.alias_warnings.append("DATAFAST_MONGO_URI ya no se usa y se ignora: la base de control está en el clúster de MONGODB_URI")
         for old, why in RETIRED.items():
             if os.environ.get(old) or file_env.get(old):
@@ -309,7 +367,7 @@ class Config:
                   "mongo_uri": "MONGODB_URI"}
         if missing:
             secret = any(n in ("api_key", "mongo_uri") for n in missing)
-            hint = (" — proyecto de la plantilla: los secretos van como variables de entorno (dfa)"
+            hint = (" — proyecto de la plantilla: los secretos llegan de dfa, por --secrets-fd o como variables de entorno"
                     if secret and self.from_template else "")
             raise DeployError("faltan: " + ", ".join(labels[n] for n in missing) + hint
                               + " (ver docs/guides/environment-configuration.md)")
@@ -1513,10 +1571,21 @@ def main(argv=None):
     ap.add_argument("--check-n8n", action="store_true",
                     help="solo comprueba ese n8n, sin subir nada: la API, los generales que ya no se generan y, con "
                          "dataFAST_check, la credencial de la API de n8n y N8N_BASE_URL desde dentro de n8n")
+    ap.add_argument("--secrets-fd", type=int, metavar="N",
+                    help="lee N8N_API_KEY y/o MONGODB_URI de este descriptor heredado, como un objeto JSON, y lo cierra; "
+                         "gana al entorno y al archivo de variables (lo usa dfa: así no van en el entorno de deploy.py)")
     ap.add_argument("--env-template", action="store_true",
                     help="imprime el bloque de variables de dataFAST sin valores, con las bases que declaran los módulos "
                          "(sin --branch, las cuatro ramas); no lee el archivo de variables ni secretos")
     args = ap.parse_args(argv)
+    fd_secrets = {}
+    if args.secrets_fd is not None:
+        # Se lee y se cierra antes que nada, también si la orden no los usa: el descriptor no queda abierto
+        try:
+            fd_secrets = read_secrets_fd(args.secrets_fd)
+        except DeployError as e:
+            print(f"ERROR: {e}", file=sys.stderr)
+            return 1
 
     if args.env_template:
         project = Path(args.project).resolve()
@@ -1531,7 +1600,7 @@ def main(argv=None):
 
     started = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     try:
-        cfg = Config(Path(args.project).resolve(), args.branch, args.dry_run, args.env_file)
+        cfg = Config(Path(args.project).resolve(), args.branch, args.dry_run, args.env_file, fd_secrets)
         cfg.check_databases()
         cfg.allow_legacy = args.allow_legacy
         cfg.force = args.force
