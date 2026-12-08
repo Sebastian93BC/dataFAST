@@ -1028,6 +1028,132 @@ with tempfile.TemporaryDirectory() as tmp:
           next((l for l in out.splitlines() if "ya no salen" in l), ""), out[-800:])
     fake.stop()
 
+print("Z. Los secretos no van en los argumentos ni en el entorno de un proceso (SECRETOS-FD)")
+SECRET_PW = "pw-zeta-inventada-9"
+SECRET_URI = f"mongodb://dfa-user:{SECRET_PW}@127.0.0.1:9/?authSource=admin"
+
+
+def run_fd(proj, payload, *args, extra_env=None, fd=None):
+    """deploy.py con --secrets-fd: el JSON por una tubería heredada (o por la entrada estándar, con fd=0), como dfa."""
+    env = clean_env()
+    env.update(extra_env or {})
+    cmd = [sys.executable, "-I", str(DEPLOY), "--project", str(proj)]
+    if fd == 0:
+        r = subprocess.run(cmd + ["--secrets-fd", "0", *args], input=payload, capture_output=True, text=True, env=env)
+        return r.returncode, r.stdout + r.stderr
+    read_fd, write_fd = os.pipe()
+    os.write(write_fd, payload.encode())
+    os.close(write_fd)
+    try:
+        r = subprocess.run(cmd + ["--secrets-fd", str(read_fd if fd is None else fd), *args], capture_output=True, text=True,
+                           env=env, pass_fds=(read_fd,))
+    finally:
+        os.close(read_fd)
+    return r.returncode, r.stdout + r.stderr
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    fake = FakeN8n()
+    proj = make_project(tmp, ENV.format(url=fake.url))
+    bindir = Path(tmp) / "bin"
+    bindir.mkdir()
+    spy = Path(tmp) / "spy.jsonl"
+    # mongosh falso: lee la URI del descriptor que nombra su --eval, como el real, y apunta argumentos, entorno y lo leído
+    (bindir / "mongosh").write_text(
+        "#!/usr/bin/env python3\nimport json, os, re, sys\n"
+        "ev = sys.argv[sys.argv.index('--eval') + 1]\n"
+        "m = re.search(r'readFileSync\\((\\d+)', ev)\n"
+        "got = os.read(int(m.group(1)), 65536).decode() if m else None\n"
+        f"open({str(spy)!r}, 'a').write(json.dumps({{'tool': 'mongosh', 'argv': sys.argv, 'env': dict(os.environ), 'uri': got}}) + '\\n')\n"
+        "name = os.path.basename(sys.argv[sys.argv.index('--file') + 1])\n"
+        "if name == 'check_control_base.js':\n"
+        "    print('CONTROL_BASE ' + json.dumps({c: {'exists': True, 'others': []} for c in "
+        "['Datafastprocess', 'Datafastoperationlogs', 'Datafastprocessmetrics']}))\n"
+        "else:\n    print('ok')\n")
+    # node y git envoltorios: apuntan su entorno y ejecutan el real
+    for tool in ("node", "git"):
+        real = shutil.which(tool)
+        (bindir / tool).write_text(
+            "#!/usr/bin/env python3\nimport json, os, sys\n"
+            f"open({str(spy)!r}, 'a').write(json.dumps({{'tool': {tool!r}, 'argv': sys.argv, 'env': dict(os.environ)}}) + '\\n')\n"
+            f"os.execv({real!r}, [{real!r}] + sys.argv[1:])\n")
+    for f in bindir.iterdir():
+        f.chmod(0o755)
+    path_env = {"PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}"}
+
+    def spied():
+        calls = [json.loads(l) for l in spy.read_text().splitlines()] if spy.exists() else []
+        spy.write_text("")
+        return calls
+
+    def leaks(calls, *secrets):
+        """Llamadas cuyo argumento o entorno lleva un secreto (o un nombre de secreto en el entorno)."""
+        return [c["tool"] for c in calls if any(s in a for s in secrets for a in c["argv"])
+                or any(s in v for s in secrets for v in c["env"].values())
+                or any(k in ("N8N_API_KEY", "MONGODB_URI", "DATAFAST_MONGO_URI") or k.endswith("__MONGODB_URI") for k in c["env"])]
+
+    # Los secretos en el entorno de deploy.py (la vía de siempre): no pasan a ningún hijo
+    code, out = run(proj, "--branch", "development", "--general", skip_mongo=False,
+                    extra_env={**path_env, "MONGODB_URI": SECRET_URI, "LOCAL__MONGODB_URI": SECRET_URI})
+    calls = spied()
+    mongo = [c for c in calls if c["tool"] == "mongosh"]
+    check("con los secretos en el entorno: despliega", code == 0 and len(fake.workflows) == len(GENERALS), out[-400:])
+    check("mongosh recibe la URI por el descriptor que lee su --eval, y arranca sin conexión", mongo
+          and all(c["uri"] == SECRET_URI and "--nodb" in c["argv"] for c in mongo), [(c["uri"], c["argv"][1:3]) for c in mongo])
+    check("ni mongosh, ni node, ni git llevan un secreto en sus argumentos o su entorno",
+          not leaks(calls, SECRET_PW, API_KEY) and {"mongosh", "node", "git"} <= {c["tool"] for c in calls},
+          (leaks(calls, SECRET_PW, API_KEY), sorted({c["tool"] for c in calls})))
+    check("y la salida no los muestra", SECRET_PW not in out and API_KEY not in out)
+    code, out = run(proj, "--branch", "development", skip_mongo=False, extra_env={**path_env, "MONGODB_URI": SECRET_URI})
+    calls = spied()
+    check("el de procesos: tampoco, con el node de build_project.js --check incluido", code == 0
+          and any("--check" in c["argv"] for c in calls if c["tool"] == "node") and not leaks(calls, SECRET_PW, API_KEY),
+          (code, leaks(calls, SECRET_PW, API_KEY), out[-300:]))
+
+    # --secrets-fd: deploy.py arranca sin secretos en el entorno
+    both = json.dumps({"N8N_API_KEY": API_KEY, "MONGODB_URI": SECRET_URI})
+    n0 = len(fake.workflows)
+    code, out = run_fd(proj, both, "--branch", "development", "--general", "--force", extra_env=path_env)
+    calls = spied()
+    check("--secrets-fd con el entorno vacío de secretos: despliega con la key y la URI del descriptor", code == 0
+          and fake.workflows and all(c["uri"] == SECRET_URI for c in calls if c["tool"] == "mongosh")
+          and any(c["tool"] == "mongosh" for c in calls), out[-400:])
+    check("y ningún hijo los lleva", not leaks(calls, SECRET_PW, API_KEY) and SECRET_PW not in out and API_KEY not in out)
+    code, out = run_fd(proj, both, "--branch", "development", "--general", extra_env={**path_env, "N8N_API_KEY": "otra-clave",
+                                                                                         "MONGODB_URI": "mongodb://127.0.0.1:8"})
+    calls = spied()
+    warn = next((l for l in out.splitlines() if "llega por --secrets-fd" in l), "")
+    check("si también están en el entorno, gana el descriptor", code == 0
+          and all(c["uri"] == SECRET_URI for c in calls if c["tool"] == "mongosh"), out[-400:])
+    check("y avisa nombrando solo la variable", "MONGODB_URI llega por --secrets-fd y también como variable de entorno" in out
+          and "N8N_API_KEY llega por --secrets-fd" in out and "otra-clave" not in out and "127.0.0.1:8" not in out, warn or out[-400:])
+    code, out = run_fd(proj, json.dumps({"N8N_API_KEY": API_KEY}), "--branch", "development", "--only", "general", "--skip-mongo",
+                       extra_env=path_env, fd=0)
+    check("también por la entrada estándar (--secrets-fd 0)", code == 0, out[-300:])
+    for label, payload, expect in [
+        ("no es JSON", f"MONGODB_URI={SECRET_URI}", "no es un objeto JSON"),
+        ("una lista", json.dumps([SECRET_URI]), "no es un objeto JSON"),
+        ("claves que no se aceptan: nombra la que parece variable, no la que parece un valor",
+         json.dumps({"MONGODB_URI": SECRET_URI, "OTRA": "x", SECRET_URI: "y"}), "no se aceptan estas claves: OTRA, 1 que no es un nombre de variable"),
+        ("DATAFAST_MONGO_URI no se acepta por aquí", json.dumps({"DATAFAST_MONGO_URI": SECRET_URI}), "DATAFAST_MONGO_URI"),
+        ("valor que no es texto", json.dumps({"MONGODB_URI": 5}), "MONGODB_URI tiene que ser un texto no vacío"),
+    ]:
+        code, out = run_fd(proj, payload, "--branch", "development", "--general", extra_env=path_env)
+        check(f"--secrets-fd, {label}: error sin el valor", code == 1 and expect in out and SECRET_PW not in out, out[-300:])
+    code, out = run_fd(proj, both, "--branch", "development", "--general", extra_env=path_env, fd=97)
+    check("--secrets-fd con un descriptor que no está abierto: error claro", code == 1 and "no está abierto" in out, out[-300:])
+    check("y en esos errores no se llamó a nada", not any(c["tool"] == "mongosh" for c in spied()))
+
+    # Proyecto de la plantilla (T30): los secretos nunca del archivo, pero sí del descriptor
+    (proj / ".copier-answers.yml").write_text("_src_path: template-data-flow-automation\nproject_code: DEMO\n")
+    code, out = run(proj, "--branch", "development", "--general", api_key="", skip_mongo=False, extra_env=path_env)
+    check("plantilla sin secretos: el mensaje nombra --secrets-fd", code == 1 and "--secrets-fd" in out, out[-300:])
+    code, out = run_fd(proj, both, "--branch", "development", "--general", extra_env=path_env)
+    calls = spied()
+    check("plantilla con --secrets-fd: despliega", code == 0 and all(c["uri"] == SECRET_URI for c in calls if c["tool"] == "mongosh")
+          and not leaks(calls, SECRET_PW, API_KEY), out[-400:])
+    fake.stop()
+
 check("los JSON versionados no cambian (repo y proyecto de prueba)", repo_hashes() == before)
 
 print(f"\n{total - fails}/{total} comprobaciones correctas")

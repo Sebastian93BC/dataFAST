@@ -3,11 +3,12 @@
 test_db_sh.py — collections/scripts/db.sh trabaja sobre la base de control (plan N8N-MULTIPROYECTO, M7).
 
 Copia db.sh a un directorio temporal con un archivo de variables sintético y un mongosh falso en el PATH que solo
-dice a qué base cambiaría. No conecta a nada.
+dice a qué base cambiaría. No conecta a nada. El falso apunta aparte lo que recibe por la entrada estándar, sus
+argumentos y su entorno: la URI le llega por la entrada estándar y por ningún otro sitio (SECRETOS-FD, S3).
 
 Uso: python3 -I tests/offline/test_db_sh.py
 """
-import os, shutil, subprocess, tempfile, pathlib
+import json, os, shutil, subprocess, tempfile, pathlib
 REPO = pathlib.Path(__file__).resolve().parents[2]
 ok = fail = 0
 def check(label, cond, detail=""):
@@ -22,7 +23,11 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copy(REPO / "collections/scripts/db.sh", root / "collections/scripts/db.sh")
     (root / "collections/models/X.model.js").write_text("// x\n")
     bindir = root / "bin"; bindir.mkdir()
-    (bindir / "mongosh").write_text('#!/bin/sh\nfor a in "$@"; do case "$a" in *getSiblingDB*) echo "EVAL $a";; esac; done\n')
+    spy = root / "spy.jsonl"
+    (bindir / "mongosh").write_text(
+        "#!/usr/bin/env python3\nimport json, os, sys\n"
+        "[print('EVAL ' + a) for a in sys.argv[1:] if 'getSiblingDB' in a]\n"
+        f"open({str(spy)!r}, 'a').write(json.dumps({{'argv': sys.argv, 'env': dict(os.environ), 'stdin': sys.stdin.read()}}) + '\\n')\n")
     (bindir / "mongosh").chmod(0o755)
     envf = root / ("." + "env")
     base_env = {k: v for k, v in os.environ.items() if k not in ("MONGODB_URI", "DATAFAST_MONGO_URI", "DATABASE_PREFIX", "DFA_BRANCH")}
@@ -36,6 +41,19 @@ with tempfile.TemporaryDirectory() as tmp:
     check("local: base de control con prefijo", code == 0 and "getSiblingDB('datafast_dataFAST')" in out, out)
     check("no imprime la contraseña", "secreto" not in out, out)
     check("avisa de MONGODB_DATABASE", "MONGODB_DATABASE ya no se usa" in out, out)
+    calls = [json.loads(l) for l in spy.read_text().splitlines()]
+    check("la URI llega a mongosh por la entrada estándar, que lee su --eval, y arranca sin conexión", calls
+          and all(c["stdin"] == "mongodb://u:secreto@h1:27017/x" and "--nodb" in c["argv"]
+                  and any("readFileSync(0" in a for a in c["argv"]) for c in calls), calls)
+    check("ni en sus argumentos ni en su entorno", not any("secreto" in a for c in calls for a in c["argv"])
+          and not any("secreto" in v for c in calls for v in c["env"].values()), calls)
+    spy.write_text("")
+    code, out = run("LOCAL__DATABASE_PREFIX=p_\n", MONGODB_URI="mongodb://u:secreto2@h9:1", N8N_API_KEY="clave-inventada",
+                    LOCAL__MONGODB_URI="mongodb://u:secreto3@h9:1")
+    calls = [json.loads(l) for l in spy.read_text().splitlines()]
+    check("con la URI en el entorno de db.sh, mongosh arranca sin ella ni la API key", code == 0 and calls
+          and all(c["stdin"] == "mongodb://u:secreto2@h9:1" for c in calls)
+          and not any(k in c["env"] for c in calls for k in ("MONGODB_URI", "N8N_API_KEY", "LOCAL__MONGODB_URI")), (code, out, calls))
     code, out = run("MONGODB_URI=mongodb://h1:27017\n")
     check("local sin prefijo: error", code == 1 and "LOCAL__DATABASE_PREFIX" in out, out)
     code, out = run("DEVELOPMENT__MONGODB_URI=mongodb://h2:27017\nLOCAL__DATABASE_PREFIX=datafast_\n", DFA_BRANCH="development")

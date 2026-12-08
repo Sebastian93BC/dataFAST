@@ -34,7 +34,7 @@ El bloque general, para copiar a mano: cópialo tal cual al final del `.env` del
 ```dotenv
 # ---------------------------------------------------------------- dataFAST
 # Reglas: .modules/dataFAST/docs/guides/environment-configuration.md
-# Secretos (N8N_API_KEY, MONGODB_URI): no van aquí; llegan como variables de entorno (dfa, desde el llavero).
+# Secretos (N8N_API_KEY, MONGODB_URI): no van aquí; llegan de dfa, desde el llavero (--secrets-fd o variables de entorno).
 # N8N_VERSION: la versión del n8n de esa rama; con 1.89 o anterior el despliegue adapta los nodos.
 
 # N8N_MONGO_CRED_ID_<BASE>: ID de la credencial «<PROJECT_CODE> · MongoDB · <base real>» de cada base (la de
@@ -90,9 +90,11 @@ PRODUCTION__N8N_VERSION=
 - **Precedencia:** variable de entorno > `<RAMA>__VARIABLE` del `.env` > `VARIABLE` del `.env`.
 - **Una sola configuración o una por rama.** Sin prefijo, el valor vale para todas las ramas. Con prefijo (`LOCAL__`, `DEVELOPMENT__`, `QUALITY__`, `PRODUCTION__`; la rama en mayúsculas y los caracteres no alfanuméricos como `_`), cada rama usa el suyo, y entonces **cada rama debe definir las mismas variables no secretas**: así nunca se mezclan dos ambientes. Los secretos quedan fuera de esa comprobación porque pueden llegar como variables de entorno.
 - **Secretos** (`N8N_API_KEY`, `MONGODB_URI`): la URI es secreto **en todas las ramas, `local` incluida** (la base de pruebas es un clúster dummy con usuario y contraseña).
-  - En un proyecto de la plantilla, solo como variables de entorno (`dfa` los toma del llavero): el despliegue nunca los lee del `.env`.
+  - En un proyecto de la plantilla, por `--secrets-fd` o como variables de entorno (`dfa` los toma del llavero): el despliegue nunca los lee del `.env`.
   - En los demás, como variable de entorno (recomendado) o en el `.env` **solo si git lo ignora**, con un aviso; si el `.env` está versionado y los contiene, el despliegue se niega.
-  - La variable de entorno gana. Nunca se imprimen ni se escriben en las copias desplegadas.
+  - **`--secrets-fd N`** (plan `SECRETOS-FD`, D31): `deploy.py` lee los secretos de un descriptor heredado, como un objeto JSON (`{"N8N_API_KEY": "…", "MONGODB_URI": "…"}`, una o las dos), y lo cierra al arrancar. Así no van en el entorno de arranque de `deploy.py`, que otro proceso del mismo usuario puede leer aunque el proceso borre la variable. Es la vía para `dfa`; el entorno sigue valiendo para quien lo corre a mano. El nombre antiguo `DATAFAST_MONGO_URI` no se acepta por aquí.
+  - Precedencia de los secretos: `--secrets-fd` > variable de entorno > `.env`. Si uno llega por el descriptor y también por el entorno o el `.env`, gana el descriptor y el despliegue avisa nombrando solo la variable. Nunca se imprimen ni se escriben en las copias desplegadas.
+  - **Nunca van en los argumentos ni en el entorno de un proceso que lance dataFAST** (D31): `mongosh` recibe la URI por una tubería, y `mongosh`, `node` y `git` arrancan sin `N8N_API_KEY`, `MONGODB_URI`, `DATAFAST_MONGO_URI` ni sus formas con rama. `collections/scripts/db.sh` hace lo mismo con su `mongosh`.
 - **Referencias a credenciales de n8n:** no son secretos. El despliegue nunca crea credenciales: las crea una persona en cada n8n.
   - **MongoDB, una por base:** el nombre lo fija dataFAST, `<PROJECT_CODE> · MongoDB · <base real>`. Si ese n8n lista credenciales, el despliegue encuentra el ID por ese nombre. Si no, lo toma de `N8N_MONGO_CRED_ID_<BASE>`: el nombre lógico de la base en mayúsculas, con lo que no sea letra o número cambiado por `_` (`dataFAST` → `N8N_MONGO_CRED_ID_DATAFAST`, `pagos-2` → `N8N_MONGO_CRED_ID_PAGOS_2`).
   - **Comprobación cruzada:** antes de tocar nada, el despliegue mira qué credencial MongoDB usan los workflows que ya están en ese n8n. Si el ID de una base aparece allí con el nombre de otra base de dataFAST, se detiene (IDs cruzados). Si aparece con un nombre anterior, avisa de que la renombres y repitas el despliegue general. Cada nodo guarda el nombre que tenía la credencial cuando se guardó el workflow, y renombrarla en n8n no lo cambia: el aviso se va cuando ningún workflow de ese n8n guarde el nombre viejo. Por eso nombra los workflows que lo guardan y qué lo quita de cada uno: el despliegue en curso, el general, el de su proceso (los ejecutores y sus pruebas, que el general no toca) o, si no es de dataFAST, abrirlo y guardarlo en n8n. También se detiene si dos bases comparten ID o si falta alguna, y entonces dice qué credencial crear y en qué variable va su ID.
