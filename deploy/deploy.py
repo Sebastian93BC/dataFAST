@@ -54,7 +54,8 @@ entorno (lo que hace `dfa`) o del .env del proyecto SOLO si ese .env está ignor
 contiene, se aborta.
 
 Las copias parcheadas se escriben en dataFAST/.deploy/<rama>/, que se ignora sola (un .gitignore con «*»).
-Ningún valor secreto se imprime ni se escribe en disco.
+Ningún valor secreto se imprime ni se escribe en disco. Tampoco va en los argumentos ni en el entorno de un proceso
+hijo (SECRETOS-FD, D31): mongosh recibe la URI por una tubería y los hijos (mongosh, node, git) arrancan sin secretos.
 """
 
 import argparse
@@ -65,6 +66,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -163,11 +165,28 @@ def branch_prefix(branch):
     return re.sub(r"[^A-Z0-9]", "_", branch.upper()) + "__"
 
 
+def is_secret_name(name):
+    """N8N_API_KEY, MONGODB_URI, DATAFAST_MONGO_URI y sus formas con rama (LOCAL__MONGODB_URI…)."""
+    return name in SECRET_VARS or any(name.endswith("__" + s) for s in SECRET_VARS)
+
+
+def child_env(base=None):
+    """El entorno de un proceso hijo, sin secretos (SECRETOS-FD): ninguno los necesita, y otro proceso del mismo usuario
+    puede leer el entorno de arranque de un hijo. mongosh recibe la URI por una tubería (mongosh())."""
+    return {k: v for k, v in (os.environ if base is None else base).items() if not is_secret_name(k)}
+
+
+def run_child(cmd, **kw):
+    """subprocess.run con el entorno sin secretos."""
+    kw["env"] = child_env(kw.get("env"))
+    return subprocess.run(cmd, **kw)
+
+
 def env_file_is_ignored(path):
     """True si el .env no se versiona: está ignorado por git, o el proyecto no es un repositorio git."""
     if git(path.parent, "rev-parse", "--is-inside-work-tree") != "true":
         return True
-    return subprocess.run(["git", "-C", str(path.parent), "check-ignore", "-q", str(path)]).returncode == 0
+    return run_child(["git", "-C", str(path.parent), "check-ignore", "-q", str(path)]).returncode == 0
 
 
 def load_env(path, branch):
@@ -214,7 +233,7 @@ def version_at_most(text, limit):
 
 def git(cwd, *args):
     try:
-        return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True).stdout.strip()
+        return run_child(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return ""
 
@@ -761,7 +780,7 @@ def ensure_ignored(cfg):
     if git(cfg.project, "rev-parse", "--is-inside-work-tree") != "true":
         return
     probe = cfg.out_dir / "deploy-result.json"
-    if subprocess.run(["git", "-C", str(cfg.project), "check-ignore", "-q", str(probe)]).returncode != 0:
+    if run_child(["git", "-C", str(cfg.project), "check-ignore", "-q", str(probe)]).returncode != 0:
         rel = probe.parent.relative_to(cfg.project)
         raise DeployError(f"{rel} no está ignorada por git. dataFAST/.deploy/.gitignore debe contener solo «*» "
                           f"(bórralo y el despliegue lo vuelve a crear); si hay copias versionadas, sácalas del "
@@ -771,13 +790,36 @@ def ensure_ignored(cfg):
 # ---------------------------------------------------------------- MongoDB
 
 def mongosh(cfg, script, extra_eval="", database=None):
-    """Ejecuta un script de mongosh en una base del clúster de la rama (por defecto, la de control)."""
-    db_eval = f"db = db.getSiblingDB({json.dumps(database or cfg.control_db)}); "
-    cmd = ["mongosh", cfg.mongo_uri, "--quiet", "--eval", db_eval + extra_eval + "void 0", "--file", str(script)]
+    """Ejecuta un script de mongosh en una base del clúster de la rama (por defecto, la de control).
+
+    La URI no va en los argumentos ni en el entorno de mongosh, que otro proceso del mismo usuario puede leer
+    (SECRETOS-FD, D31): se escribe en una tubería, mongosh arranca sin conexión (--nodb), hereda el descriptor de lectura
+    y su --eval la lee, lo cierra y conecta. El --file corre después, con db ya en la base pedida."""
+    read_fd, write_fd = os.pipe()
+
+    def feed():
+        # Desde un hilo: si la URI no cupiera en el búfer de la tubería, escribirla antes de arrancar se bloquearía
+        try:
+            data = cfg.mongo_uri.encode()
+            while data:
+                data = data[os.write(write_fd, data):]
+        except OSError:
+            pass  # mongosh terminó sin leerla; su salida dice por qué
+        finally:
+            os.close(write_fd)
+
+    writer = threading.Thread(target=feed, daemon=True)
+    writer.start()
+    db_eval = (f'const __dfaFs = require("fs"); db = connect(__dfaFs.readFileSync({read_fd}, "utf8"))'
+               f'.getSiblingDB({json.dumps(database or cfg.control_db)}); __dfaFs.closeSync({read_fd}); ')
+    cmd = ["mongosh", "--nodb", "--quiet", "--eval", db_eval + extra_eval + "void 0", "--file", str(script)]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = run_child(cmd, capture_output=True, text=True, pass_fds=(read_fd,))
     except OSError:
         raise DeployError("mongosh no está instalado o no está en el PATH.")
+    finally:
+        os.close(read_fd)
+        writer.join(timeout=5)
     out = (r.stdout + r.stderr).replace(cfg.mongo_uri, "<MONGODB_URI>")
     if r.returncode != 0:
         raise DeployError(f"mongosh falló con {script.name}:\n{out[-2000:]}")
@@ -971,7 +1013,7 @@ def find_rejected(cfg, processes, operation, date, fields, limit):
     cmd = ["node", str(REPO / "deploy" / "build" / "find_rejected.js"), "--process-dir", str(proc), "--operation", operation,
            "--date", date, "--limit", str(limit)] + (["--fields", ",".join(fields)] if fields else [])
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = run_child(cmd, capture_output=True, text=True)
     except OSError:
         raise DeployError("node no está instalado o no está en el PATH.")
     if r.returncode != 0:
@@ -1555,12 +1597,12 @@ def main(argv=None):
             # Con una selección se comprueban solo esos procesos: otro a medio editar no la bloquea
             targets = [None] if cfg.selection is None else [str(d.relative_to(cfg.project)) for d in cfg.selection]
             # El código del proyecto que resuelve el despliegue (también con --env-file): build_project.js lo exige
-            check_env = dict(os.environ)
+            check_env = child_env()
             check_env["PROJECT_CODE"] = cfg.project_code
             for target in targets:
                 cmd = ["node", str(REPO / "deploy" / "build" / "build_project.js"), "--project", str(cfg.project), "--check"]
-                r = subprocess.run(cmd + (["--process", target] if target else []), capture_output=True, text=True,
-                                   env=check_env)
+                r = run_child(cmd + (["--process", target] if target else []), capture_output=True, text=True,
+                              env=check_env)
                 print((r.stdout + r.stderr).strip())
                 if r.returncode != 0:
                     raise DeployError("lo generado no está al día con sus blueprints (ver arriba).")
