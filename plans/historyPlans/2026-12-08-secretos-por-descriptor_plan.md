@@ -1,6 +1,6 @@
 # Plan: los secretos no van en los argumentos ni en el entorno de un proceso (`SECRETOS-FD`)
 
-`ID: SECRETOS-FD` | `Estado: En Progreso (aprobado el 2026-12-08 con las decisiones del §4)` | `Creado: 2026-12-08`
+`ID: SECRETOS-FD` | `Estado: Completado (aprobado el 2026-12-08 con las decisiones del §4; walkthrough en ../walkthroughs/2026-12-08-secretos-por-descriptor_walkthrough.md)` | `Creado: 2026-12-08`
 
 ## 1. Contexto
 
