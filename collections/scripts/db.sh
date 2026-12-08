@@ -100,8 +100,9 @@ warn_retired() {
 }
 
 # Resuelve mongo_uri y mongo_db_eval. mongo_db_eval es el prefijo de --eval que
-# cambia a la base de control; void(...) evita que mongosh imprima nada, para
-# no ensuciar la salida JSON de inspect.
+# lee la URI de la entrada estandar, conecta y cambia a la base de control
+# (run_mongosh); void(...) evita que mongosh imprima nada, para no ensuciar la
+# salida JSON de inspect.
 require_uri() {
   warn_retired
   lookup MONGODB_URI; mongo_uri=$found; uri_var=$found_as
@@ -126,10 +127,21 @@ require_uri() {
   case "$mongo_db" in
     *[!A-Za-z0-9_-]*) fail "Nombre de base invalido: $mongo_db (revisa LOCAL__DATABASE_PREFIX)" ;;
   esac
-  mongo_db_eval="void (db = db.getSiblingDB('$mongo_db'));"
+  mongo_db_eval="void (db = connect(require('fs').readFileSync(0, 'utf8')).getSiblingDB('$mongo_db'));"
 
   uri_host=$(printf '%s\n' "$mongo_uri" | sed -e 's#^mongodb[^:]*://##' -e 's#^[^@]*@##' -e 's#[/?].*##')
   printf '[info] Conexion: host %s (%s) | rama %s | base de control: %s\n' "$uri_host" "$uri_var" "$branch" "$mongo_db" >&2
+}
+
+# mongosh con la URI por la entrada estandar (SECRETOS-FD, D31): ni sus
+# argumentos ni su entorno la llevan, porque otro proceso del mismo usuario los
+# puede leer. printf es interno del shell, asi que la URI tampoco va en los
+# argumentos de otro proceso. mongosh arranca sin conexion (--nodb) y el
+# --eval de mongo_db_eval, que va primero, la lee y conecta.
+run_mongosh() {
+  printf '%s' "$mongo_uri" | env -u MONGODB_URI -u DATAFAST_MONGO_URI -u N8N_API_KEY \
+    -u "${branch_prefix}MONGODB_URI" -u "${branch_prefix}DATAFAST_MONGO_URI" -u "${branch_prefix}N8N_API_KEY" \
+    mongosh --nodb --quiet "$@"
 }
 
 # --- parseo de argumentos --------------------------------------------------
@@ -170,7 +182,7 @@ cmd_inspect() {
   require_uri
   snapshot_dir="$collections_dir/snapshots/latest"
   printf '[info] Inspeccionando la base y escribiendo en %s\n' "${snapshot_dir#"$script_root"/}"
-  mongosh "$mongo_uri" --quiet \
+  run_mongosh \
     --eval "$mongo_db_eval var SAMPLE_LIMIT=$sample_limit; var ONLY_COLLECTION='$only_collection';" \
     --file "$scripts_dir/inspect_collections.js" \
     | node "$scripts_dir/sync_snapshot.js" "$collections_dir"
@@ -190,7 +202,7 @@ cmd_apply_validators() {
   require_mongosh
   require_uri
   printf '[info] Aplicando validadores e indices (collMod, no destructivo)\n'
-  mongosh "$mongo_uri" --quiet --eval "$mongo_db_eval" --file "$generated"
+  run_mongosh --eval "$mongo_db_eval" --file "$generated"
   printf '[ok] Validadores e indices aplicados.\n'
 }
 
@@ -202,7 +214,7 @@ cmd_register_models() {
     [ -f "$model" ] || continue
     found=$((found + 1))
     printf '[info] Registrando %s\n' "$(basename "$model")"
-    mongosh "$mongo_uri" --quiet --eval "$mongo_db_eval" --file "$model"
+    run_mongosh --eval "$mongo_db_eval" --file "$model"
   done
   [ "$found" -gt 0 ] || fail "No se encontro ningun *.model.js en $collections_dir/models/"
   printf '[ok] %s modelo(s) registrado(s).\n' "$found"
@@ -223,7 +235,7 @@ cmd_setup() {
   require_mongosh
   require_uri
   printf '[warn] Ejecutando setup DESTRUCTIVO contra la base del .env\n'
-  mongosh "$mongo_uri" --quiet --eval "$mongo_db_eval" --file "$generated"
+  run_mongosh --eval "$mongo_db_eval" --file "$generated"
   printf '[ok] Base inicializada.\n'
 }
 
